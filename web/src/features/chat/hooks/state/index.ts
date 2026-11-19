@@ -1,10 +1,6 @@
 export { useChatRoomDisplayOverride } from "./chat-room/useChatRoomDisplayOverride";
 export { useChatRoomFetchOlderPageTrigger } from "./chat-room/useChatRoomFetchOlderPageTrigger";
 export { useChatRoomMessageSources } from "./chat-room/useChatRoomMessageSources";
-export { useChatRoomTimelineScroll } from "./chat-room/useChatRoomTimelineScroll";
-export { useEntryUnreadScrollOnMount } from "./chat-room/useEntryUnreadScrollOnMount";
-export { useMaintainScrollOnRoomMessageListChange } from "./chat-room/useMaintainScrollOnRoomMessageListChange";
-export { useScrollPosition } from "./chat-room/useScrollPosition";
 export { useSyncChatRoomFocusOnRoomId } from "./chat-room/useSyncChatRoomFocusOnRoomId";
 export { useResetRoomUnreadCount } from "./chat-room-list/useResetRoomUnreadCount";
 export { useChatRoomListIndexedDB } from "./indexed-db/useChatRoomListIndexedDB";

@@ -1,19 +1,18 @@
 "use client";
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
+
+import type { VirtualItem, Virtualizer } from "@tanstack/react-virtual";
 
 import type { User } from "@/features/user";
 
-import getScrollableParent from "@/shared/lib/getScrollableParent";
+import { Spinner } from "@/shared/components";
 
+import DateItem from "./DateItem";
 import { MessageListItem } from "./MessageListItem";
-import {
-  MESSAGE_LIST_DATE_ITEM_HEIGHT_PX,
-  MESSAGE_LIST_DATE_JUMP_SMOOTH_SCROLL_MAX_DISTANCE_DOWN_PX,
-  MESSAGE_LIST_DATE_JUMP_SMOOTH_SCROLL_MAX_DISTANCE_UP_PX,
-  MESSAGE_LIST_GAP_PX,
-  MESSAGE_LIST_HEADER_HEIGHT_PX,
-} from "../../../constants/ui.constants";
+import { OlderMessagesLoader } from "./OlderMessagesLoader";
+import { CHAT_ROOM_Z_INDEX } from "../../../constants/ui.constants";
 import { useChatMemberProfileClick } from "../../../hooks/actions";
+import { getMessageDateKey, getMessageDisplayDate, isSameMessageDate } from "../../../lib/message/message-date";
 import {
   buildReadReceiptDisplayContext,
   getReadReceiptAvatarsForMessage,
@@ -40,6 +39,11 @@ interface UserNameMap {
 interface MessageListProps {
   roomId: string;
   messages: (Message | PendingMessage)[];
+  virtualizer: Virtualizer<HTMLDivElement, HTMLLIElement>;
+  virtualItems: VirtualItem[];
+  hasNextPage: boolean | undefined;
+  isFetchingNextPage: boolean;
+  onLoadOlder: () => void;
   currentUsername: string;
   currentUserId: number | null;
   initialReadList: readonly UserLastReadMessageId[] | undefined;
@@ -57,6 +61,11 @@ interface MessageListProps {
 const MessageListComponent: React.FC<MessageListProps> = ({
   roomId,
   messages,
+  virtualizer,
+  virtualItems,
+  hasNextPage,
+  isFetchingNextPage,
+  onLoadOlder,
   currentUsername,
   currentUserId,
   initialReadList,
@@ -70,7 +79,6 @@ const MessageListComponent: React.FC<MessageListProps> = ({
   onRetryFailedImage,
   onDeletePending,
 }) => {
-  const dateRefs = useRef<Map<string, HTMLLIElement | null>>(new Map());
   const [entryRead, setEntryRead] = useState<{
     roomId: string;
     messageId: number | null;
@@ -129,53 +137,10 @@ const MessageListComponent: React.FC<MessageListProps> = ({
   );
 
   const handleDateClick = useCallback((dateKey: string) => {
-    const targetElement = dateRefs.current.get(dateKey);
-    if (targetElement) {
-      const scrollableParent = getScrollableParent(targetElement);
-      if (scrollableParent) {
-        const targetTop =
-          targetElement.offsetTop -
-          MESSAGE_LIST_HEADER_HEIGHT_PX -
-          MESSAGE_LIST_DATE_ITEM_HEIGHT_PX -
-          MESSAGE_LIST_GAP_PX;
-
-        const currentScrollTop = scrollableParent.scrollTop;
-        const distance = targetTop - currentScrollTop;
-
-        let behavior: ScrollBehavior;
-
-        if (distance < 0) {
-          behavior =
-            Math.abs(distance) <
-            MESSAGE_LIST_DATE_JUMP_SMOOTH_SCROLL_MAX_DISTANCE_UP_PX
-              ? "smooth"
-              : "auto";
-        } else {
-          behavior =
-            distance < MESSAGE_LIST_DATE_JUMP_SMOOTH_SCROLL_MAX_DISTANCE_DOWN_PX
-              ? "smooth"
-              : "auto";
-        }
-
-        scrollableParent.scrollTo({
-          top: targetTop,
-          behavior,
-        });
-      }
-    }
-  }, []);
-
-  const handleDateRef = useCallback(
-    (dateKey: string, element: HTMLLIElement | null) => {
-      if (element) {
-        dateRefs.current.set(dateKey, element);
-        return;
-      }
-
-      dateRefs.current.delete(dateKey);
-    },
-    []
-  );
+    const index = messages.findIndex((message) => getMessageDateKey(message) === dateKey);
+    if (index >= 0) virtualizer.scrollToIndex(index, { align: "start" });
+  }, [messages, virtualizer]);
+  const handleDateRef = useCallback(() => {}, []);
 
   const handleReadReceiptSlotClick = useCallback(
     (messageId: number) => {
@@ -214,45 +179,72 @@ const MessageListComponent: React.FC<MessageListProps> = ({
     [openChatMemberProfile]
   );
 
+  const bottomOffset = Math.max(0, (virtualizer.scrollRect?.height ?? 0) - virtualizer.getTotalSize());
+  const visibleItem = virtualItems.find((item) => item.end + bottomOffset > (virtualizer.scrollOffset ?? 0));
+  const visibleMessage = visibleItem ? messages[visibleItem.index] : undefined;
+  const previousMessage = visibleItem ? messages[visibleItem.index - 1] : undefined;
+  const showStickyDate = Boolean(
+    virtualizer.isScrolling && visibleMessage && visibleItem &&
+    (isSameMessageDate(visibleMessage, previousMessage) || visibleItem.start + bottomOffset + 24 < (virtualizer.scrollOffset ?? 0))
+  );
+
   return (
     <>
+      {isFetchingNextPage ? (
+        <div className="pointer-events-none sticky top-0 z-10 flex h-0 justify-center">
+          <div className="rounded-full bg-background p-2"><Spinner size={36} /></div>
+        </div>
+      ) : null}
+      {showStickyDate && visibleMessage ? (
+        <ul className="sticky top-0 m-0 h-0 list-none p-0" style={{ zIndex: CHAT_ROOM_Z_INDEX.stickyDate }}>
+          <DateItem date={getMessageDisplayDate(visibleMessage)} onClick={() => handleDateClick(getMessageDateKey(visibleMessage))} />
+        </ul>
+      ) : null}
       <ul
-        className="flex flex-col list-none"
-        style={{ gap: MESSAGE_LIST_GAP_PX }}
+        className="relative m-0 list-none p-0"
+        style={{ height: Math.max(virtualizer.getTotalSize(), virtualizer.scrollRect?.height ?? 0) }}
       >
-        {messages.map((message, index) => {
-          const prevMessage = messages[index - 1];
-          const nextMessage = messages[index + 1];
-
+        {virtualItems.map((virtualItem) => {
+          const index = virtualItem.index;
+          const message = messages[index];
           return (
-            <React.Fragment key={message.id}>
-              {newMessagesDividerIndex === index ? <NewMessagesDivider /> : null}
-              <AnimateDirectReadContext.Provider
-                value={
-                  entryRead?.roomId === roomId && message.id !== entryRead.messageId
-                }
-              >
-                <MessageListItem
-                  message={message}
-                  prevMessage={prevMessage}
-                  nextMessage={nextMessage}
-                  currentUsername={currentUsername}
-                  isLatestMessageFromOpponent={isLatestMessageFromOpponent}
-                  isGroupChat={isGroup}
-                  readReceiptDisplayContext={readReceiptDisplayContext}
-                  userByUsername={userByUsername}
-                  userImageMap={userImageMap}
-                  userNameMap={userNameMap}
-                  onReadReceiptSlotClick={handleReadReceiptSlotClick}
-                  onSenderProfileClick={handleSenderProfileClick}
-                  onDateClick={handleDateClick}
-                  onDateRef={handleDateRef}
-                  onRetryFailedText={onRetryFailedText}
-                  onRetryFailedImage={onRetryFailedImage}
-                  onDeletePending={onDeletePending}
-                />
-              </AnimateDirectReadContext.Provider>
-            </React.Fragment>
+            <li
+              key={virtualItem.key}
+              data-index={virtualItem.index}
+              ref={virtualizer.measureElement}
+              className="absolute left-0 top-0 w-full px-[16px]"
+              style={{ transform: `translateY(${virtualItem.start + bottomOffset}px)` }}
+            >
+              {message ? (
+                <ul className="m-0 list-none p-0">
+                  {index === 0 ? (
+                    <li><OlderMessagesLoader hasNextPage={hasNextPage} isFetchingNextPage={false} onTrigger={onLoadOlder} /></li>
+                  ) : null}
+                  {newMessagesDividerIndex === index ? <NewMessagesDivider /> : null}
+                  <AnimateDirectReadContext.Provider value={entryRead?.roomId === roomId && message.id !== entryRead.messageId}>
+                    <MessageListItem
+                      message={message}
+                      prevMessage={messages[index - 1]}
+                      nextMessage={messages[index + 1]}
+                      currentUsername={currentUsername}
+                      isLatestMessageFromOpponent={isLatestMessageFromOpponent}
+                      isGroupChat={isGroup}
+                      readReceiptDisplayContext={readReceiptDisplayContext}
+                      userByUsername={userByUsername}
+                      userImageMap={userImageMap}
+                      userNameMap={userNameMap}
+                      onReadReceiptSlotClick={handleReadReceiptSlotClick}
+                      onSenderProfileClick={handleSenderProfileClick}
+                      onDateClick={handleDateClick}
+                      onDateRef={handleDateRef}
+                      onRetryFailedText={onRetryFailedText}
+                      onRetryFailedImage={onRetryFailedImage}
+                      onDeletePending={onDeletePending}
+                    />
+                  </AnimateDirectReadContext.Provider>
+                </ul>
+              ) : null}
+            </li>
           );
         })}
       </ul>

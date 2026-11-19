@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo } from "react";
 
 import type { User } from "@/features/user";
 
@@ -11,12 +11,12 @@ import { useSendMessageAction } from "../../../hooks/actions";
 import {
   useChatRoomFetchOlderPageTrigger,
   useChatRoomMessageSources,
-  useChatRoomTimelineScroll,
   useEntryReadSignRuntime,
   useEntryReadSnapshot,
   useHydrateReadReceiptStore,
   usePostEntryReadSign,
 } from "../../../hooks/state";
+import { useVirtualChatTimeline } from "../../../hooks/state/chat-room/useVirtualChatTimeline";
 import {
   useChatRoomSocketMessages,
   useEntryNewMessagesDivider,
@@ -32,8 +32,9 @@ import type { ReadSignTimelineMessagesRef } from "../../../socket/useRoomReadSoc
 import type { UserImageMap, UserNameMap } from "../../../types";
 import { ChatSendForm } from "../message/ChatSendForm";
 import { MessageList as ChatMessageList } from "../message/MessageList";
-import { OlderMessagesLoader } from "../message/OlderMessagesLoader";
 import { ScrollToLatestButton } from "../message/ScrollToLatestButton";
+
+const noopSaveScrollPosition = () => {};
 
 type ChatRoomTimelinePanelProps = {
   roomId: string;
@@ -71,6 +72,7 @@ export function ChatRoomTimelinePanel({
     infiniteData,
     isRoomInfoReadyForEntrySnapshot,
     isInfiniteLoading,
+    isEntryDataPending,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -146,7 +148,7 @@ export function ChatRoomTimelinePanel({
     chatRoomData,
     currentUser.username || undefined,
     messageList,
-    isRoomInfoReadyForEntrySnapshot,
+    isRoomInfoReadyForEntrySnapshot && !isEntryDataPending,
     entryReadSignCoordRef,
     entryUnreadCountHint
   );
@@ -168,24 +170,25 @@ export function ChatRoomTimelinePanel({
   const canAttemptEntryUnreadScroll =
     messageList.length > 0 &&
     !blockMainArea &&
-    !isInfiniteLoading &&
-    isEntrySnapshotCaptured;
+    isEntrySnapshotCaptured &&
+    !isEntryDataPending;
 
   const {
     scrollContainerRef,
     sendFormContainerRef,
-    messageContainerRef,
-    saveScrollPosition,
+    virtualizer,
+    virtualItems,
+    entryScrollSettled,
     scrollToLatest,
     showScrollToLatestButton,
     sendFormBottomOffsetPx,
-  } = useChatRoomTimelineScroll({
+  } = useVirtualChatTimeline({
     roomId,
-    messageList,
+    messages: messageList,
     hadUnreadOnEntry,
-    hasNewMessagesDivider: newMessagesDividerIndex !== null,
-    isEntrySnapshotCaptured,
+    newMessagesDividerIndex,
     canAttemptEntryUnreadScroll,
+    isEntryDataPending,
   });
 
   // --- user actions: send, retry, load older messages ---
@@ -201,11 +204,16 @@ export function ChatRoomTimelinePanel({
     onMessageSent: () => scrollToLatest("afterLayout"),
   });
 
-  const { onTrigger } = useChatRoomFetchOlderPageTrigger({
+  const { onTrigger: fetchOlder } = useChatRoomFetchOlderPageTrigger({
     fetchNextPage,
     isFetchingNextPage,
-    saveScrollPosition,
+    saveScrollPosition: noopSaveScrollPosition,
   });
+  const onTrigger = useCallback(() => {
+    if (entryScrollSettled && hasNextPage && !isFetchingNextPage) {
+      fetchOlder();
+    }
+  }, [entryScrollSettled, fetchOlder, hasNextPage, isFetchingNextPage]);
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -213,7 +221,7 @@ export function ChatRoomTimelinePanel({
       <div
         ref={scrollContainerRef}
         className="
-          flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain
+          flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain
           [-webkit-overflow-scrolling:touch]
           [overflow-anchor:none]
         "
@@ -223,34 +231,41 @@ export function ChatRoomTimelinePanel({
             <Spinner size={36} />
           </div>
         ) : (
-          <div
-            ref={messageContainerRef}
-            className="w-full flex flex-col shrink-0 grow-1 bg-background px-[16px] py-[24px]"
-          >
-            <OlderMessagesLoader
-              hasNextPage={hasNextPage}
-              isFetchingNextPage={isFetchingNextPage}
-              onTrigger={onTrigger}
-            />
-            <ChatMessageList
-              roomId={roomId}
-              messages={messageList}
-              currentUsername={currentUser.username}
-              currentUserId={currentUser.userId}
-              initialReadList={chatRoomData?.userInitReadList}
-              isEntryReadReady={
-                isRoomInfoReadyForEntrySnapshot &&
-                chatRoomData?.chatRoomInfo.chatRoomUUID === roomId
-              }
-              userList={userList}
-              isGroup={chatRoomData?.chatRoomInfo.group ?? true}
-              newMessagesDividerIndex={newMessagesDividerIndex}
-              userImageMap={userImageMap}
-              userNameMap={userNameMap}
-              onRetryFailedText={onRetryTextFailed}
-              onRetryFailedImage={onRetryImageFailed}
-              onDeletePending={pending.dismiss}
-            />
+          <div className="relative w-full flex-1 bg-background">
+            {!entryScrollSettled && messageList.length > 0 ? (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <Spinner size={36} />
+              </div>
+            ) : null}
+            <div
+              className={!entryScrollSettled && messageList.length > 0 ? "invisible" : undefined}
+              aria-hidden={!entryScrollSettled && messageList.length > 0 ? true : undefined}
+            >
+              <ChatMessageList
+                roomId={roomId}
+                messages={messageList}
+                virtualizer={virtualizer}
+                virtualItems={virtualItems}
+                hasNextPage={hasNextPage}
+                isFetchingNextPage={isFetchingNextPage}
+                onLoadOlder={onTrigger}
+                currentUsername={currentUser.username}
+                currentUserId={currentUser.userId}
+                initialReadList={chatRoomData?.userInitReadList}
+                isEntryReadReady={
+                  isRoomInfoReadyForEntrySnapshot &&
+                  chatRoomData?.chatRoomInfo.chatRoomUUID === roomId
+                }
+                userList={userList}
+                isGroup={chatRoomData?.chatRoomInfo.group ?? true}
+                newMessagesDividerIndex={newMessagesDividerIndex}
+                userImageMap={userImageMap}
+                userNameMap={userNameMap}
+                onRetryFailedText={onRetryTextFailed}
+                onRetryFailedImage={onRetryImageFailed}
+                onDeletePending={pending.dismiss}
+              />
+            </div>
           </div>
         )}
       </div>
