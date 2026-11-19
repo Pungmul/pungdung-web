@@ -23,6 +23,12 @@ export const ENTRY_SCROLL_OFFSET_ABOVE_LATEST_MESSAGE_COUNT = 2;
 /** 진입 스크롤이 끝나지 않을 때 maintain scroll을 풀어주는 최대 대기 (ms) */
 export const ENTRY_SCROLL_SETTLE_TIMEOUT_MS = 3_000;
 
+/** 진입 데이터 요청이 장시간 끝나지 않을 때 캐시 화면을 표시하기 위한 최대 대기 */
+export const ENTRY_SCROLL_INITIAL_DATA_TIMEOUT_MS = 500;
+
+/** 초기 위치 측정이 지연되어도 메시지를 표시하기 위한 최대 대기 (ms) */
+export const ENTRY_SCROLL_POSITION_TIMEOUT_MS = 500;
+
 /** flex-col-reverse 타임라인에서 최신 이동 버튼을 보여줄 scrollTop 거리 (px) */
 export const SHOW_SCROLL_TO_LATEST_BUTTON_THRESHOLD_PX = 160;
 

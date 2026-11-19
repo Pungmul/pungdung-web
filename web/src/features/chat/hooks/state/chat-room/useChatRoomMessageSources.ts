@@ -102,6 +102,7 @@ export function useChatRoomMessageSources({
     }),
     isChatRoomLoading: !hydrated || roomQuery.isLoading,
     isInfiniteLoading: !hydrated || roomInfiniteQuery.isLoading,
+    isEntryDataPending: !hydrated || roomQuery.isFetching || roomInfiniteQuery.isFetching,
     fetchNextPage: roomInfiniteQuery.fetchNextPage,
     hasNextPage: roomInfiniteQuery.hasNextPage,
     isFetchingNextPage: roomInfiniteQuery.isFetchingNextPage,
