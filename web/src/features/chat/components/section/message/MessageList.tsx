@@ -24,9 +24,10 @@ import {
   EMPTY_OTHER_PARTICIPANT_READ_SNAPSHOT,
   useReadReceiptStore,
 } from "../../../store";
-import type { Message, PendingMessage } from "../../../types";
+import type { Message, PendingMessage, UserLastReadMessageId } from "../../../types";
 import { ReadReceiptReadersModal } from "../../overlay/read-receipt/ReadReceiptReadersModal";
 import { NewMessagesDivider } from "../../ui/message/NewMessagesDivider";
+import { AnimateDirectReadContext } from "../../ui/read-receipt/DirectReadLabel";
 
 interface UserImageMap {
   [key: string]: string | null;
@@ -41,6 +42,8 @@ interface MessageListProps {
   messages: (Message | PendingMessage)[];
   currentUsername: string;
   currentUserId: number | null;
+  initialReadList: readonly UserLastReadMessageId[] | undefined;
+  isEntryReadReady: boolean;
   userList: readonly User[];
   isGroup: boolean;
   newMessagesDividerIndex: number | null;
@@ -56,6 +59,8 @@ const MessageListComponent: React.FC<MessageListProps> = ({
   messages,
   currentUsername,
   currentUserId,
+  initialReadList,
+  isEntryReadReady,
   userList,
   isGroup,
   newMessagesDividerIndex,
@@ -66,6 +71,23 @@ const MessageListComponent: React.FC<MessageListProps> = ({
   onDeletePending,
 }) => {
   const dateRefs = useRef<Map<string, HTMLLIElement | null>>(new Map());
+  const [entryRead, setEntryRead] = useState<{
+    roomId: string;
+    messageId: number | null;
+  } | null>(null);
+  if (
+    isEntryReadReady &&
+    currentUserId !== null &&
+    initialReadList &&
+    entryRead?.roomId !== roomId
+  ) {
+    setEntryRead({
+      roomId,
+      messageId:
+        initialReadList.find((read) => read.userId !== currentUserId)
+          ?.lastReadMessageId ?? null,
+    });
+  }
   const [readReceiptModalReaders, setReadReceiptModalReaders] = useState<
     User[] | null
   >(null);
@@ -205,25 +227,31 @@ const MessageListComponent: React.FC<MessageListProps> = ({
           return (
             <React.Fragment key={message.id}>
               {newMessagesDividerIndex === index ? <NewMessagesDivider /> : null}
-              <MessageListItem
-                message={message}
-                prevMessage={prevMessage}
-                nextMessage={nextMessage}
-                currentUsername={currentUsername}
-                isLatestMessageFromOpponent={isLatestMessageFromOpponent}
-                isGroupChat={isGroup}
-                readReceiptDisplayContext={readReceiptDisplayContext}
-                userByUsername={userByUsername}
-                userImageMap={userImageMap}
-                userNameMap={userNameMap}
-                onReadReceiptSlotClick={handleReadReceiptSlotClick}
-                onSenderProfileClick={handleSenderProfileClick}
-                onDateClick={handleDateClick}
-                onDateRef={handleDateRef}
-                onRetryFailedText={onRetryFailedText}
-                onRetryFailedImage={onRetryFailedImage}
-                onDeletePending={onDeletePending}
-              />
+              <AnimateDirectReadContext.Provider
+                value={
+                  entryRead?.roomId === roomId && message.id !== entryRead.messageId
+                }
+              >
+                <MessageListItem
+                  message={message}
+                  prevMessage={prevMessage}
+                  nextMessage={nextMessage}
+                  currentUsername={currentUsername}
+                  isLatestMessageFromOpponent={isLatestMessageFromOpponent}
+                  isGroupChat={isGroup}
+                  readReceiptDisplayContext={readReceiptDisplayContext}
+                  userByUsername={userByUsername}
+                  userImageMap={userImageMap}
+                  userNameMap={userNameMap}
+                  onReadReceiptSlotClick={handleReadReceiptSlotClick}
+                  onSenderProfileClick={handleSenderProfileClick}
+                  onDateClick={handleDateClick}
+                  onDateRef={handleDateRef}
+                  onRetryFailedText={onRetryFailedText}
+                  onRetryFailedImage={onRetryFailedImage}
+                  onDeletePending={onDeletePending}
+                />
+              </AnimateDirectReadContext.Provider>
             </React.Fragment>
           );
         })}

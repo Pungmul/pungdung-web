@@ -237,6 +237,11 @@ export function ChatRoomTimelinePanel({
               messages={messageList}
               currentUsername={currentUser.username}
               currentUserId={currentUser.userId}
+              initialReadList={chatRoomData?.userInitReadList}
+              isEntryReadReady={
+                isRoomInfoReadyForEntrySnapshot &&
+                chatRoomData?.chatRoomInfo.chatRoomUUID === roomId
+              }
               userList={userList}
               isGroup={chatRoomData?.chatRoomInfo.group ?? true}
               newMessagesDividerIndex={newMessagesDividerIndex}
