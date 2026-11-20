@@ -27,7 +27,10 @@ vi.mock("@stomp/stompjs", () => {
   class MockClient {
     connected = false;
     options: Record<string, unknown>;
-    activate = vi.fn();
+    activate = vi.fn(() => {
+      const factory = this.options.webSocketFactory;
+      if (typeof factory === "function") factory();
+    });
     deactivate = vi.fn();
     subscribe = vi.fn(() => ({ unsubscribe: vi.fn() }));
     publish = vi.fn();
@@ -90,6 +93,24 @@ describe("create-stomp-session", () => {
         isConnected: false,
       },
     });
+  });
+
+  it("creates a fresh SockJS transport for each STOMP connection attempt", () => {
+    const session = createStompSession(vi.fn());
+    session.handleCommand({
+      type: "CONNECT",
+      data: { url: "https://socket.example/ws" },
+    });
+
+    const client = mockState.clientInstances[0];
+    const factory = client.options.webSocketFactory;
+    expect(factory).toBeTypeOf("function");
+    if (typeof factory !== "function") throw new Error("Missing socket factory");
+    const nextSocket = factory();
+
+    expect(mockState.sockJsInstances).toHaveLength(2);
+    expect(nextSocket).not.toBe(mockState.sockJsInstances[0]);
+    expect(session.getConnectionProbe().webSocketReadyState).toBe(nextSocket.readyState);
   });
 
   it("should set failed phase when onWebSocketError fires", () => {

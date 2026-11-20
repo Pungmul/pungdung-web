@@ -1,13 +1,12 @@
 import { Client } from "@stomp/stompjs";
 import SockJS from "sockjs-client";
 
-import type { ConnectionPhase, SocketConfig } from "../src/protocol";
-
 import { HEARTBEAT_LOST_REASON } from "./constants";
 import {
   resolveHeartbeatStaleThresholdMs,
   type StompLivenessTracker,
 } from "./stomp-liveness";
+import type { ConnectionPhase, SocketConfig } from "../src/protocol";
 
 export type StompTransportRefs = {
   stompClient: Client | null;
@@ -54,15 +53,17 @@ export function activateStompTransport(
 
   disposeStompTransportRefs(refs);
 
-  const socket = new SockJS(config.url, undefined, config.sockJsOptions);
-  refs.transportSocket = socket;
   liveness.setHeartbeatStaleThresholdMs(
     resolveHeartbeatStaleThresholdMs(config.stomp)
   );
 
   refs.stompClient = new Client({
     ...config.stomp,
-    webSocketFactory: () => socket,
+    webSocketFactory: () => {
+      const socket = new SockJS(config.url, undefined, config.sockJsOptions);
+      refs.transportSocket = socket;
+      return socket;
+    },
     connectHeaders: config.headers ?? {},
     onConnect: () => {
       liveness.touchServerActivity();

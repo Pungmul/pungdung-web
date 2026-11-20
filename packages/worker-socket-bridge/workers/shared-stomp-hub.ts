@@ -10,6 +10,7 @@ import {
   activateStompTransport,
   type StompTransportRefs,
 } from "../stomp/stomp-transport";
+import { subscribeTopicWithReceipt } from "../stomp/subscribe-topic-with-receipt";
 
 import type {
   ConnectionPhase,
@@ -104,15 +105,35 @@ export function createSharedStompHub(): SharedStompHub {
     pendingConnectCommands.clear();
   }
 
+  function confirmTopicSubscription(topic: string): void {
+    if (!topicSubscriptions.has(topic)) {
+      return;
+    }
+    topicSubscriptionStates.set(topic, { status: "subscribed" });
+    const waiters = pendingTopicSubscribeAcks.get(topic) ?? [];
+    pendingTopicSubscribeAcks.delete(topic);
+    const waiterClients = new Set(waiters.map((waiter) => waiter.clientId));
+    waiters.forEach((waiter) => {
+      clientDispatch.subscribed(waiter.clientId, topic, waiter.commandId);
+    });
+    topicSubscribers.get(topic)?.forEach((subscriberId) => {
+      if (waiterClients.has(subscriberId)) {
+        return;
+      }
+      clientDispatch.subscribed(subscriberId, topic, null);
+    });
+  }
+
   function attachStompTopicSubscription(topic: string): void {
     const stompClient = getStompClient();
     if (!stompClient?.connected) {
       throw new Error("STOMP is not connected");
     }
 
-    const subscription = stompClient.subscribe(
+    subscribeTopicWithReceipt({
+      client: stompClient,
       topic,
-      (message) => {
+      onMessage: (message) => {
         liveness.touchServerActivity();
         const messageData = safeParseMessageBody(message.body);
         const subscribersForTopic = topicSubscribers.get(topic);
@@ -123,10 +144,17 @@ export function createSharedStompHub(): SharedStompHub {
           sendToClient(subscriberId, buildMessage(topic, messageData));
         });
       },
-      undefined
-    );
-    topicSubscriptions.set(topic, subscription);
-    topicSubscriptionStates.set(topic, { status: "subscribed" });
+      track: (subscription) => {
+        topicSubscriptions.set(topic, subscription);
+        topicSubscriptionStates.set(topic, { status: "pending" });
+      },
+      isCurrent: (subscription) =>
+        getStompClient() === stompClient &&
+        topicSubscriptions.get(topic) === subscription,
+      onConfirmed: () => {
+        confirmTopicSubscription(topic);
+      },
+    });
   }
 
   function resubscribeActiveTopics(): void {
@@ -137,11 +165,16 @@ export function createSharedStompHub(): SharedStompHub {
     topicSubscriptions.clear();
 
     for (const topic of topicSubscribers.keys()) {
+      topicSubscriptionStates.set(topic, { status: "pending" });
+      topicSubscribers.get(topic)?.forEach((subscriberId) => {
+        clientDispatch.subscriptionState(subscriberId, topic, "pending", null);
+      });
       try {
         attachStompTopicSubscription(topic);
       } catch (error) {
         const message = formatWorkerError(error);
         topicSubscriptionStates.set(topic, { status: "error", error: message });
+        rejectTopicSubscribeAcks(topic, message);
         const subscribersForTopic = topicSubscribers.get(topic);
         subscribersForTopic?.forEach((subscriberId) => {
           clientDispatch.subscriptionState(
@@ -217,7 +250,8 @@ export function createSharedStompHub(): SharedStompHub {
       onWebSocketReconnecting: () => {
         topicSubscriptions.clear();
         topicSubscribers.forEach((_subscribers, topic) => {
-          if (topicSubscriptionStates.get(topic)?.status === "subscribed") {
+          const state = topicSubscriptionStates.get(topic);
+          if (state?.status === "subscribed" || state?.status === "pending") {
             topicSubscriptionStates.set(topic, { status: "pending" });
           }
         });
@@ -285,7 +319,6 @@ export function createSharedStompHub(): SharedStompHub {
 
     try {
       attachStompTopicSubscription(topic);
-      flushTopicSubscribeAcks(topic);
     } catch (error) {
       const message = formatWorkerError(error);
       topicSubscriptionStates.set(topic, { status: "error", error: message });
@@ -423,17 +456,6 @@ export function createSharedStompHub(): SharedStompHub {
     pendingTopicSubscribeAcks.set(topic, waiters);
   }
 
-  function flushTopicSubscribeAcks(topic: string): void {
-    const waiters = pendingTopicSubscribeAcks.get(topic) ?? [];
-    if (waiters.length === 0) {
-      return;
-    }
-    waiters.forEach((waiter) => {
-      clientDispatch.subscribed(waiter.clientId, topic, waiter.commandId);
-    });
-    pendingTopicSubscribeAcks.delete(topic);
-  }
-
   function rejectTopicSubscribeAcks(topic: string, error: string): void {
     const waiters = pendingTopicSubscribeAcks.get(topic) ?? [];
     waiters.forEach((waiter) => {
@@ -456,7 +478,13 @@ export function createSharedStompHub(): SharedStompHub {
     if (!waiters || waiters.length === 0) {
       return;
     }
+    const removed = waiters.filter((waiter) => waiter.clientId === clientId);
     const remaining = waiters.filter((waiter) => waiter.clientId !== clientId);
+    removed.forEach((waiter) => {
+      if (waiter.commandId) {
+        clientDispatch.commandError(clientId, waiter.commandId, "Subscription cancelled");
+      }
+    });
     if (remaining.length === 0) {
       pendingTopicSubscribeAcks.delete(topic);
       return;
