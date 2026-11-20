@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useVirtualizer } from "@tanstack/react-virtual";
 
@@ -44,18 +44,22 @@ export function useVirtualChatTimeline({
   }, []);
   const [entryRoomId, setEntryRoomId] = useState<string | null>(null);
   const [sendFormHeightPx, setSendFormHeightPx] = useState(0);
+  const confirmedClientIds = useMemo(
+    () => new Set(messages.filter((message) => !("state" in message)).map((message) => message.clientId).filter(Boolean)),
+    [messages]
+  );
   const getItemKey = useCallback(
     (index: number) => {
       const message = messages[index];
       if (!message) return `index:${index}`;
-      if ("state" in message && message.state === "failed") {
+      if ("state" in message && message.state === "failed" && (!message.clientId || confirmedClientIds.has(message.clientId))) {
         return `failed:${String(message.id)}`;
       }
       return message.clientId
         ? `client:${message.clientId}`
         : `message:${String(message.id)}`;
     },
-    [messages]
+    [confirmedClientIds, messages]
   );
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLLIElement>({
     count: messages.length,

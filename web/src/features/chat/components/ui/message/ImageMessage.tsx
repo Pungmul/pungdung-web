@@ -67,7 +67,7 @@ const ImageMessageComponent: React.FC<ImageMessageProps> = ({
       )}
       <div
         className={
-          "flex items-end flex-wrap columns-3 gap-2" +
+          "flex items-end gap-2" +
           (isUser ? " flex-row-reverse" : " flex-row")
         }
       >
@@ -88,11 +88,11 @@ const ImageMessageComponent: React.FC<ImageMessageProps> = ({
           ) : (
             <div className="size-[32px]" />
           ))}
-        <div className="flex flex-row flex-wrap columns-3 gap-2">
+        <div className="flex min-w-0 flex-row flex-wrap gap-2">
           {imageList.map((imageUrl, index) => (
             <div
               key={`${imageUrl}-${index}`}
-              className="relative h-[128px] w-[128px] overflow-hidden rounded-md bg-grey-100"
+              className="relative aspect-square w-[128px] max-w-full overflow-hidden rounded-md bg-grey-100"
             >
               {loadStateByUrl[imageUrl] !== "loaded" && (
                 <div className="absolute inset-0 flex items-center justify-center bg-grey-100 text-grey-500">
@@ -111,8 +111,8 @@ const ImageMessageComponent: React.FC<ImageMessageProps> = ({
               <Image
                 src={imageUrl}
                 alt="image"
-                height={128}
-                width={128}
+                fill
+                sizes="128px"
                 className="object-cover rounded-md cursor-pointer hover:opacity-80 transition-opacity"
                 onClick={() => handleImageClick(index)}
                 onLoad={() => markLoaded(imageUrl)}
