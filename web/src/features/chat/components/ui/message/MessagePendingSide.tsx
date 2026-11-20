@@ -9,16 +9,14 @@ import type { PendingMessage } from "../../../types";
 interface MessagePendingSideProps {
   variant: "text" | "image";
   message: PendingMessage;
-  onRetryFailedText: (failed: PendingMessage) => void;
-  onRetryFailedImage: (failed: PendingMessage) => void;
+  onRetry: (failed: PendingMessage) => void;
   onDeletePending: (message: PendingMessage) => void;
 }
 
 export function MessagePendingSide({
   variant,
   message,
-  onRetryFailedText,
-  onRetryFailedImage,
+  onRetry,
   onDeletePending,
 }: MessagePendingSideProps) {
   if (variant === "text") {
@@ -33,7 +31,7 @@ export function MessagePendingSide({
           aria-label="메시지 다시 보내기"
           className="flex size-4 cursor-pointer items-center justify-center border-0 bg-transparent p-0"
           onClick={() => {
-            onRetryFailedText(message);
+            onRetry(message);
           }}
         >
           <PaperAirplaneIcon className="size-full text-[#ff6767]" />
@@ -70,7 +68,7 @@ export function MessagePendingSide({
         aria-label="이미지 다시 보내기"
         className="flex size-4 cursor-pointer items-center justify-center border-0 bg-transparent p-0"
         onClick={() => {
-          void onRetryFailedImage(message);
+          void onRetry(message);
         }}
       >
         <PaperAirplaneIcon className="size-full text-[#ff6767]" />

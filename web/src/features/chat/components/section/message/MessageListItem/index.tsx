@@ -5,7 +5,6 @@ import React, { useCallback } from "react";
 import { areMessageListItemPropsEqual } from "./are-message-list-item-props-equal";
 import { deriveMessageItemLayout } from "./derive-message-item-layout";
 import type { MessageListItemProps } from "./types";
-import { CHAT_MESSAGE_ITEM_DATA_ATTR } from "../../../../constants/ui.constants";
 import { formatJoinLogMessage } from "../../../../lib/message/format-join-log-message";
 import {
   getReadReceiptAvatarsForMessage,
@@ -20,10 +19,7 @@ import { MessagePendingSide } from "../../../ui/message/MessagePendingSide";
 import { MessageSideContent } from "../../../ui/message/MessageSideContent";
 import { MessageGroupReadReceiptSlot } from "../../../ui/read-receipt/MessageGroupReadReceiptSlot";
 import DateItem from "../DateItem";
-
-function MessageItem({ children, className }: { children: React.ReactNode; className?: string | undefined }) {
-  return <li {...{ [CHAT_MESSAGE_ITEM_DATA_ATTR]: true }} className={className}>{children}</li>;
-}
+import { MessageItem } from "../MessageItem";
 
 const EMPTY_READ_RECEIPT_AVATARS: readonly ReadReceiptAvatar[] = Object.freeze([]);
 
@@ -100,8 +96,7 @@ function MessageListItemComponent({
     <MessagePendingSide
       variant={message.chatType === "TEXT" ? "text" : "image"}
       message={message}
-      onRetryFailedText={onRetryFailedText}
-      onRetryFailedImage={onRetryFailedImage}
+      onRetry={message.chatType === "TEXT" ? onRetryFailedText : onRetryFailedImage}
       onDeletePending={onDeletePending}
     />
   ) : (
