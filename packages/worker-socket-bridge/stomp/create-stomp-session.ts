@@ -35,12 +35,31 @@ export function createStompSession(
   emit: (message: ResponseEnvelope) => void
 ): StompSession {
   let connectionPhase: ConnectionPhase = "idle";
+  let transportGeneration = 0;
+  let replaceVersion = 0;
+  const emitTracked = (message: ResponseEnvelope) => {
+    if (
+      message.type !== "CONNECTED" &&
+      message.type !== "CONNECTION_STATE" &&
+      message.type !== "SUBSCRIBED" &&
+      message.type !== "SUBSCRIPTION_STATE"
+    ) {
+      emit(message);
+      return;
+    }
+    const data =
+      message.data && typeof message.data === "object" ? message.data : {};
+    emit({
+      ...message,
+      data: { ...data, transportGeneration },
+    });
+  };
   const transportRefs: StompTransportRefs = {
     stompClient: null,
     transportSocket: null,
   };
   const liveness = createStompLivenessTracker();
-  const dispatch = createSessionResponseDispatch(emit);
+  const dispatch = createSessionResponseDispatch(emitTracked);
   const subscriptions = new Map<string, StompSubscription>();
   const confirmedTopics = new Set<string>();
   const pendingTopicAcks = new Map<string, Array<string | null>>();
@@ -116,7 +135,7 @@ export function createStompSession(
       topic,
       onMessage: (message) => {
         liveness.touchServerActivity();
-        emit(buildMessage(topic, safeParseMessageBody(message.body)));
+        emitTracked(buildMessage(topic, safeParseMessageBody(message.body)));
       },
       track: (subscription) => {
         subscriptions.set(topic, subscription);
@@ -194,6 +213,7 @@ export function createStompSession(
 
     connectionPhase =
       connectionPhase === "connected" ? "reconnecting" : "connecting";
+    transportGeneration += 1;
     dispatch.connectionState(connectionPhase, false);
 
     activateStompTransport(transportRefs, {
@@ -317,6 +337,39 @@ export function createStompSession(
     }
   }
 
+  async function replaceConnection(
+    config: SocketConfig,
+    commandId: string | null
+  ): Promise<void> {
+    const version = ++replaceVersion;
+    subscriptions.clear();
+    confirmedTopics.clear();
+    pendingTopicAcks.forEach((waiters, topic) => {
+      waiters.forEach((pendingCommandId) => {
+        if (pendingCommandId) {
+          dispatch.commandError(pendingCommandId, "Subscription replaced");
+        }
+      });
+      void topic;
+    });
+    pendingTopicAcks.clear();
+    connectionPhase = "reconnecting";
+    dispatch.connectionState("reconnecting", false);
+    const previous = transportRefs.stompClient;
+    if (previous) {
+      await previous.deactivate();
+      if (transportRefs.stompClient === previous) {
+        transportRefs.stompClient = null;
+        transportRefs.transportSocket = null;
+      }
+    }
+    if (version !== replaceVersion) {
+      return;
+    }
+    connectionPhase = "idle";
+    connectWebSocket(config, commandId);
+  }
+
   async function disconnectWebSocket(commandId: string | null = null): Promise<void> {
     connectionPhase = "disconnected";
     dispatch.connectionState("disconnected", false);
@@ -350,6 +403,9 @@ export function createStompSession(
       switch (type) {
         case "CONNECT":
           connectWebSocket(data as SocketConfig, commandId ?? null);
+          break;
+        case "RECONNECT":
+          void replaceConnection(data as SocketConfig, commandId ?? null);
           break;
         case "SUBSCRIBE":
           subscribeToTopic(data as TopicPayload, commandId ?? null);

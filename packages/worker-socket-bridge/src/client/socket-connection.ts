@@ -31,7 +31,7 @@ export class SocketConnectionLifecycle {
         onRuntimeChange?: (mode: SocketRuntime["mode"]) => void;
       };
       invokeCommand: (
-        command: "CONNECT" | "SUBSCRIBE",
+        command: "CONNECT" | "RECONNECT" | "SUBSCRIBE",
         payload: SocketConfig | { topic: string }
       ) => Promise<unknown>;
       postDisconnect: () => Promise<void>;
@@ -103,7 +103,10 @@ export class SocketConnectionLifecycle {
     });
   }
 
-  private async resyncActiveSubscriptions(generation: number): Promise<void> {
+  private async resyncActiveSubscriptions(
+    generation: number,
+    failOnError = false
+  ): Promise<void> {
     const topics = this.deps.subscriptions.getActiveTopics();
 
     await Promise.all(
@@ -116,6 +119,9 @@ export class SocketConnectionLifecycle {
             this.deps.subscriptions.flushMessageBuffer(topic);
           }
         } catch (resyncError) {
+          if (failOnError) {
+            throw resyncError;
+          }
           console.error(
             `Socket subscription resync failed for ${topic}`,
             resyncError
@@ -258,6 +264,27 @@ export class SocketConnectionLifecycle {
     }
 
     return this.connect(connectConfig, { skipConnectedProbe: true });
+  }
+
+  async replaceAndConfirmSubscriptions(
+    config: SocketConfig,
+    isCurrent: () => boolean = () => true
+  ): Promise<void> {
+    this.lastConnectConfig = config;
+    if (!this.runtime) {
+      this.initRuntimeController(config);
+    }
+    this.shouldResyncSubscriptionsOnConnect = false;
+    const generation = this.runtimeGeneration;
+    await this.deps.invokeCommand("RECONNECT", config);
+    if (!isCurrent() || generation !== this.runtimeGeneration) {
+      throw new Error("Socket runtime replaced");
+    }
+    await this.resyncActiveSubscriptions(generation, true);
+    if (!isCurrent() || generation !== this.runtimeGeneration) {
+      throw new Error("Socket runtime replaced");
+    }
+    this.deps.onStateChanged();
   }
 
   async forceReconnect(config: SocketConfig): Promise<void> {

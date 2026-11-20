@@ -46,7 +46,7 @@ export function createSocketStateCheckRunner(
       try {
         const state = await checkConnectionState(checkOptions);
 
-        if (state.healthy) {
+        if (state.healthy && checkOptions.trigger !== "foreground") {
           return;
         }
 

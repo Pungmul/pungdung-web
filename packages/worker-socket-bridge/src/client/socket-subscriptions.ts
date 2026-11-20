@@ -153,6 +153,12 @@ export class SocketSubscriptions {
     this.deliverMessage(payload.topic, payload.message);
   }
 
+  invalidateReadyTopics(): void {
+    for (const topic of [...this.subscribedTopics]) {
+      this.markTopicPending(topic);
+    }
+  }
+
   markTopicSubscribed(topic: string): void {
     this.subscribedTopics.add(topic);
     this.pendingTopics.delete(topic);

@@ -34,6 +34,8 @@ export type SharedStompHub = {
 
 export function createSharedStompHub(): SharedStompHub {
   let connectionPhase: ConnectionPhase = "idle";
+  let transportGeneration = 0;
+  let replaceVersion = 0;
   const transportRefs: StompTransportRefs = {
     stompClient: null,
     transportSocket: null,
@@ -53,9 +55,23 @@ export function createSharedStompHub(): SharedStompHub {
 
   function sendToClient(clientId: ClientId, message: WorkerOutboundMessage): void {
     const port = connections.get(clientId);
-    if (port) {
-      port.postMessage(message);
+    if (!port) {
+      return;
     }
+    if (
+      message.type !== "CONNECTED" &&
+      message.type !== "CONNECTION_STATE" &&
+      message.type !== "SUBSCRIBED" &&
+      message.type !== "SUBSCRIPTION_STATE"
+    ) {
+      port.postMessage(message);
+      return;
+    }
+    const data = message.data && typeof message.data === "object" ? message.data : {};
+    port.postMessage({
+      ...message,
+      data: { ...data, transportGeneration },
+    });
   }
 
   const clientDispatch = createHubClientResponseDispatch(sendToClient);
@@ -231,6 +247,7 @@ export function createSharedStompHub(): SharedStompHub {
 
     connectionPhase =
       connectionPhase === "connected" ? "reconnecting" : "connecting";
+    transportGeneration += 1;
     broadcastConnectionState(connectionPhase, false);
 
     activateStompTransport(transportRefs, {
@@ -407,6 +424,45 @@ export function createSharedStompHub(): SharedStompHub {
     }
   }
 
+  async function replaceConnection(
+    config: SocketConfig,
+    clientId: ClientId,
+    commandId: string | null
+  ): Promise<void> {
+    const version = ++replaceVersion;
+    topicSubscriptions.clear();
+    pendingTopicSubscribeAcks.forEach((waiters, topic) => {
+      waiters.forEach((waiter) => {
+        if (waiter.commandId) {
+          clientDispatch.commandError(
+            waiter.clientId,
+            waiter.commandId,
+            "Subscription replaced"
+          );
+        }
+      });
+      topicSubscribers.get(topic)?.forEach((subscriberId) => {
+        clientDispatch.subscriptionState(subscriberId, topic, "pending", null);
+      });
+    });
+    pendingTopicSubscribeAcks.clear();
+    connectionPhase = "reconnecting";
+    broadcastConnectionState("reconnecting", false);
+    const previous = transportRefs.stompClient;
+    if (previous) {
+      await previous.deactivate();
+      if (transportRefs.stompClient === previous) {
+        transportRefs.stompClient = null;
+        transportRefs.transportSocket = null;
+      }
+    }
+    if (version !== replaceVersion) {
+      return;
+    }
+    connectionPhase = "idle";
+    connectWebSocket(config, clientId, commandId);
+  }
+
   async function disconnectClient(clientId: ClientId, commandId: string | null = null): Promise<void> {
     topicSubscribers.forEach((subscribers, topic) => {
       subscribers.delete(clientId);
@@ -522,6 +578,9 @@ export function createSharedStompHub(): SharedStompHub {
         break;
       case "CONNECT":
         connectWebSocket(messageData as SocketConfig, clientId, commandId ?? null);
+        break;
+      case "RECONNECT":
+        void replaceConnection(messageData as SocketConfig, clientId, commandId ?? null);
         break;
       case "SUBSCRIBE":
         subscribeToTopic(messageData as TopicPayload, clientId, commandId ?? null);
