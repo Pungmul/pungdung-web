@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { User } from "@/features/user";
 
@@ -26,10 +26,11 @@ import {
   usePendingSocketEchoRemoval,
   useResetPendingMessagesOnRoomChange,
 } from "../../../hooks/view-model";
+import { IMAGE_LAST_MESSAGE_PREVIEW } from "../../../lib/message/image-last-message-preview";
 import { useChatRoomMessageSubscription } from "../../../socket";
 import type { ReadSignFn } from "../../../socket/read-sign.types";
 import type { ReadSignTimelineMessagesRef } from "../../../socket/useRoomReadSocket";
-import type { UserImageMap, UserNameMap } from "../../../types";
+import type { Message, UserImageMap, UserNameMap } from "../../../types";
 import { ChatSendForm } from "../message/ChatSendForm";
 import { MessageList as ChatMessageList } from "../message/MessageList";
 import { ScrollToLatestButton } from "../message/ScrollToLatestButton";
@@ -117,12 +118,20 @@ export function ChatRoomTimelinePanel({
     failById: pending.failById,
   });
 
+  const previewRef = useRef<(message: Message) => void>(() => {});
+  const [latestIncomingMessage, setLatestIncomingMessage] = useState<Message | null>(null);
+  const onSocketMessage = useCallback((message: Message) => {
+    removePendingOnSocketEcho(message);
+    previewRef.current(message);
+  }, [removePendingOnSocketEcho]);
+  useLayoutEffect(() => setLatestIncomingMessage(null), [roomId]);
+
   // --- realtime socket buffer & render merge ---
   const socketMessages = useChatRoomSocketMessages({
     roomId,
     readSign,
     entryReadSignGate,
-    onSocketEchoMessage: removePendingOnSocketEcho,
+    onSocketEchoMessage: onSocketMessage,
   });
   const messageList = useMessageList({
     cachedMessages,
@@ -191,6 +200,24 @@ export function ChatRoomTimelinePanel({
     isEntryDataPending,
   });
 
+  previewRef.current = (message) => {
+    const scroll = scrollContainerRef.current;
+    if (
+      !entryScrollSettled || !currentUser.username || !scroll ||
+      message.senderUsername === currentUser.username ||
+      (message.chatType !== "TEXT" && message.chatType !== "IMAGE") ||
+      scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 2
+    ) return;
+    setLatestIncomingMessage(message);
+  };
+
+  const handleTimelineScroll = useCallback(() => {
+    const scroll = scrollContainerRef.current;
+    if (scroll && scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 2) {
+      setLatestIncomingMessage(null);
+    }
+  }, [scrollContainerRef]);
+
   // --- user actions: send, retry, load older messages ---
   const {
     onSendMessage,
@@ -220,6 +247,7 @@ export function ChatRoomTimelinePanel({
       {/* timeline scroll area */}
       <div
         ref={scrollContainerRef}
+        onScroll={handleTimelineScroll}
         className="
           flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain
           [-webkit-overflow-scrolling:touch]
@@ -271,16 +299,35 @@ export function ChatRoomTimelinePanel({
       </div>
 
       {/* scroll-to-latest & send form */}
-      <ScrollToLatestButton
-        isVisible={showScrollToLatestButton}
-        bottomPx={sendFormBottomOffsetPx}
-        onClick={() => scrollToLatest("immediate")}
-      />
+      {!latestIncomingMessage && (
+        <ScrollToLatestButton
+          isVisible={showScrollToLatestButton}
+          bottomPx={sendFormBottomOffsetPx}
+          onClick={() => scrollToLatest("immediate")}
+        />
+      )}
       <div
         ref={sendFormContainerRef}
         className="relative shrink-0"
         style={{ zIndex: CHAT_ROOM_Z_INDEX.sendForm }}
       >
+        {latestIncomingMessage && (
+          <button
+            type="button"
+            className="absolute bottom-full left-3 right-3 mb-2 flex h-9 items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--color-grey-100)_95%,transparent)] px-3 text-left text-[13px]"
+            onClick={() => {
+              setLatestIncomingMessage(null);
+              scrollToLatest("immediate");
+            }}
+          >
+            <span className="w-16 shrink-0 truncate text-grey-600">
+              {userNameMap[latestIncomingMessage.senderUsername] ?? latestIncomingMessage.senderUsername}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-grey-800">
+              {latestIncomingMessage.chatType === "IMAGE" ? IMAGE_LAST_MESSAGE_PREVIEW : latestIncomingMessage.content}
+            </span>
+          </button>
+        )}
         <ChatSendForm
           canSend={canSend}
           onSendMessage={onSendMessage}
