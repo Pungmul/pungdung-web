@@ -140,7 +140,6 @@ const MessageListComponent: React.FC<MessageListProps> = ({
     const index = messages.findIndex((message) => getMessageDateKey(message) === dateKey);
     if (index >= 0) virtualizer.scrollToIndex(index, { align: "start" });
   }, [messages, virtualizer]);
-  const handleDateRef = useCallback(() => {}, []);
 
   const handleReadReceiptSlotClick = useCallback(
     (messageId: number) => {
@@ -228,7 +227,7 @@ const MessageListComponent: React.FC<MessageListProps> = ({
                       nextMessage={messages[index + 1]}
                       currentUsername={currentUsername}
                       isLatestMessageFromOpponent={isLatestMessageFromOpponent}
-                      isGroupChat={isGroup}
+                      isGroup={isGroup}
                       readReceiptDisplayContext={readReceiptDisplayContext}
                       userByUsername={userByUsername}
                       userImageMap={userImageMap}
@@ -236,7 +235,6 @@ const MessageListComponent: React.FC<MessageListProps> = ({
                       onReadReceiptSlotClick={handleReadReceiptSlotClick}
                       onSenderProfileClick={handleSenderProfileClick}
                       onDateClick={handleDateClick}
-                      onDateRef={handleDateRef}
                       onRetryFailedText={onRetryFailedText}
                       onRetryFailedImage={onRetryFailedImage}
                       onDeletePending={onDeletePending}
