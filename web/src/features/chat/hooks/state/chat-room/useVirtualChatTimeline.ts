@@ -110,6 +110,51 @@ export function useVirtualChatTimeline({
     };
   }, [cancelPendingLatestScroll, roomId]);
 
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const scroll = scrollContainerRef.current;
+    const sendForm = sendFormContainerRef.current;
+    if (!viewport || !scroll || !sendForm) return;
+
+    let followKeyboard = false;
+    let previousHeight = viewport.height;
+    let frame: number | null = null;
+    const stopFollowing = () => {
+      followKeyboard = false;
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+    };
+    const handleFocus = (event: FocusEvent) => {
+      if (!(event.target instanceof HTMLElement) || !sendForm.contains(event.target)) return;
+      followKeyboard = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 2;
+      previousHeight = viewport.height;
+    };
+    const handleResize = () => {
+      const isShrinking = viewport.height < previousHeight;
+      previousHeight = viewport.height;
+      if (!followKeyboard || !isShrinking) return;
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        if (followKeyboard) virtualizer.scrollToEnd();
+      });
+    };
+
+    sendForm.addEventListener("focusin", handleFocus);
+    sendForm.addEventListener("focusout", stopFollowing);
+    scroll.addEventListener("touchmove", stopFollowing, { passive: true });
+    scroll.addEventListener("wheel", stopFollowing, { passive: true });
+    viewport.addEventListener("resize", handleResize);
+    return () => {
+      stopFollowing();
+      sendForm.removeEventListener("focusin", handleFocus);
+      sendForm.removeEventListener("focusout", stopFollowing);
+      scroll.removeEventListener("touchmove", stopFollowing);
+      scroll.removeEventListener("wheel", stopFollowing);
+      viewport.removeEventListener("resize", handleResize);
+    };
+  }, [roomId, virtualizer]);
+
   useLayoutEffect(() => {
     const sendForm = sendFormContainerRef.current;
     if (!sendForm) return;
