@@ -100,6 +100,7 @@ describe("create-stomp-session", () => {
       data: {
         phase: "disconnected",
         isConnected: false,
+        transportGeneration: 1,
       },
     });
   });
@@ -148,6 +149,7 @@ describe("create-stomp-session", () => {
         phase: "failed",
         isConnected: false,
         error: "ws-failed",
+        transportGeneration: 1,
       },
     });
   });
@@ -215,6 +217,7 @@ describe("create-stomp-session", () => {
         phase: "failed",
         isConnected: false,
         error: "heartbeat-lost",
+        transportGeneration: 1,
       },
     });
   });
@@ -235,6 +238,7 @@ describe("create-stomp-session", () => {
       data: {
         topic: "/topic/retry",
         status: "pending",
+        transportGeneration: 0,
       },
     });
     expect(emit).toHaveBeenCalledWith({

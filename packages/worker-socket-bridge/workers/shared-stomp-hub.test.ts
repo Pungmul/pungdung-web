@@ -7,6 +7,7 @@ const mockState = vi.hoisted(() => ({
     options: Record<string, unknown>;
     subscribe: ReturnType<typeof vi.fn>;
     watchForReceipt: ReturnType<typeof vi.fn>;
+    deactivate: ReturnType<typeof vi.fn>;
   }>,
 }));
 
@@ -134,5 +135,52 @@ describe("shared stomp hub receipts", () => {
       expect.objectContaining({ type: "SUBSCRIBED", commandId: "stay" })
     );
     expect(client.subscribe).toHaveBeenCalledOnce();
+  });
+
+  it("replaces the shared connection without dropping another tab", async () => {
+    const hub = createSharedStompHub();
+    const first = createPort();
+    const second = createPort();
+    const firstId = hub.connectClient(first.port);
+    const secondId = hub.connectClient(second.port);
+
+    hub.handleMessage(
+      { type: "CONNECT", data: { url: "https://socket.example/ws" } },
+      firstId
+    );
+    const client = mockState.clientInstances[0];
+    client.connected = true;
+    const receipts = new Map<string, () => void>();
+    client.watchForReceipt.mockImplementation((receiptId: string, callback: () => void) => {
+      receipts.set(receiptId, callback);
+    });
+    (client.options.onConnect as () => void)();
+    hub.handleMessage(
+      { type: "SUBSCRIBE", commandId: "stay", data: { topic: "/topic/a" } },
+      firstId
+    );
+    hub.handleMessage(
+      { type: "SUBSCRIBE", commandId: "other", data: { topic: "/topic/a" } },
+      secondId
+    );
+    receipts.get(client.subscribe.mock.calls[0]?.[2].receipt as string)?.();
+
+    hub.handleMessage(
+      { type: "RECONNECT", commandId: "reconnect", data: { url: "https://socket.example/ws" } },
+      firstId
+    );
+    await Promise.resolve();
+    const replacement = mockState.clientInstances[1];
+    expect(replacement).toBeDefined();
+    replacement.connected = true;
+    const nextReceipts = new Map<string, () => void>();
+    replacement.watchForReceipt.mockImplementation((receiptId: string, callback: () => void) => {
+      nextReceipts.set(receiptId, callback);
+    });
+    (replacement.options.onConnect as () => void)();
+    nextReceipts.get(replacement.subscribe.mock.calls.at(-1)?.[2].receipt as string)?.();
+
+    expect(second.messages.filter((message) => message.type === "SUBSCRIBED").length).toBeGreaterThan(0);
+    expect(client.deactivate).toHaveBeenCalled();
   });
 });
