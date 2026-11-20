@@ -27,7 +27,6 @@ export {
   mapStompTimelineSocketPayloadToMessage,
   mapUserLastReadMessageIdDtoToDomain,
 } from "./mappers";
-export { deriveMessageItemLayout } from "./message/derive-message-item-layout";
 export { formatJoinLogMessage } from "./message/format-join-log-message";
 export { formatMessageTime } from "./message/format-message-time";
 export { mergeChatMessagesNewestFirst } from "./message/merge-chat-messages-newest-first";
