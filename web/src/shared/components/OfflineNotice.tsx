@@ -4,28 +4,26 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useQueryClient } from "@tanstack/react-query";
 
-import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
-
 import { useOnlineStatus } from "@/shared/hooks";
 import { notifyOnlineRecovery } from "@/shared/lib/online-recovery";
 
 import { Button } from "./buttons";
 
-function isStandaloneDisplayMode() {
-  if (typeof window === "undefined") {
-    return false;
-  }
-  return window.matchMedia("(display-mode: standalone)").matches;
-}
+const RECOVERY_CHECK_INTERVAL_MS = 15_000;
 
 export function OfflineNotice() {
   const queryClient = useQueryClient();
-  const isOnline = useOnlineStatus();
+  const browserOnline = useOnlineStatus();
   const wasOfflineRef = useRef(false);
   const [isStandalone, setIsStandalone] = useState(false);
+  const [connectionVerified, setConnectionVerified] = useState(false);
+  const isOnline = browserOnline || connectionVerified;
 
   useEffect(() => {
-    setIsStandalone(isStandaloneDisplayMode());
+    setIsStandalone(window.matchMedia("(display-mode: standalone)").matches);
+    const handleOffline = () => setConnectionVerified(false);
+    window.addEventListener("offline", handleOffline);
+    return () => window.removeEventListener("offline", handleOffline);
   }, []);
 
   const recoverActiveQueries = useCallback(() => {
@@ -34,52 +32,51 @@ export function OfflineNotice() {
     });
   }, [queryClient]);
 
-  const handleRecover = useCallback(() => {
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      return;
+  const checkConnection = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const response = await fetch("/api/users/me", { cache: "no-store", ...(signal ? { signal } : {}) });
+      if (!signal?.aborted) setConnectionVerified(response.ok);
+    } catch {
+      if (!signal?.aborted) setConnectionVerified(false);
     }
-    recoverActiveQueries();
-  }, [recoverActiveQueries]);
+  }, []);
+
+  useEffect(() => {
+    if (browserOnline) return;
+    const controller = new AbortController();
+    void checkConnection(controller.signal);
+    const interval = window.setInterval(() => void checkConnection(controller.signal), RECOVERY_CHECK_INTERVAL_MS);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+    };
+  }, [browserOnline, checkConnection]);
 
   useEffect(() => {
     if (!isOnline) {
       wasOfflineRef.current = true;
       return;
     }
-    // 최초 마운트가 이미 online이면 복구하지 않음
-    if (!wasOfflineRef.current) {
-      return;
-    }
+    if (!wasOfflineRef.current) return;
     wasOfflineRef.current = false;
     recoverActiveQueries();
   }, [isOnline, recoverActiveQueries]);
 
-  if (isOnline) {
-    return null;
-  }
+  if (isOnline) return null;
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="fixed inset-x-0 top-0 z-40 flex items-center justify-center gap-2 bg-grey-800 px-4 py-2 text-sm text-grey-100"
-    >
-      <span
-        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-grey-700"
-        aria-hidden
-      >
-        <ExclamationTriangleIcon className="size-4 shrink-0" />
-      </span>
-      <span>인터넷 연결이 끊겼습니다</span>
-      {isStandalone ? (
-        <Button
-          type="button"
-          className="h-auto px-2 py-1 text-sm"
-          onClick={handleRecover}
-        >
-          다시 시도
-        </Button>
-      ) : null}
+    <div className="fixed inset-x-0 top-4 z-50 flex justify-center px-4 md:left-[100px] lg:left-[224px]">
+      <div role="status" aria-live="polite" className="flex w-full items-center justify-between gap-4 rounded-lg bg-grey-800 bg-opacity-90 px-4 py-4 text-grey-100 shadow-lg">
+        <div className="flex flex-col gap-3 text-sm md:text-base">
+          <span className="font-medium">인터넷 연결 끊김</span>
+          <span className="text-xs text-grey-100 text-opacity-80 md:text-sm">인터넷 연결을 확인해 주세요</span>
+        </div>
+        {isStandalone && (
+          <Button type="button" className="h-fit w-auto shrink-0 px-2 py-1 text-sm" onClick={() => void checkConnection()}>
+            다시 시도
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
