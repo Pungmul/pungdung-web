@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useSocketSubscription } from "@pungdung/worker-socket-bridge/react";
 
@@ -32,26 +32,53 @@ import { mapStompTimelineSocketPayloadToMessage } from "../lib/mappers";
 export function useChatRoomSocket({
   roomId,
   onSocketMessageAppended,
+  holdRealtime = false,
 }: {
   roomId: string;
   onSocketMessageAppended?: (message: Message) => void;
+  holdRealtime?: boolean;
 }): {
   socketMessages: Message[];
   replaceSocketBuffer: (messages: readonly Message[]) => void;
 } {
   const [socketMessages, setSocketMessages] = useState<Message[]>([]);
+  const heldMessagesRef = useRef<Message[]>([]);
+  const holdRealtimeRef = useRef(holdRealtime);
+  holdRealtimeRef.current = holdRealtime;
 
   const replaceSocketBuffer = useCallback((messages: readonly Message[]) => {
+    heldMessagesRef.current = [];
     setSocketMessages([...messages]);
   }, []);
 
-  const append = useCallback(
+  const publishMessage = useCallback(
     (chatMessage: Message) => {
       onSocketMessageAppended?.(chatMessage);
       setSocketMessages((prev) => [...prev, chatMessage]);
     },
     [onSocketMessageAppended]
   );
+
+  const append = useCallback(
+    (chatMessage: Message) => {
+      if (holdRealtimeRef.current) {
+        heldMessagesRef.current.push(chatMessage);
+        return;
+      }
+      publishMessage(chatMessage);
+    },
+    [publishMessage]
+  );
+
+  useEffect(() => {
+    if (holdRealtime) {
+      return;
+    }
+    const heldMessages = heldMessagesRef.current.splice(0);
+    heldMessages.forEach((message) => {
+      publishMessage(message);
+    });
+  }, [holdRealtime, publishMessage]);
 
   const onSocketTypedMessage = useCallback(
     (message: Message) => {

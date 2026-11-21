@@ -245,4 +245,43 @@ describe("useChatRoomForegroundReconciliation", () => {
 
     vi.useRealTimers();
   });
+
+  it("채팅 토픽이 준비되기 전에는 내역을 조회하지 않는다", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-20T00:00:00.000Z"));
+    const queryClient = new QueryClient();
+    const readSign = vi.fn();
+    const { rerender } = renderHook(
+      ({ isMessageTopicReady }) =>
+        useChatRoomForegroundReconciliation({
+          roomId: "room-1",
+          readSign,
+          isConnected: true,
+          isMessageTopicReady,
+        }),
+      {
+        wrapper: createWrapper(queryClient),
+        initialProps: { isMessageTopicReady: false },
+      }
+    );
+
+    act(() => {
+      setDocumentHidden(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    vi.setSystemTime(new Date("2026-05-20T00:00:01.000Z"));
+    await act(async () => {
+      setDocumentHidden(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
+    });
+    expect(fetchGapService.fetchChatRoomMessageGap).not.toHaveBeenCalled();
+
+    await act(async () => {
+      rerender({ isMessageTopicReady: true });
+      await Promise.resolve();
+    });
+    expect(fetchGapService.fetchChatRoomMessageGap).toHaveBeenCalledWith("room-1");
+    vi.useRealTimers();
+  });
 });

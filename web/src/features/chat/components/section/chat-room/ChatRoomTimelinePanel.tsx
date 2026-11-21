@@ -46,6 +46,7 @@ type ChatRoomTimelinePanelProps = {
   userImageMap: UserImageMap;
   userNameMap: UserNameMap;
   timelineMessagesRef?: ReadSignTimelineMessagesRef;
+  holdRealtime?: boolean;
 };
 
 export function ChatRoomTimelinePanel({
@@ -57,6 +58,7 @@ export function ChatRoomTimelinePanel({
   userImageMap,
   userNameMap,
   timelineMessagesRef,
+  holdRealtime = false,
 }: ChatRoomTimelinePanelProps) {
   // --- entry read-sign runtime ---
   const { coordRef: entryReadSignCoordRef, gate: entryReadSignGate } =
@@ -132,6 +134,7 @@ export function ChatRoomTimelinePanel({
     readSign,
     entryReadSignGate,
     onSocketEchoMessage: onSocketMessage,
+    holdRealtime,
   });
   const messageList = useMessageList({
     cachedMessages,

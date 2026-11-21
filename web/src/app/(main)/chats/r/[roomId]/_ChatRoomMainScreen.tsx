@@ -34,6 +34,7 @@ type ChatRoomMainScreenProps = {
   onExitChat: () => void;
   onOpenSettings: () => void;
   timelineMessagesRef?: ReadSignTimelineMessagesRef;
+  holdRealtime?: boolean;
 };
 
 export function ChatRoomMainScreen({
@@ -54,6 +55,7 @@ export function ChatRoomMainScreen({
   onExitChat,
   onOpenSettings,
   timelineMessagesRef,
+  holdRealtime = false,
 }: ChatRoomMainScreenProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inviteUserModalOpen, setInviteUserModalOpen] = useState(false);
@@ -84,6 +86,7 @@ export function ChatRoomMainScreen({
           {...(timelineMessagesRef ? { timelineMessagesRef } : {})}
           readSign={readSign}
           isConnected={isConnected}
+          holdRealtime={holdRealtime}
           userList={userList}
           userImageMap={userImageMap}
           userNameMap={userNameMap}

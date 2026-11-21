@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { InfiniteData } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
@@ -24,6 +24,8 @@ type UseChatRoomForegroundReconciliationParams = {
   readSign: ReadSignFn;
   isConnected: boolean;
   timelineMessagesRef?: ReadSignTimelineMessagesRef;
+  /** 현재 연결의 채팅 토픽 RECEIPT 이후만 내역 조회를 시작한다. */
+  isMessageTopicReady?: boolean;
 };
 
 /**
@@ -34,15 +36,24 @@ export function useChatRoomForegroundReconciliation({
   readSign,
   isConnected,
   timelineMessagesRef,
+  isMessageTopicReady = true,
 }: UseChatRoomForegroundReconciliationParams) {
   const queryClient = useQueryClient();
   const enteredBackgroundRef = useRef(false);
   const wasDisconnectedRef = useRef(!isConnected);
   const lastReconciledAtRef = useRef(0);
   const reconcileInFlightRef = useRef(false);
+  const deferredUntilReadyRef = useRef(false);
+  const [holdRealtime, setHoldRealtime] = useState(false);
 
   const reconcile = useCallback(() => {
     if (!roomId || document.hidden || reconcileInFlightRef.current) {
+      return;
+    }
+
+    if (!isMessageTopicReady) {
+      deferredUntilReadyRef.current = true;
+      setHoldRealtime(true);
       return;
     }
 
@@ -52,6 +63,7 @@ export function useChatRoomForegroundReconciliation({
     }
     lastReconciledAtRef.current = now;
     reconcileInFlightRef.current = true;
+    setHoldRealtime(true);
 
     void (async () => {
       try {
@@ -96,9 +108,18 @@ export function useChatRoomForegroundReconciliation({
         }
       } finally {
         reconcileInFlightRef.current = false;
+        setHoldRealtime(false);
       }
     })();
-  }, [queryClient, readSign, roomId, timelineMessagesRef]);
+  }, [isMessageTopicReady, queryClient, readSign, roomId, timelineMessagesRef]);
+
+  useEffect(() => {
+    if (!isMessageTopicReady || !deferredUntilReadyRef.current) {
+      return;
+    }
+    deferredUntilReadyRef.current = false;
+    reconcile();
+  }, [isMessageTopicReady, reconcile]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {
@@ -152,4 +173,6 @@ export function useChatRoomForegroundReconciliation({
     wasDisconnectedRef.current = false;
     reconcile();
   }, [isConnected, reconcile]);
+
+  return { holdRealtime };
 }

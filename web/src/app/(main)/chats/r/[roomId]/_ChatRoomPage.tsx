@@ -13,6 +13,7 @@ import {
   chatQueries,
   useChatRoomDisplayOverride,
   useChatRoomForegroundReconciliation,
+  useChatRoomMessageSubscription,
   useChatRoomTitle,
   useChatRoomUserMaps,
   useExitChatRoom,
@@ -44,6 +45,10 @@ export function ChatRoomPage({ decodedUsernamePromise }: ChatRoomPageProps) {
     decodedUsername ?? myInfo?.username ?? "";
 
   const isConnected = useSocketConnection();
+  const { isMessageTopicReady } = useChatRoomMessageSubscription({
+    roomId: typeof roomId === "string" ? roomId : "",
+    isConnected,
+  });
 
   const [activeScreen, setActiveScreen] =
     useState<ChatRoomActiveScreen>("main");
@@ -54,11 +59,12 @@ export function ChatRoomPage({ decodedUsernamePromise }: ChatRoomPageProps) {
   });
   const { exitChatRoom } = useExitChatRoom({ roomId: roomId as string });
 
-  useChatRoomForegroundReconciliation({
+  const { holdRealtime } = useChatRoomForegroundReconciliation({
     roomId: roomId as string,
     readSign,
     isConnected,
     timelineMessagesRef,
+    isMessageTopicReady,
   });
   useSyncChatRoomFocusOnRoomId(roomId as string);
   useBodyScrollLock(true);
@@ -124,6 +130,7 @@ export function ChatRoomPage({ decodedUsernamePromise }: ChatRoomPageProps) {
               onExitChat={exitChatRoom}
               onOpenSettings={() => setActiveScreen("settings")}
               timelineMessagesRef={timelineMessagesRef}
+              holdRealtime={holdRealtime}
             />,
             settings: <ChatRoomSettingScreen
               roomId={roomId as string}

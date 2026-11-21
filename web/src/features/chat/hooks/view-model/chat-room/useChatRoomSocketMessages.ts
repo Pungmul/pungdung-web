@@ -14,6 +14,7 @@ export type UseChatRoomSocketMessagesParams = {
   readSign: ReadSignFn;
   entryReadSignGate?: EntryReadSignGate;
   onSocketEchoMessage: (message: Message) => void;
+  holdRealtime?: boolean;
 };
 
 export function useChatRoomSocketMessages({
@@ -21,6 +22,7 @@ export function useChatRoomSocketMessages({
   readSign,
   entryReadSignGate,
   onSocketEchoMessage,
+  holdRealtime = false,
 }: UseChatRoomSocketMessagesParams) {
   const readSignRef = useRef(readSign);
   readSignRef.current = readSign;
@@ -61,6 +63,7 @@ export function useChatRoomSocketMessages({
   const { socketMessages, replaceSocketBuffer } = useChatRoomSocket({
     roomId,
     onSocketMessageAppended,
+    holdRealtime,
   });
 
   useLayoutEffect(() => {

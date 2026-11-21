@@ -24,6 +24,6 @@ export {
 } from "./hooks/state";
 export { useChatRoomTitle, useChatRoomUserMaps } from "./hooks/view-model";
 export { chatQueries } from "./queries";
-export { useRoomReadSocket } from "./socket";
+export { useChatRoomMessageSubscription, useRoomReadSocket } from "./socket";
 export { SelectFriendModalProvider } from "./store";
 export type { ChatRoomListItem, ChatRoomType } from "./types";
