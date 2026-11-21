@@ -3,7 +3,6 @@
 import { useCallback, useRef } from "react";
 
 import { ArrowUpIcon, PhotoIcon } from "@heroicons/react/24/outline";
-import { useSocketConnectionState, useSocketManager } from "@pungdung/worker-socket-bridge/react";
 
 import { useIOSKeyboardOpacityFix } from "@/shared/hooks";
 import { useView } from "@/shared/lib";
@@ -31,8 +30,6 @@ export const ChatSendForm: React.FC<ChatSendFormProps> = ({
     enabled: true,
   });
 
-  const socket = useSocketManager();
-  const { phase } = useSocketConnectionState();
   const formRef = useRef<HTMLFormElement>(null);
   const view = useView();
 
@@ -98,13 +95,12 @@ export const ChatSendForm: React.FC<ChatSendFormProps> = ({
       if (view !== "desktop") return;
 
       if (
-        canSend &&
         e.key === "Enter" &&
         !e.shiftKey &&
         !e.nativeEvent.isComposing
       ) {
         e.preventDefault();
-        formRef.current?.requestSubmit();
+        if (canSend) formRef.current?.requestSubmit();
       }
     },
     [canSend, view]
@@ -120,24 +116,13 @@ export const ChatSendForm: React.FC<ChatSendFormProps> = ({
       "
       onSubmit={onSubmit}
     >
-      {phase === "failed" && (
-        <button
-          type="button"
-          onClick={() => void socket.retryConnection().catch(console.error)}
-          className="px-4 text-sm"
-        >
-          연결 다시 시도
-        </button>
-      )}
       <div className="items-center bg-background px-2 py-2">
         <div className="flex flex-row items-end rounded-full bg-grey-100 px-0.5 py-0.5">
           <label
             htmlFor="image-upload"
             aria-label="사진 첨부"
-            aria-disabled={!canSend}
-            className={`flex h-9 flex-col justify-center rounded-full bg-primary px-4 text-background ${
-              canSend ? "" : "pointer-events-none opacity-50"
-            }`}
+            onClick={(event) => { if (!canSend) event.preventDefault(); }}
+            className="flex h-9 flex-col justify-center rounded-full bg-primary px-4 text-background"
           >
             <input
               type="file"
@@ -145,7 +130,6 @@ export const ChatSendForm: React.FC<ChatSendFormProps> = ({
               className="hidden"
               id="image-upload"
               multiple
-              disabled={!canSend}
               onChange={onImageChange}
             />
             <span className="flex size-4 items-center justify-center" aria-hidden>
@@ -158,12 +142,11 @@ export const ChatSendForm: React.FC<ChatSendFormProps> = ({
               ref={messageRef}
               name="comment"
               aria-label="메시지"
-              disabled={!canSend}
               onTouchStart={applyIosKeyboardOpacityFixFocus}
               onBlur={handleTextareaBlur}
               onChange={adjustHeight}
               onKeyDown={handleKeyDown}
-              placeholder={canSend ? "메시지 입력" : phase === "failed" ? "채팅 연결에 실패했어요" : "채팅 연결 중..."}
+              placeholder="메시지 입력"
               className="
  block box-border min-h-[20px] w-full resize-none overflow-y-hidden
                 border-none bg-transparent p-0 text-[12px] leading-[20px]
@@ -177,9 +160,8 @@ export const ChatSendForm: React.FC<ChatSendFormProps> = ({
           <button
             type="submit"
             aria-label="보내기"
-            disabled={!canSend}
             onPointerDown={(e) => e.preventDefault()}
-            className="size-9 p-2.5 rounded-full bg-primary flex items-center justify-center disabled:opacity-50"
+            className="size-9 p-2.5 rounded-full bg-primary flex items-center justify-center"
           >
             <ArrowUpIcon className="size-full text-white" aria-hidden />
           </button>
