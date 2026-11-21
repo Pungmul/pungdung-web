@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createChatHistoryTestControl } from "@/core/dev/chat-recovery-test/chat-history-test-control";
+import { runChatHistoryTestRequest } from "@/core/dev/chat-recovery-test/run-chat-history-test-request";
+
 import { fetchForegroundWithRetry } from "./fetch-foreground-with-retry";
 
 afterEach(() => vi.useRealTimers());
@@ -32,4 +35,34 @@ describe("fetchForegroundWithRetry", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(fetch).toHaveBeenCalledOnce();
   });
+
+  it("내역 보류는 서버 요청 전이라 3초 제한 뒤 해제하면 다음 주기가 실제 조회를 호출한다", async () => {
+    vi.useFakeTimers();
+    const control = createChatHistoryTestControl();
+    const request = vi.fn().mockResolvedValue("page");
+    const onFailure = vi.fn();
+    control.setMode("hold");
+    const result = fetchForegroundWithRetry({
+      fetch: (signal) => runChatHistoryTestRequest({
+        enabled: true,
+        control,
+        signal,
+        detail: { roomId: "room-1", beforeId: null, size: 20 },
+        request,
+        successDetail: () => ({ messageCount: 0 }),
+        record: () => {},
+      }),
+      onFailure,
+      signal: new AbortController().signal,
+    });
+
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(request).not.toHaveBeenCalled();
+    expect(onFailure).toHaveBeenCalledWith(false);
+    control.setMode("pass");
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(result).resolves.toBe("page");
+    expect(request).toHaveBeenCalledOnce();
+  });
+
 });
