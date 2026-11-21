@@ -29,7 +29,7 @@ import { resolveLatestNumericMessageIdFromList } from "../../../services";
 import { useChatRoomMessageSubscription } from "../../../socket";
 import type { ReadSignFn } from "../../../socket/read-sign.types";
 import type { ReadSignTimelineMessagesRef } from "../../../socket/useRoomReadSocket";
-import type { Message, UserImageMap, UserNameMap } from "../../../types";
+import type { Message, PendingMessage, UserImageMap, UserNameMap } from "../../../types";
 import { ChatSendForm } from "../message/ChatSendForm";
 import { MessageList as ChatMessageList } from "../message/MessageList";
 import { ScrollToLatestButton } from "../message/ScrollToLatestButton";
@@ -240,7 +240,7 @@ export function ChatRoomTimelinePanel({
   }, [scrollContainerRef]);
 
   // --- user actions: send, retry, load older messages ---
-  const { sendText, sendImage } = pending;
+  const { sendText, sendImage, retry } = pending;
   const onSendMessage = useCallback(async (message: string) => {
     await sendText(message);
     scrollToLatest("afterLayout");
@@ -249,6 +249,11 @@ export function ChatRoomTimelinePanel({
     await sendImage(files);
     scrollToLatest("afterLayout");
   }, [sendImage, scrollToLatest]);
+
+  const onRetryMessage = useCallback((message: PendingMessage) => {
+    scrollToLatest("afterLayout");
+    retry(message);
+  }, [retry, scrollToLatest]);
 
   const { onTrigger: fetchOlder } = useChatRoomFetchOlderPageTrigger({
     fetchNextPage,
@@ -308,8 +313,8 @@ export function ChatRoomTimelinePanel({
                 newMessagesDividerIndex={newMessagesDividerIndex}
                 userImageMap={userImageMap}
                 userNameMap={userNameMap}
-                onRetryFailedText={pending.retry}
-                onRetryFailedImage={pending.retry}
+                onRetryFailedText={onRetryMessage}
+                onRetryFailedImage={onRetryMessage}
                 onDeletePending={pending.dismiss}
               />
             </div>
