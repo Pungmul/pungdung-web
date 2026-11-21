@@ -50,6 +50,7 @@ export type ReadSignTimelineMessagesRef = RefObject<
 
 type UseRoomReadSocketOptions = {
   timelineMessagesRef?: ReadSignTimelineMessagesRef;
+  readBlockedRef?: RefObject<boolean>;
 };
 
 type RoomReadSignRuntime = {
@@ -105,8 +106,8 @@ export function useRoomReadSocket(
   runtimeRef.current.myUserId = myUserId;
 
   const canSendNow = useCallback(() => {
-    return isConnected && runtimeRef.current.pageVisible;
-  }, [isConnected]);
+    return isConnected && runtimeRef.current.pageVisible && !options?.readBlockedRef?.current;
+  }, [isConnected, options?.readBlockedRef]);
 
   const resolvePublishTargetMessageId = useCallback(() => {
     const runtime = runtimeRef.current;

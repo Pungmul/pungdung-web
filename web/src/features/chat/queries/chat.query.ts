@@ -30,7 +30,7 @@ export const chatQueries = {
   roomList: () =>
     queryOptions({
       queryKey: chatQueryInternal.roomLists(),
-      queryFn: loadChatRoomList,
+      queryFn: () => loadChatRoomList(),
       staleTime: DEFAULT_STALE_TIME_MS,
       gcTime: DEFAULT_GC_TIME_MS,
       refetchOnMount: "always",

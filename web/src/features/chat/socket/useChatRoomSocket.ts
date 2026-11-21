@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { useSocketSubscription } from "@pungdung/worker-socket-bridge/react";
 
@@ -40,8 +40,10 @@ export function useChatRoomSocket({
 }): {
   socketMessages: Message[];
   replaceSocketBuffer: (messages: readonly Message[]) => void;
+  isBufferFlushed: boolean;
 } {
   const [socketMessages, setSocketMessages] = useState<Message[]>([]);
+  const [isBufferFlushed, setIsBufferFlushed] = useState(!holdRealtime);
   const heldMessagesRef = useRef<Message[]>([]);
   const holdRealtimeRef = useRef(holdRealtime);
   holdRealtimeRef.current = holdRealtime;
@@ -70,14 +72,16 @@ export function useChatRoomSocket({
     [publishMessage]
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (holdRealtime) {
+      setIsBufferFlushed(false);
       return;
     }
     const heldMessages = heldMessagesRef.current.splice(0);
     heldMessages.forEach((message) => {
       publishMessage(message);
     });
+    setIsBufferFlushed(true);
   }, [holdRealtime, publishMessage]);
 
   const onSocketTypedMessage = useCallback(
@@ -149,5 +153,6 @@ export function useChatRoomSocket({
   return {
     socketMessages,
     replaceSocketBuffer,
+    isBufferFlushed,
   };
 }

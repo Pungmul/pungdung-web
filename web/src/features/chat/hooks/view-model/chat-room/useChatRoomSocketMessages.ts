@@ -60,7 +60,7 @@ export function useChatRoomSocketMessages({
     [entryReadSignGate, roomId]
   );
 
-  const { socketMessages, replaceSocketBuffer } = useChatRoomSocket({
+  const { socketMessages, replaceSocketBuffer, isBufferFlushed } = useChatRoomSocket({
     roomId,
     onSocketMessageAppended,
     holdRealtime,
@@ -70,5 +70,5 @@ export function useChatRoomSocketMessages({
     replaceSocketBuffer([]);
   }, [replaceSocketBuffer, roomId]);
 
-  return { socketMessages };
+  return { socketMessages, isBufferFlushed };
 }

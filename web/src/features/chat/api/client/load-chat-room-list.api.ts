@@ -5,13 +5,14 @@ import { sortChatRoomByDate } from "../../lib";
 import { mapChatRoomListItemDtoToDomain } from "../../lib/mappers";
 import type { ChatRoomListItem } from "../../types";
 
-export const loadChatRoomList = (): Promise<ChatRoomListItem[]> =>
+export const loadChatRoomList = (signal?: AbortSignal): Promise<ChatRoomListItem[]> =>
   withResponseMapper({
     context: "loadChatRoomList",
     fetchDto: () =>
       clientApiRequest({
         url: "/api/chats/roomlist",
         method: "GET",
+        ...(signal ? { signal } : {}),
         responseSchema: chatRoomListResponseEnvelopeSchema,
       }),
     map: (dto) =>

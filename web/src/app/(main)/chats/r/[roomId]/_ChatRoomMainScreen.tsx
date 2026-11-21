@@ -35,6 +35,10 @@ type ChatRoomMainScreenProps = {
   onOpenSettings: () => void;
   timelineMessagesRef?: ReadSignTimelineMessagesRef;
   holdRealtime?: boolean;
+  hasAuthoritativeSnapshot?: boolean;
+  isSyncFailed?: boolean;
+  snapshotCycle?: number;
+  readBlockedRef?: React.RefObject<boolean>;
 };
 
 export function ChatRoomMainScreen({
@@ -56,6 +60,10 @@ export function ChatRoomMainScreen({
   onOpenSettings,
   timelineMessagesRef,
   holdRealtime = false,
+  hasAuthoritativeSnapshot = false,
+  isSyncFailed = false,
+  snapshotCycle = 0,
+  readBlockedRef,
 }: ChatRoomMainScreenProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inviteUserModalOpen, setInviteUserModalOpen] = useState(false);
@@ -87,6 +95,10 @@ export function ChatRoomMainScreen({
           readSign={readSign}
           isConnected={isConnected}
           holdRealtime={holdRealtime}
+          hasAuthoritativeSnapshot={hasAuthoritativeSnapshot}
+          isSyncFailed={isSyncFailed}
+          snapshotCycle={snapshotCycle}
+          {...(readBlockedRef ? { readBlockedRef } : {})}
           userList={userList}
           userImageMap={userImageMap}
           userNameMap={userNameMap}

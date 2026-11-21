@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { User } from "@/features/user";
 
 import { Spinner } from "@/shared/components";
 
 import { CHAT_ROOM_Z_INDEX } from "../../../constants/ui.constants";
-import { useSendMessageAction } from "../../../hooks/actions";
 import {
   useChatRoomFetchOlderPageTrigger,
   useChatRoomMessageSources,
@@ -15,18 +14,18 @@ import {
   useEntryReadSnapshot,
   useHydrateReadReceiptStore,
   usePostEntryReadSign,
+  useSyncChatRoomFocusOnRoomId,
 } from "../../../hooks/state";
+import { useChatInputFocusDelay } from "../../../hooks/state/chat-room/useChatInputFocusDelay";
 import { useVirtualChatTimeline } from "../../../hooks/state/chat-room/useVirtualChatTimeline";
 import {
   useChatRoomSocketMessages,
   useEntryNewMessagesDivider,
   useMessageList,
-  useOutgoingMessageHandlers,
-  usePendingMessages,
-  usePendingSocketEchoRemoval,
-  useResetPendingMessagesOnRoomChange,
 } from "../../../hooks/view-model";
+import { useChatSendQueue } from "../../../hooks/view-model/message/useChatSendQueue";
 import { IMAGE_LAST_MESSAGE_PREVIEW } from "../../../lib/message/image-last-message-preview";
+import { resolveLatestNumericMessageIdFromList } from "../../../services";
 import { useChatRoomMessageSubscription } from "../../../socket";
 import type { ReadSignFn } from "../../../socket/read-sign.types";
 import type { ReadSignTimelineMessagesRef } from "../../../socket/useRoomReadSocket";
@@ -47,6 +46,10 @@ type ChatRoomTimelinePanelProps = {
   userNameMap: UserNameMap;
   timelineMessagesRef?: ReadSignTimelineMessagesRef;
   holdRealtime?: boolean;
+  hasAuthoritativeSnapshot?: boolean;
+  isSyncFailed?: boolean;
+  snapshotCycle?: number;
+  readBlockedRef?: RefObject<boolean>;
 };
 
 export function ChatRoomTimelinePanel({
@@ -59,13 +62,33 @@ export function ChatRoomTimelinePanel({
   userNameMap,
   timelineMessagesRef,
   holdRealtime = false,
+  hasAuthoritativeSnapshot = false,
+  isSyncFailed = false,
+  snapshotCycle = 0,
+  readBlockedRef,
 }: ChatRoomTimelinePanelProps) {
   // --- entry read-sign runtime ---
   const { coordRef: entryReadSignCoordRef, gate: entryReadSignGate } =
-    useEntryReadSignRuntime(roomId);
+    useEntryReadSignRuntime(roomId, snapshotCycle);
 
   // --- socket subscription: room message topic readiness ---
   const { canSend } = useChatRoomMessageSubscription({ roomId, isConnected });
+
+  const echoRef = useRef<(message: Message) => void>(() => {});
+  const previewRef = useRef<(message: Message) => void>(() => {});
+  const [latestIncomingMessage, setLatestIncomingMessage] = useState<Message | null>(null);
+  const onSocketEcho = useCallback((message: Message) => {
+    echoRef.current(message);
+    previewRef.current(message);
+  }, []);
+  useLayoutEffect(() => setLatestIncomingMessage(null), [roomId]);
+  const socketMessages = useChatRoomSocketMessages({
+    roomId,
+    readSign,
+    entryReadSignGate,
+    onSocketEchoMessage: onSocketEcho,
+    holdRealtime,
+  });
 
   // --- message sources: cache, room query, infinite pagination ---
   const {
@@ -82,6 +105,8 @@ export function ChatRoomTimelinePanel({
   } = useChatRoomMessageSources({
     roomId,
     username: myInfo?.username ?? "",
+    canFetchMessages: canSend && !holdRealtime,
+    socketMessages: socketMessages.socketMessages,
   });
 
   // --- participants: current user in room ---
@@ -100,48 +125,32 @@ export function ChatRoomTimelinePanel({
     currentUserId: currentUser.userId,
   });
 
-  // --- pending queue: local send state & socket-echo cleanup ---
-  const pending = usePendingMessages();
-  useResetPendingMessagesOnRoomChange(pending.setPendingMessages, roomId);
-  const removePendingOnSocketEcho = usePendingSocketEchoRemoval({
-    setPendingMessages: pending.setPendingMessages,
-    senderUsername: currentUser.username,
-  });
-
-  // --- send wiring: pending primitives → outgoing command handlers ---
-  const outgoingMessageHandlers = useOutgoingMessageHandlers({
+  const [readGateOpen, setReadGateOpen] = useState(!readBlockedRef?.current);
+  useSyncChatRoomFocusOnRoomId(roomId, readGateOpen && !holdRealtime);
+  useLayoutEffect(() => {
+    if (holdRealtime) setReadGateOpen(false);
+  }, [holdRealtime]);
+  // --- pending queue: send state outside the room screen ---
+  const pending = useChatSendQueue({
     roomId,
-    senderUsername: currentUser.username,
-    enqueueText: pending.enqueueText,
-    enqueueImage: pending.enqueueImage,
-    requeueTextFailedAtEnd: pending.requeueTextFailedAtEnd,
-    requeueImageFailedAtEnd: pending.requeueImageFailedAtEnd,
-    removeById: pending.removeById,
-    failById: pending.failById,
+    username: currentUser.username,
+    ready: canSend && !holdRealtime && socketMessages.isBufferFlushed && !isEntryDataPending && readGateOpen,
+    failed: isSyncFailed,
   });
-
-  const previewRef = useRef<(message: Message) => void>(() => {});
-  const [latestIncomingMessage, setLatestIncomingMessage] = useState<Message | null>(null);
-  const onSocketMessage = useCallback((message: Message) => {
-    removePendingOnSocketEcho(message);
-    previewRef.current(message);
-  }, [removePendingOnSocketEcho]);
-  useLayoutEffect(() => setLatestIncomingMessage(null), [roomId]);
+  echoRef.current = pending.onEcho;
+  useEffect(() => {
+    infiniteData?.pages.forEach((page) => page.messages.forEach(pending.onEcho));
+  }, [infiniteData, pending.onEcho, pending.pendingMessages]);
+  const inputFocusBlocked = useChatInputFocusDelay(!canSend || holdRealtime || isEntryDataPending);
 
   // --- realtime socket buffer & render merge ---
-  const socketMessages = useChatRoomSocketMessages({
-    roomId,
-    readSign,
-    entryReadSignGate,
-    onSocketEchoMessage: onSocketMessage,
-    holdRealtime,
-  });
   const messageList = useMessageList({
     cachedMessages,
     socketMessages: socketMessages.socketMessages,
     pendingMessages: pending.pendingMessages,
-    ...(chatRoomData !== undefined ? { chatRoomData } : {}),
-    ...(infiniteData !== undefined ? { infiniteData } : {}),
+    hasAuthoritativeSnapshot,
+    ...(!holdRealtime && chatRoomData !== undefined ? { chatRoomData } : {}),
+    ...(!holdRealtime && infiniteData !== undefined ? { infiniteData } : {}),
   });
 
   useLayoutEffect(() => {
@@ -160,9 +169,10 @@ export function ChatRoomTimelinePanel({
     chatRoomData,
     currentUser.username || undefined,
     messageList,
-    isRoomInfoReadyForEntrySnapshot && !isEntryDataPending,
+    isRoomInfoReadyForEntrySnapshot && !isEntryDataPending && !holdRealtime && socketMessages.isBufferFlushed,
     entryReadSignCoordRef,
-    entryUnreadCountHint
+    entryUnreadCountHint,
+    snapshotCycle
   );
   usePostEntryReadSign({
     isEntrySnapshotCaptured,
@@ -170,6 +180,14 @@ export function ChatRoomTimelinePanel({
     readSign,
     coordRef: entryReadSignCoordRef,
   });
+  useEffect(() => {
+    if (holdRealtime || !socketMessages.isBufferFlushed || isEntryDataPending) return;
+    setReadGateOpen(true);
+    if (!readBlockedRef?.current || !isEntrySnapshotCaptured) return;
+    readBlockedRef.current = false;
+    const latestId = resolveLatestNumericMessageIdFromList(messageList);
+    if (latestId !== null) readSign({ upToMessageId: latestId, source: "foreground-gap" });
+  }, [holdRealtime, isEntryDataPending, isEntrySnapshotCaptured, messageList, readBlockedRef, readSign, socketMessages.isBufferFlushed]);
   const newMessagesDividerIndex = useEntryNewMessagesDivider({
     messages: messageList,
     entryLastReadMessageId,
@@ -222,17 +240,15 @@ export function ChatRoomTimelinePanel({
   }, [scrollContainerRef]);
 
   // --- user actions: send, retry, load older messages ---
-  const {
-    onSendMessage,
-    onSendImage,
-    onRetryTextFailed,
-    onRetryImageFailed,
-  } = useSendMessageAction({
-    roomId,
-    outgoingMessageHandlers,
-    canSend,
-    onMessageSent: () => scrollToLatest("afterLayout"),
-  });
+  const { sendText, sendImage } = pending;
+  const onSendMessage = useCallback(async (message: string) => {
+    await sendText(message);
+    scrollToLatest("afterLayout");
+  }, [sendText, scrollToLatest]);
+  const onSendImage = useCallback(async (files: FileList) => {
+    await sendImage(files);
+    scrollToLatest("afterLayout");
+  }, [sendImage, scrollToLatest]);
 
   const { onTrigger: fetchOlder } = useChatRoomFetchOlderPageTrigger({
     fetchNextPage,
@@ -292,8 +308,8 @@ export function ChatRoomTimelinePanel({
                 newMessagesDividerIndex={newMessagesDividerIndex}
                 userImageMap={userImageMap}
                 userNameMap={userNameMap}
-                onRetryFailedText={onRetryTextFailed}
-                onRetryFailedImage={onRetryImageFailed}
+                onRetryFailedText={pending.retry}
+                onRetryFailedImage={pending.retry}
                 onDeletePending={pending.dismiss}
               />
             </div>
@@ -332,7 +348,8 @@ export function ChatRoomTimelinePanel({
           </button>
         )}
         <ChatSendForm
-          canSend={canSend}
+          canSend={!!currentUser.username}
+          inputFocusBlocked={inputFocusBlocked}
           onSendMessage={onSendMessage}
           onSendImage={onSendImage}
         />

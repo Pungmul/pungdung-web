@@ -8,7 +8,8 @@ import type { ChatLogCursorPage } from "../../types";
 export const loadChatLogs = (
   roomId: string,
   beforeId: number | undefined,
-  size: number = CHAT_LOG_PAGE_SIZE
+  size: number = CHAT_LOG_PAGE_SIZE,
+  signal?: AbortSignal
 ): Promise<ChatLogCursorPage> =>
   withResponseMapper({
     context: "loadChatLogs",
@@ -20,6 +21,7 @@ export const loadChatLogs = (
       return clientApiRequest({
         url: `/api/chats/${roomId}/chatlog?${qs.toString()}`,
         method: "GET",
+        ...(signal ? { signal } : {}),
         responseSchema: chatLogCursorPageDtoSchema,
       });
     },

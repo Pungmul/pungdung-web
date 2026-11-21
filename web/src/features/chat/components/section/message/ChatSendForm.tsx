@@ -9,6 +9,7 @@ import { useView } from "@/shared/lib";
 
 interface ChatSendFormProps {
   canSend?: boolean;
+  inputFocusBlocked?: boolean;
   onSendMessage: (message: string) => Promise<void>;
   onSendImage: (files: FileList) => Promise<void>;
 }
@@ -19,6 +20,7 @@ const TEXTAREA_LINE_HEIGHT_FALLBACK = 20;
 
 export const ChatSendForm: React.FC<ChatSendFormProps> = ({
   canSend = true,
+  inputFocusBlocked = false,
   onSendMessage,
   onSendImage,
 }) => {
@@ -142,7 +144,9 @@ export const ChatSendForm: React.FC<ChatSendFormProps> = ({
               ref={messageRef}
               name="comment"
               aria-label="메시지"
-              onTouchStart={applyIosKeyboardOpacityFixFocus}
+              readOnly={inputFocusBlocked}
+              onFocus={(event) => { if (inputFocusBlocked) event.currentTarget.blur(); }}
+              onTouchStart={inputFocusBlocked ? undefined : applyIosKeyboardOpacityFixFocus}
               onBlur={handleTextareaBlur}
               onChange={adjustHeight}
               onKeyDown={handleKeyDown}
