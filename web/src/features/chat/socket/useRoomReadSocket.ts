@@ -14,6 +14,7 @@ import {
   createSocketContractError,
   reportAppError,
 } from "@/core/config/report-app-error";
+import { recordChatRecoveryEvent } from "@/core/dev/chat-recovery-test/chat-recovery-trace";
 
 import { myPageQueries } from "@/features/my-page";
 
@@ -137,6 +138,10 @@ export function useRoomReadSocket(
 
     const topic = `/pub/chat/read/${roomId}`;
     const payload = buildReadSignPublishPayload(roomId, targetMessageId);
+    recordChatRecoveryEvent({
+      kind: "read.request",
+      detail: { roomId, upToMessageId: targetMessageId },
+    });
 
     logReadSignDebug("publish.attempt", {
       roomId,

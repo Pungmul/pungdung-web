@@ -56,13 +56,14 @@ export const chatQueries = {
   roomInfinite: (roomId: string, options?: { initialPageSize?: number }) =>
     infiniteQueryOptions({
       queryKey: chatQueryInternal.roomInfinite(roomId),
-      queryFn: ({ pageParam }) =>
+      queryFn: ({ pageParam, signal }) =>
         loadChatLogs(
           roomId,
           pageParam,
           pageParam === undefined
             ? options?.initialPageSize ?? CHAT_LOG_PAGE_SIZE
-            : CHAT_LOG_PAGE_SIZE
+            : CHAT_LOG_PAGE_SIZE,
+          process.env.NEXT_PUBLIC_SOCKET_TEST === "1" ? signal : undefined,
         ),
       getNextPageParam: (lastPage) => {
         if (!lastPage.hasMore) return undefined;

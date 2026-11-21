@@ -28,6 +28,9 @@ import { lightningQueries } from "@/features/lightning";
 
 import { Toast } from "@/shared/store";
 
+import { ChatRecoveryTestDriver } from "./_ChatRecoveryTestDriver";
+import { SocketTestToggle } from "./_SocketTestToggle";
+
 import { useAuthenticatedSocketConnectConfig } from "@/features/auth/hooks/actions/useAuthenticatedSocketConnectConfig";
 import { useSocketReconnectTokenRefresh } from "@/features/auth/hooks/actions/useSocketReconnectTokenRefresh";
 import { authQueries } from "@/features/auth/queries";
@@ -124,6 +127,8 @@ export function AuthenticatedSocketProvider({
       }
     >
       {children}
+      <SocketTestToggle />
+      <ChatRecoveryTestDriver />
     </SocketProvider>
   );
 }

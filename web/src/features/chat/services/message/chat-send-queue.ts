@@ -1,3 +1,5 @@
+import { recordChatRecoveryEvent } from "@/core/dev/chat-recovery-test/chat-recovery-trace";
+
 import { Toast } from "@/shared/store";
 
 import { createPendingImageMessage } from "./create-pending-image-message.service";
@@ -88,6 +90,10 @@ async function flush(key: string, queue: RoomQueue) {
   item.status = "sending";
   queue.sending = true;
   update(key, queue);
+  recordChatRecoveryEvent({
+    kind: "send.request",
+    detail: { roomId: item.message.chatRoomUUID, chatType: item.message.chatType },
+  });
   try {
     if (item.message.chatType === "TEXT") {
       await sendTextMessage(item.message.chatRoomUUID, { content: item.message.content ?? "", clientId: id });

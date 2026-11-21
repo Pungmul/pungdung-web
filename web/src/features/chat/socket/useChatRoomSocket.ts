@@ -9,6 +9,7 @@ import {
   createSocketContractError,
   reportAppError,
 } from "@/core/config/report-app-error";
+import { recordChatRecoveryEvent } from "@/core/dev/chat-recovery-test/chat-recovery-trace";
 
 import { normalizeSocketImageMessage } from "../services";
 import { normalizeSocketTextMessage } from "../services";
@@ -46,7 +47,9 @@ export function useChatRoomSocket({
   const [isBufferFlushed, setIsBufferFlushed] = useState(!holdRealtime);
   const heldMessagesRef = useRef<Message[]>([]);
   const holdRealtimeRef = useRef(holdRealtime);
+  const roomIdRef = useRef(roomId);
   holdRealtimeRef.current = holdRealtime;
+  roomIdRef.current = roomId;
 
   const replaceSocketBuffer = useCallback((messages: readonly Message[]) => {
     heldMessagesRef.current = [];
@@ -65,6 +68,10 @@ export function useChatRoomSocket({
     (chatMessage: Message) => {
       if (holdRealtimeRef.current) {
         heldMessagesRef.current.push(chatMessage);
+        recordChatRecoveryEvent({
+          kind: "buffer.hold",
+          detail: { roomId: roomIdRef.current, heldCount: heldMessagesRef.current.length },
+        });
         return;
       }
       publishMessage(chatMessage);
@@ -78,6 +85,12 @@ export function useChatRoomSocket({
       return;
     }
     const heldMessages = heldMessagesRef.current.splice(0);
+    if (heldMessages.length > 0) {
+      recordChatRecoveryEvent({
+        kind: "buffer.apply",
+        detail: { roomId: roomIdRef.current, count: heldMessages.length },
+      });
+    }
     heldMessages.forEach((message) => {
       publishMessage(message);
     });
