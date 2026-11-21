@@ -1,0 +1,135 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  sendText: vi.fn(),
+  sendImage: vi.fn(),
+  records: new Map<string, unknown>(),
+}));
+vi.mock("../../api", () => ({ sendTextMessage: mocks.sendText, sendImageMessage: mocks.sendImage }));
+vi.mock("../../lib/indexed-db/open-chat-cache-db", () => ({
+  withChatCacheStore: async (_mode: unknown, operation: (store: unknown) => { result: unknown }) => {
+    const store = {
+      put: (value: { key: string }) => { mocks.records.set(value.key, value); return { result: value.key }; },
+      get: (key: string) => ({ result: mocks.records.get(key) }),
+      delete: (key: string) => { mocks.records.delete(key); return { result: undefined }; },
+    };
+    return operation(store).result;
+  },
+}));
+vi.mock("@/shared/store", () => ({ Toast: { show: vi.fn() } }));
+
+import { chatSendQueue } from "./chat-send-queue";
+
+const settle = async () => { for (let i = 0; i < 12; i += 1) await Promise.resolve(); };
+
+describe("chatSendQueue", () => {
+  beforeEach(() => {
+    mocks.records.clear();
+    mocks.sendText.mockReset();
+    mocks.sendImage.mockReset();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("내역 동기화 전에는 전송하지 않고 준비되면 텍스트와 사진을 순서대로 보낸다", async () => {
+    vi.useFakeTimers();
+    let finishFirst: () => void = () => {};
+    mocks.sendText.mockImplementation(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
+    mocks.sendImage.mockResolvedValue(undefined);
+    const username = "order-user";
+    const roomId = "order-room";
+    const file = new File(["image"], "photo.png", { type: "image/png" });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.text(username, roomId, "hello");
+    chatSendQueue.image(username, roomId, { 0: file, length: 1, item: () => file, [Symbol.iterator]: function* () { yield file; } } as unknown as FileList);
+    expect(mocks.sendText).not.toHaveBeenCalled();
+    expect(mocks.sendImage).not.toHaveBeenCalled();
+    chatSendQueue.setReady(username, roomId, true, false);
+    expect(mocks.sendText).toHaveBeenCalledOnce();
+    expect(mocks.sendImage).not.toHaveBeenCalled();
+    finishFirst();
+    await settle();
+    expect(mocks.sendImage).toHaveBeenCalledOnce();
+    chatSendQueue.leave(username, roomId);
+    vi.restoreAllMocks();
+  });
+
+  it("5초 동안 대기한 메시지는 실패하고 이후 동기화돼도 자동 전송하지 않는다", async () => {
+    vi.useFakeTimers();
+    const username = "timeout-user";
+    const roomId = "timeout-room";
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.text(username, roomId, "hello");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("failed");
+    chatSendQueue.setReady(username, roomId, true, false);
+    expect(mocks.sendText).not.toHaveBeenCalled();
+    chatSendQueue.leave(username, roomId);
+  });
+
+  it("방 이탈 후 완료된 API 결과와 사진 원본을 저장한다", async () => {
+    let finish: () => void = () => {};
+    mocks.sendImage.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const username = "leave-user";
+    const roomId = "leave-room";
+    const file = new File(["image"], "photo.png", { type: "image/png" });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.setReady(username, roomId, true, false);
+    chatSendQueue.image(username, roomId, { 0: file, length: 1, item: () => file, [Symbol.iterator]: function* () { yield file; } } as unknown as FileList);
+    chatSendQueue.leave(username, roomId);
+    await settle();
+    finish();
+    await settle();
+    const saved = mocks.records.get(`pending:${username}:${roomId}`) as { items: { status: string; files: { blob: Blob; name: string }[] }[] };
+    expect(saved.items[0]?.status).toBe("sent");
+    expect(saved.items[0]?.files[0]?.blob).toBeInstanceOf(Blob);
+    expect(saved.items[0]?.files[0]?.name).toBe("photo.png");
+    vi.restoreAllMocks();
+  });
+
+  it("응답을 받기 전 앱이 종료되면 사진을 실패 상태로 복원하고 사용자가 재전송할 수 있다", async () => {
+    mocks.sendImage.mockImplementationOnce(() => new Promise<void>(() => {})).mockResolvedValue(undefined);
+    const username = "restore-user";
+    const roomId = "restore-room";
+    const file = new File(["image"], "photo.png", { type: "image/png" });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.setReady(username, roomId, true, false);
+    chatSendQueue.image(username, roomId, { 0: file, length: 1, item: () => file, [Symbol.iterator]: function* () { yield file; } } as unknown as FileList);
+    chatSendQueue.leave(username, roomId);
+    await settle();
+
+    vi.resetModules();
+    const fresh = (await import("./chat-send-queue")).chatSendQueue;
+    await fresh.enter(username, roomId);
+    const restored = fresh.snapshot(username, roomId)[0];
+    expect(restored?.state).toBe("failed");
+    expect(restored?.imageUrlList).toEqual(["blob:photo"]);
+    expect(mocks.sendImage).toHaveBeenCalledTimes(1);
+    fresh.setReady(username, roomId, true, false);
+    if (restored) fresh.retry(username, roomId, restored);
+    await settle();
+    expect(mocks.sendImage).toHaveBeenCalledTimes(2);
+    fresh.leave(username, roomId);
+    vi.restoreAllMocks();
+  });
+
+  it("요청 중 삭제한 항목은 늦은 응답과 방 이탈 후에도 복구되지 않는다", async () => {
+    let finish: () => void = () => {};
+    mocks.sendText.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const username = "delete-user";
+    const roomId = "delete-room";
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.setReady(username, roomId, true, false);
+    chatSendQueue.text(username, roomId, "hello");
+    const message = chatSendQueue.snapshot(username, roomId)[0];
+    if (message) chatSendQueue.remove(username, roomId, message.id);
+    chatSendQueue.leave(username, roomId);
+    finish();
+    await settle();
+    const saved = mocks.records.get(`pending:${username}:${roomId}`) as { items: unknown[] };
+    expect(saved.items).toEqual([]);
+    expect(chatSendQueue.snapshot(username, roomId)).toEqual([]);
+  });
+});

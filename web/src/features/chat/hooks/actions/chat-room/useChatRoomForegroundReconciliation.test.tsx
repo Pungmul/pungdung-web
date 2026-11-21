@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatRoomForegroundReconciliation } from "./useChatRoomForegroundReconciliation";
-import * as fetchGapService from "../../../services";
+import * as chatApi from "../../../api";
+import type { ChatRoomListItem } from "../../../types";
 
 function createWrapper(queryClient: QueryClient) {
   return function Wrapper({ children }: PropsWithChildren) {
@@ -25,12 +26,36 @@ function setDocumentHidden(hidden: boolean) {
 describe("useChatRoomForegroundReconciliation", () => {
   beforeEach(() => {
     setDocumentHidden(false);
-    vi.spyOn(fetchGapService, "fetchChatRoomMessageGap").mockResolvedValue([]);
+    vi.spyOn(chatApi, "loadChatLogs").mockResolvedValue({ messages: [], hasMore: false, nextCursor: null });
+    vi.spyOn(chatApi, "loadChatRoomList").mockResolvedValue([]);
+    vi.spyOn(chatApi, "loadChatRoomInfo").mockResolvedValue({
+      chatRoomInfo: { chatRoomUUID: "room-1", roomName: "방", profileImageUrl: null, group: false, type: "NORMAL", relatedId: null },
+      userInfoList: [],
+      messageList: { list: [], hasMore: false, nextCursor: null },
+      userInitReadList: [],
+    });
   });
 
   afterEach(() => {
+    cleanup();
     vi.restoreAllMocks();
     setDocumentHidden(false);
+  });
+
+  it("복귀 시 서버 미읽음 수에 맞추되 첫 페이지는 100개로 제한한다", async () => {
+    vi.spyOn(chatApi, "loadChatRoomList").mockResolvedValue([
+      { chatRoomUUID: "room-1", unreadCount: 120 } as ChatRoomListItem,
+    ]);
+    renderHook(() => useChatRoomForegroundReconciliation({
+      roomId: "room-1", readSign: vi.fn(), isConnected: true,
+    }), { wrapper: createWrapper(new QueryClient()) });
+    await act(async () => {
+      setDocumentHidden(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      setDocumentHidden(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(chatApi.loadChatLogs).toHaveBeenCalledWith("room-1", undefined, 100, expect.any(AbortSignal));
   });
 
   it("백그라운드에서 포어그라운드로 돌아오면 gap 보정 후 readSign을 실행한다", async () => {
@@ -63,7 +88,7 @@ describe("useChatRoomForegroundReconciliation", () => {
       await Promise.resolve();
     });
 
-    expect(fetchGapService.fetchChatRoomMessageGap).toHaveBeenCalledWith("room-1");
+    expect(chatApi.loadChatLogs).toHaveBeenCalledWith("room-1", undefined, 20, expect.any(AbortSignal));
     expect(readSign).not.toHaveBeenCalled();
 
     vi.useRealTimers();
@@ -118,7 +143,7 @@ describe("useChatRoomForegroundReconciliation", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-20T00:00:00.000Z"));
 
-    vi.spyOn(fetchGapService, "fetchChatRoomMessageGap").mockResolvedValue([
+    vi.spyOn(chatApi, "loadChatLogs").mockResolvedValue({ messages: [
       {
         id: 101,
         senderUsername: "u2",
@@ -137,7 +162,7 @@ describe("useChatRoomForegroundReconciliation", () => {
         chatRoomUUID: "room-1",
         createdAt: "2026-05-20T00:00:01.000Z",
       },
-    ]);
+    ], hasMore: false, nextCursor: null });
 
     const queryClient = new QueryClient();
     const readSign = vi.fn();
@@ -202,7 +227,7 @@ describe("useChatRoomForegroundReconciliation", () => {
       await Promise.resolve();
     });
 
-    expect(fetchGapService.fetchChatRoomMessageGap).toHaveBeenCalledWith("room-1");
+    expect(chatApi.loadChatLogs).toHaveBeenCalledWith("room-1", undefined, 20, expect.any(AbortSignal));
     expect(readSign).not.toHaveBeenCalled();
 
     vi.useRealTimers();
@@ -240,7 +265,7 @@ describe("useChatRoomForegroundReconciliation", () => {
       await Promise.resolve();
     });
 
-    expect(fetchGapService.fetchChatRoomMessageGap).toHaveBeenCalledTimes(1);
+    expect(chatApi.loadChatLogs).toHaveBeenCalledTimes(1);
     expect(readSign).not.toHaveBeenCalled();
 
     vi.useRealTimers();
@@ -275,13 +300,56 @@ describe("useChatRoomForegroundReconciliation", () => {
       document.dispatchEvent(new Event("visibilitychange"));
       await Promise.resolve();
     });
-    expect(fetchGapService.fetchChatRoomMessageGap).not.toHaveBeenCalled();
+    expect(chatApi.loadChatLogs).not.toHaveBeenCalled();
 
     await act(async () => {
       rerender({ isMessageTopicReady: true });
       await Promise.resolve();
     });
-    expect(fetchGapService.fetchChatRoomMessageGap).toHaveBeenCalledWith("room-1");
+    expect(chatApi.loadChatLogs).toHaveBeenCalledWith("room-1", undefined, 20, expect.any(AbortSignal));
     vi.useRealTimers();
+  });
+
+  it("복귀 후 이전 연결의 준비 상태로 조회하지 않고 새 구독을 기다린다", async () => {
+    const queryClient = new QueryClient();
+    const { rerender, result } = renderHook(
+      ({ ready }) => useChatRoomForegroundReconciliation({
+        roomId: "room-1", readSign: vi.fn(), isConnected: true,
+        isMessageTopicReady: ready,
+      }),
+      { wrapper: createWrapper(queryClient), initialProps: { ready: true } }
+    );
+    vi.mocked(chatApi.loadChatLogs).mockClear();
+    act(() => {
+      setDocumentHidden(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      setDocumentHidden(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(result.current.holdRealtime).toBe(true);
+    expect(chatApi.loadChatLogs).not.toHaveBeenCalled();
+    await act(async () => { rerender({ ready: false }); });
+    await act(async () => { rerender({ ready: true }); });
+    expect(chatApi.loadChatLogs).toHaveBeenCalledTimes(1);
+    expect(result.current.holdRealtime).toBe(false);
+  });
+
+  it("내역 조회가 실패하면 실시간 메시지와 읽음 처리를 계속 보류한다", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(chatApi, "loadChatLogs").mockRejectedValue(new Error("offline"));
+    const readBlockedRef = { current: false };
+    const readSign = vi.fn();
+    const { result } = renderHook(() => useChatRoomForegroundReconciliation({
+      roomId: "room-1", readSign, isConnected: true, readBlockedRef,
+    }), { wrapper: createWrapper(new QueryClient()) });
+    await act(async () => {
+      setDocumentHidden(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      setDocumentHidden(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(result.current.holdRealtime).toBe(true);
+    expect(readBlockedRef.current).toBe(true);
+    expect(readSign).not.toHaveBeenCalled();
   });
 });
