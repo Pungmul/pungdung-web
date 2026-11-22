@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { getSocketManager } from "@/core/config/socket/socketManager";
 import { socketTestControl } from "@/core/config/socket/socketTestControl";
+import { recordChatRecoveryEvent } from "@/core/dev/chat-recovery-test/chat-recovery-trace";
 
 import { FloatingButton } from "@/shared/components/ui/FloatingButton";
 
@@ -20,8 +21,14 @@ export function SocketTestToggle() {
     socketTestControl.setBlocked(next);
     setBlocked(next);
     try {
-      if (!next) await getSocketManager().retryConnection();
+      if (!next) {
+        const socket = getSocketManager();
+        recordChatRecoveryEvent({ kind: "socket.retry", detail: { stage: "start", isConnected: socket.getConnectionStatus() } });
+        await socket.retryConnection();
+        recordChatRecoveryEvent({ kind: "socket.retry", detail: { stage: "success", isConnected: socket.getConnectionStatus() } });
+      }
     } catch {
+      recordChatRecoveryEvent({ kind: "socket.retry", detail: { stage: "failure", isConnected: getSocketManager().getConnectionStatus() } });
       // 연결 실패는 기존 소켓 상태와 토스트에서 표시한다.
     } finally {
       setBusy(false);

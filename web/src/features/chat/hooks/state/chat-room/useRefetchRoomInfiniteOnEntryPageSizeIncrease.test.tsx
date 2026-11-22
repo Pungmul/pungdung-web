@@ -73,11 +73,13 @@ describe("useRefetchRoomInfiniteOnEntryPageSizeIncrease", () => {
       chatQueries.roomInfinite(roomId).queryKey
     );
     expect(callArg.queryFn).toBeDefined();
-    await callArg.queryFn!({ pageParam: undefined } as never);
+    const signal = new AbortController().signal;
+    await callArg.queryFn!({ pageParam: undefined, signal } as never);
     expect(mockedLoadChatLogs).toHaveBeenCalledWith(
       roomId,
       undefined,
-      increasedPageSize
+      increasedPageSize,
+      process.env.NEXT_PUBLIC_SOCKET_TEST === "1" ? signal : undefined
     );
   });
 

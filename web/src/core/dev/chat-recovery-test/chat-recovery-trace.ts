@@ -1,6 +1,8 @@
 export const CHAT_RECOVERY_TRACE_LIMIT = 300;
 
 export type ChatRecoveryTraceKind =
+  | "socket.retry"
+  | "socket.store"
   | "socket.connection"
   | "socket.subscribe.request"
   | "socket.subscribe.receipt"
@@ -59,4 +61,5 @@ export const chatRecoveryTrace = createChatRecoveryTrace();
 export function recordChatRecoveryEvent(event: ChatRecoveryTraceEvent) {
   if (process.env.NEXT_PUBLIC_SOCKET_TEST !== "1") return;
   chatRecoveryTrace.record(event);
+  console.info("[chat-recovery]", JSON.stringify(event));
 }

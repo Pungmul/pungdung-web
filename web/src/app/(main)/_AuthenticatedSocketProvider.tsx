@@ -23,6 +23,7 @@ import {
   SOCKET_RECOVERY_FAILURE_TOAST,
 } from "@/core/config/socket/socket-recovery-toast";
 import { useReportSocketRecoveryFailure } from "@/core/config/socket/useReportSocketRecoveryFailure";
+import { recordChatRecoveryEvent } from "@/core/dev/chat-recovery-test/chat-recovery-trace";
 
 import { chatQueries, chatSendQueue } from "@/features/chat";
 import { lightningQueries } from "@/features/lightning";
@@ -46,7 +47,9 @@ function AuthenticatedSocketLifecycle({
 
   useEffect(() => {
     const stopSendingWhenDisconnected = () => {
-      if (socket.getConnectionStatus()) chatSendQueue.connected();
+      const isConnected = socket.getConnectionStatus();
+      recordChatRecoveryEvent({ kind: "socket.store", detail: { isConnected } });
+      if (isConnected) chatSendQueue.connected();
       else chatSendQueue.disconnect();
     };
     stopSendingWhenDisconnected();
