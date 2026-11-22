@@ -4,6 +4,7 @@ import { Toast } from "@/shared/store";
 
 import { createPendingImageMessage } from "./create-pending-image-message.service";
 import { createPendingTextMessage } from "./create-pending-text-message.service";
+import { type SavedQueue, savePendingQueue, type SendStatus } from "./pending-image-storage";
 import { removePendingMatchedBySocketTextEcho } from "./remove-pending-matched-by-socket-text-echo.service";
 import { sendImageMessage, sendTextMessage } from "../../api";
 import { withChatCacheStore } from "../../lib/indexed-db/open-chat-cache-db";
@@ -12,10 +13,7 @@ import type { Message } from "../../types";
 
 const SEND_WAIT_MS = 5_000;
 
-type SendStatus = "waiting" | "sending" | "sent" | "failed";
-type Item = { message: PendingMessage; status: SendStatus; files: File[] };
-type SavedItem = { message: PendingMessage; status: SendStatus; files: { blob: Blob; name: string; lastModified: number }[] };
-type SavedQueue = { key: string; items: SavedItem[] };
+type Item = { message: PendingMessage; status: SendStatus; files: File[]; queuedAt: number };
 type RoomQueue = {
   items: Item[];
   snapshot: PendingMessage[];
@@ -58,15 +56,17 @@ function roomQueue(key: string): RoomQueue {
 }
 
 function persist(key: string, queue: RoomQueue) {
-  if (queue.active > 0) return;
   queue.writes = queue.writes.catch(() => {}).then(async () => {
-    if (queue.active > 0) return;
-    const items = queue.items.map(({ message, status, files }) => ({
-      message: { ...message, imageUrlList: message.chatType === "IMAGE" ? [] : message.imageUrlList }, status,
+    const items = queue.items.map(({ message, status, files, queuedAt }) => ({
+      message: message.chatType === "IMAGE" ? { ...message, imageUrlList: [] } : message, status,
       files: files.map((file) => ({ blob: file, name: file.name, lastModified: file.lastModified })),
+      queuedAt,
     }));
-    const result = await withChatCacheStore<IDBValidKey>("readwrite", (store) => store.put({ key, items }));
-    if (result === undefined) throw new Error("IndexedDB unavailable");
+    await savePendingQueue({ key, items });
+    if (queue.active === 0 && !queue.sending && !queue.items.some((item) => item.status === "waiting") && queues.get(key) === queue) {
+      for (const item of queue.items) item.message.imageUrlList?.forEach((url) => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
+      queues.delete(key);
+    }
   }).catch((error: unknown) => {
     console.error("Failed to save pending chat messages", error);
     Toast.show({ type: "error", message: "전송하지 못한 메시지를 저장하지 못했습니다." });
@@ -114,11 +114,11 @@ function armWait(key: string, queue: RoomQueue) {
 
 function enqueue(key: string, queue: RoomQueue, message: PendingMessage, files: File[]) {
   if (queue.sendBlocked) {
-    queue.items.push({ message: { ...message, state: "failed" }, status: "failed", files });
+    queue.items.push({ message: { ...message, state: "failed" }, status: "failed", files, queuedAt: Date.now() });
     update(key, queue);
     return;
   }
-  queue.items.push({ message, status: "waiting", files });
+  queue.items.push({ message, status: "waiting", files, queuedAt: Date.now() });
   update(key, queue);
   if (queue.ready) void flush(key, queue);
   else armWait(key, queue);
@@ -186,11 +186,10 @@ export const chatSendQueue = {
         const message: PendingMessage = item.message.chatType === "IMAGE"
           ? { ...item.message, imageUrlList: files.map((file) => URL.createObjectURL(file)), state }
           : { ...item.message, state };
-        return { status: failed ? "failed" : "sent", message, files };
+        return { status: failed ? "failed" : "sent", message, files, queuedAt: item.queuedAt ?? (Date.parse(item.message.createdAt) || 0) };
       });
       queue.items = [...restored, ...queue.items];
       update(key, queue);
-      await withChatCacheStore<undefined>("readwrite", (store) => store.delete(key));
     }).catch((error: unknown) => {
       console.error("Failed to restore pending chat messages", error);
     });
@@ -278,7 +277,7 @@ export const chatSendQueue = {
     const queue = roomQueue(key);
     const item = queue.items.find((entry) => entry.message.id === failed.id && entry.status === "failed");
     if (!item) return;
-    if (queue.sendBlocked) return;
+    if (queue.sendBlocked || item.message.imageUnavailable) return;
     queue.items = queue.items.filter((entry) => entry !== item);
     item.status = "waiting";
     item.message = { ...item.message, state: "pending" };

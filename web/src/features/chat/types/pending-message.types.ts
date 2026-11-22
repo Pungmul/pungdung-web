@@ -8,6 +8,7 @@ import type { Message } from "./chat-message.types";
 export type PendingMessage = Message & {
   clientId?: string;
   state: "pending" | "failed";
+  imageUnavailable?: boolean;
 };
 
 /**

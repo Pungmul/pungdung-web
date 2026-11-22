@@ -16,6 +16,9 @@ vi.mock("../../lib/indexed-db/open-chat-cache-db", () => ({
     return operation(store).result;
   },
 }));
+vi.mock("./pending-image-storage", () => ({
+  savePendingQueue: async (value: { key: string }) => { mocks.records.set(value.key, value); },
+}));
 vi.mock("@/shared/store", () => ({ Toast: { show: vi.fn() } }));
 
 import { chatSendQueue } from "./chat-send-queue";
@@ -30,6 +33,31 @@ describe("chatSendQueue", () => {
     mocks.sendImage.mockReset();
   });
   afterEach(() => vi.useRealTimers());
+
+  it("열린 방의 실패 사진 묶음을 새로고침 후 복원하고 삭제를 저장한다", async () => {
+    const username = "reload-image-user";
+    const roomId = "reload-image-room";
+    const files = [new File(["a"], "a.png"), new File(["b"], "b.png"), new File(["c"], "c.png")];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => `blob:${(blob as File).name}`);
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.setReady(username, roomId, false, true);
+    chatSendQueue.image(username, roomId, files as unknown as FileList);
+    await settle();
+
+    vi.resetModules();
+    const fresh = (await import("./chat-send-queue")).chatSendQueue;
+    await fresh.enter(username, roomId);
+    await settle();
+    const restored = fresh.snapshot(username, roomId)[0];
+    expect(restored?.state).toBe("failed");
+    expect(restored?.imageUrlList).toEqual(["blob:a.png", "blob:b.png", "blob:c.png"]);
+    expect(mocks.records.has(`pending:${username}:${roomId}`)).toBe(true);
+    if (!restored) throw new Error("missing restored message");
+    fresh.remove(username, roomId, restored.id);
+    await settle();
+    expect((mocks.records.get(`pending:${username}:${roomId}`) as { items: unknown[] }).items).toEqual([]);
+    vi.restoreAllMocks();
+  });
 
   it("내역 동기화 전에는 전송하지 않고 준비되면 텍스트와 사진을 순서대로 보낸다", async () => {
     vi.useFakeTimers();
@@ -87,6 +115,28 @@ describe("chatSendQueue", () => {
     expect(saved.items[0]?.files[0]?.blob).toBeInstanceOf(Blob);
     expect(saved.items[0]?.files[0]?.name).toBe("photo.png");
     vi.restoreAllMocks();
+  });
+
+  it("방 이탈 후 전송을 유지하고 완료 전에 재입장하면 기존 큐를 유지한다", async () => {
+    let finish: () => void = () => {};
+    let signal: AbortSignal | undefined;
+    mocks.sendText.mockImplementation((_room: string, _body: unknown, requestSignal: AbortSignal) => {
+      signal = requestSignal;
+      return new Promise<void>((resolve) => { finish = resolve; });
+    });
+    const username = "reenter-user";
+    const roomId = "reenter-room";
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.setReady(username, roomId, true, false);
+    chatSendQueue.text(username, roomId, "hello");
+    chatSendQueue.leave(username, roomId);
+    await chatSendQueue.enter(username, roomId);
+    expect(signal?.aborted).toBe(false);
+    finish();
+    await settle();
+    expect(chatSendQueue.snapshot(username, roomId)).toHaveLength(1);
+    expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("pending");
+    chatSendQueue.leave(username, roomId);
   });
 
   it("응답을 받기 전 앱이 종료되면 사진을 실패 상태로 복원하고 사용자가 재전송할 수 있다", async () => {
@@ -159,9 +209,11 @@ describe("chatSendQueue", () => {
     expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("failed");
     finish();
     await settle();
-    expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("failed");
     const saved = mocks.records.get(`pending:${username}:${roomId}`) as { items: { status: string }[] };
     expect(saved.items[0]?.status).toBe("failed");
+    await chatSendQueue.enter(username, roomId);
+    expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("failed");
+    chatSendQueue.leave(username, roomId);
     vi.restoreAllMocks();
   });
 
