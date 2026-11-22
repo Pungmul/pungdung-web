@@ -44,6 +44,7 @@ export function useChatRoomForegroundReconciliation({
   readBlockedRef,
 }: UseChatRoomForegroundReconciliationParams) {
   const isMessageTopicReady = topicReady ?? true;
+  const requiresSubscriptionReceipt = topicReady !== undefined;
   const queryClient = useQueryClient();
   const enteredBackgroundRef = useRef(false);
   const wasDisconnectedRef = useRef(!isConnected);
@@ -159,18 +160,16 @@ export function useChatRoomForegroundReconciliation({
   }, [isConnected, isMessageTopicReady, queryClient, readBlockedRef, readSign, roomId, timelineMessagesRef]);
 
   useEffect(() => {
-    deferredUntilReadyRef.current = topicReady !== undefined;
+    deferredUntilReadyRef.current = requiresSubscriptionReceipt;
     waitingForNewSubscriptionRef.current = false;
     lastReconciledAtRef.current = 0;
     setHasAuthoritativeSnapshot(false);
     setIsSyncFailed(false);
-    if (topicReady !== undefined) {
+    if (requiresSubscriptionReceipt) {
       if (readBlockedRef) readBlockedRef.current = true;
       setHoldRealtime(true);
     }
-    // 방이 바뀔 때만 초기 동기화 상태를 다시 만든다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId]);
+  }, [roomId, requiresSubscriptionReceipt, readBlockedRef]);
 
   useEffect(() => {
     if (!isMessageTopicReady) {
@@ -183,16 +182,20 @@ export function useChatRoomForegroundReconciliation({
   }, [isMessageTopicReady, reconcile]);
 
   useEffect(() => {
+    const pauseForBackground = () => {
+      enteredBackgroundRef.current = true;
+      setIsSyncFailed(false);
+      abortRef.current?.abort();
+      reconcileSequenceRef.current += 1;
+      reconcileInFlightRef.current = false;
+      if (readBlockedRef) readBlockedRef.current = true;
+      waitingForNewSubscriptionRef.current = requiresSubscriptionReceipt && isMessageTopicReady;
+      setHoldRealtime(true);
+    };
+
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        enteredBackgroundRef.current = true;
-        setIsSyncFailed(false);
-        abortRef.current?.abort();
-        reconcileSequenceRef.current += 1;
-        reconcileInFlightRef.current = false;
-        if (readBlockedRef) readBlockedRef.current = true;
-        waitingForNewSubscriptionRef.current = topicReady !== undefined && isMessageTopicReady;
-        setHoldRealtime(true);
+        pauseForBackground();
         return;
       }
 
@@ -202,14 +205,7 @@ export function useChatRoomForegroundReconciliation({
     };
 
     const handlePageHide = () => {
-      enteredBackgroundRef.current = true;
-      setIsSyncFailed(false);
-      abortRef.current?.abort();
-      reconcileSequenceRef.current += 1;
-      reconcileInFlightRef.current = false;
-      if (readBlockedRef) readBlockedRef.current = true;
-      waitingForNewSubscriptionRef.current = topicReady !== undefined && isMessageTopicReady;
-      setHoldRealtime(true);
+      pauseForBackground();
     };
 
     const handlePageShow = () => {
@@ -233,7 +229,7 @@ export function useChatRoomForegroundReconciliation({
       window.removeEventListener("pageshow", handlePageShow);
       window.removeEventListener("online", handleOnline);
     };
-  }, [isMessageTopicReady, readBlockedRef, reconcile, topicReady]);
+  }, [isMessageTopicReady, readBlockedRef, reconcile, requiresSubscriptionReceipt]);
 
   useEffect(() => () => {
     abortRef.current?.abort();

@@ -337,6 +337,25 @@ describe("useChatRoomForegroundReconciliation", () => {
     expect(result.current.holdRealtime).toBe(false);
   });
 
+  it("구독 준비 상태가 바뀌어도 완료된 내역 스냅샷을 초기화하지 않는다", async () => {
+    const readBlockedRef = { current: true };
+    const readSign = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ ready }) => useChatRoomForegroundReconciliation({
+        roomId: "room-1", readSign, isConnected: true,
+        isMessageTopicReady: ready, readBlockedRef,
+      }),
+      { wrapper: createWrapper(new QueryClient()), initialProps: { ready: true } },
+    );
+
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.hasAuthoritativeSnapshot).toBe(true);
+    readBlockedRef.current = false;
+    await act(async () => { rerender({ ready: false }); });
+    expect(result.current.hasAuthoritativeSnapshot).toBe(true);
+    expect(readBlockedRef.current).toBe(false);
+  });
+
   it("내역 조회가 실패하면 실시간 메시지와 읽음 처리를 계속 보류한다", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(chatApi, "loadChatLogs").mockRejectedValue(new Error("offline"));
