@@ -1,3 +1,4 @@
+import { reportChatMessageMatchDelay } from "@/core/config/report-app-error/report-chat-message-match-delay";
 import { recordChatRecoveryEvent } from "@/core/dev/chat-recovery-test/chat-recovery-trace";
 
 import { Toast } from "@/shared/store";
@@ -12,8 +13,9 @@ import type { PendingMessage } from "../../types";
 import type { Message } from "../../types";
 
 const SEND_WAIT_MS = 5_000;
+const MATCH_WAIT_MS = 10_000;
 
-type Item = { message: PendingMessage; status: SendStatus; files: File[]; queuedAt: number };
+type Item = { message: PendingMessage; status: SendStatus; files: File[]; queuedAt: number; matchTimer?: ReturnType<typeof setTimeout>; matchReported?: boolean; monitorEligible?: boolean };
 type RoomQueue = {
   items: Item[];
   disposed: boolean;
@@ -80,8 +82,33 @@ function persist(key: string, queue: RoomQueue) {
   });
 }
 
+function isMonitorVisible() {
+  return typeof document !== "undefined" && document.visibilityState === "visible";
+}
+
+function syncMatchMonitoring(queue: RoomQueue) {
+  for (const item of queue.items) {
+    const shouldMonitor = !queue.disposed && queue.active > 0 && socketConnected && isMonitorVisible() &&
+      item.status === "sent" && item.monitorEligible && !item.matchReported;
+    if (!shouldMonitor && item.matchTimer) {
+      clearTimeout(item.matchTimer);
+      delete item.matchTimer;
+    }
+    if (!shouldMonitor || item.matchTimer) continue;
+    item.matchTimer = setTimeout(() => {
+      delete item.matchTimer;
+      if (queue.disposed || queue.active === 0 || !socketConnected || !isMonitorVisible() || item.status !== "sent" || !queue.items.includes(item)) return;
+      item.matchReported = true;
+      if (item.message.chatType === "TEXT" || item.message.chatType === "IMAGE") {
+        reportChatMessageMatchDelay({ chatType: item.message.chatType, recoveryReady: queue.ready });
+      }
+    }, MATCH_WAIT_MS);
+  }
+}
+
 function update(key: string, queue: RoomQueue) {
   if (queue.disposed) return;
+  syncMatchMonitoring(queue);
   queue.snapshot = queue.items.map((item) => item.message);
   queue.listeners.forEach((listener) => listener());
   persist(key, queue);
@@ -155,10 +182,13 @@ async function flush(key: string, queue: RoomQueue) {
       data.append("clientId", id);
       await sendImageMessage(item.message.chatRoomUUID, data, controller.signal);
     }
-    if (!controller.signal.aborted && queue.items.includes(item)) item.status = "sent";
+    if (!controller.signal.aborted && queue.items.includes(item)) {
+      item.status = "sent";
+      item.monitorEligible = queue.active > 0 && socketConnected;
+    }
   } catch {
     if (!controller.signal.aborted && queue.items.includes(item)) {
-      item.status = "failed";
+      item.status = "unknown";
       item.message = { ...item.message, state: "failed" };
       Toast.show({ type: "error", message: "채팅 전송에 실패했습니다." });
     }
@@ -182,19 +212,20 @@ export const chatSendQueue = {
     const key = keyFor(username, roomId);
     const queue = roomQueue(key);
     queue.active += 1;
+    syncMatchMonitoring(queue);
     queue.writes = queue.writes.catch(() => {}).then(async () => {
       if (queue.active === 0) return;
       const saved = await withChatCacheStore<SavedQueue | undefined>("readonly", (store) => store.get(key));
       if (queue.disposed || queue.active === 0 || !saved?.items?.length) return;
       const existing = new Set(queue.items.map((item) => String(item.message.id)));
       const restored = saved.items.filter((item) => !existing.has(String(item.message.id))).map((item): Item => {
-        const failed = item.status !== "sent";
-        const state = failed ? "failed" : "pending";
+        const status = item.status === "sending" ? "unknown" : item.status === "waiting" ? "failed" : item.status;
+        const state = status === "sent" ? "pending" : "failed";
         const files = item.files.map(({ blob, name, lastModified }) => new File([blob], name, { type: blob.type, lastModified }));
         const message: PendingMessage = item.message.chatType === "IMAGE"
           ? { ...item.message, imageUrlList: files.map((file) => URL.createObjectURL(file)), state }
           : { ...item.message, state };
-        return { status: failed ? "failed" : "sent", message, files, queuedAt: item.queuedAt ?? (Date.parse(item.message.createdAt) || 0) };
+        return { status, message, files, queuedAt: item.queuedAt ?? (Date.parse(item.message.createdAt) || 0) };
       });
       queue.items = [...restored, ...queue.items];
       update(key, queue);
@@ -208,6 +239,8 @@ export const chatSendQueue = {
     const key = keyFor(username, roomId);
     const queue = roomQueue(key);
     queue.active = Math.max(0, queue.active - 1);
+    if (queue.active === 0) for (const item of queue.items) item.monitorEligible = false;
+    syncMatchMonitoring(queue);
     persist(key, queue);
   },
   setReady(username: string, roomId: string, ready: boolean, failed: boolean) {
@@ -234,6 +267,7 @@ export const chatSendQueue = {
       queue.disposed = true;
       queue.ready = false;
       clearWait(queue);
+      for (const item of queue.items) if (item.matchTimer) clearTimeout(item.matchTimer);
       queue.activeRequest?.controller.abort();
       for (const item of queue.items) item.message.imageUrlList?.forEach((url) => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
       queue.items = [];
@@ -244,16 +278,21 @@ export const chatSendQueue = {
     queues.clear();
     await Promise.all(pending.map((queue) => queue.writes));
   },
-  connected() { socketConnected = true; },
+  connected() { socketConnected = true; for (const queue of queues.values()) syncMatchMonitoring(queue); },
+  refreshMonitoring(username: string, roomId: string) {
+    const queue = queues.get(keyFor(username, roomId));
+    if (queue) syncMatchMonitoring(queue);
+  },
   disconnect() {
     socketConnected = false;
     for (const [key, queue] of queues) {
       queue.ready = false;
+      syncMatchMonitoring(queue);
       const request = queue.activeRequest;
       if (request && !request.controller.signal.aborted) {
         request.controller.abort();
         if (queue.items.includes(request.item) && request.item.status === "sending") {
-          request.item.status = "failed";
+          request.item.status = "unknown";
           request.item.message = { ...request.item.message, state: "failed" };
           update(key, queue);
           Toast.show({ type: "error", message: "인터넷 연결을 확인한 후 다시 시도해 주세요." });
@@ -282,6 +321,7 @@ export const chatSendQueue = {
     const queue = roomQueue(key);
     const item = queue.items.find((entry) => entry.message.id === id);
     if (!item) return;
+    if (item.matchTimer) clearTimeout(item.matchTimer);
     item.message.imageUrlList?.forEach((url) => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
     queue.items = queue.items.filter((entry) => entry !== item);
     update(key, queue);
@@ -289,6 +329,11 @@ export const chatSendQueue = {
   echo(username: string, roomId: string, message: Message) {
     const key = keyFor(username, roomId);
     const queue = roomQueue(key);
+    if (message.clientId && message.senderUsername === username && message.chatRoomUUID === roomId) {
+      for (const item of [...queue.items]) {
+        if (item.status === "unknown" && item.message.clientId === message.clientId) this.remove(username, roomId, item.message.id);
+      }
+    }
     const eligible = queue.items.filter((item) => item.status === "sending" || item.status === "sent").map((item) => item.message);
     const remaining = removePendingMatchedBySocketTextEcho(eligible, message, username);
     if (remaining === eligible) return;
@@ -300,7 +345,7 @@ export const chatSendQueue = {
   retry(username: string, roomId: string, failed: PendingMessage) {
     const key = keyFor(username, roomId);
     const queue = roomQueue(key);
-    const item = queue.items.find((entry) => entry.message.id === failed.id && entry.status === "failed");
+    const item = queue.items.find((entry) => entry.message.id === failed.id && (entry.status === "failed" || entry.status === "unknown"));
     if (!item) return;
     if (queue.sendBlocked || item.message.imageUnavailable) return;
     queue.items = queue.items.filter((entry) => entry !== item);

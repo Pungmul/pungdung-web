@@ -1,7 +1,7 @@
 import { openChatCacheDB } from "../../lib/indexed-db/open-chat-cache-db";
 import type { PendingMessage } from "../../types";
 
-export type SendStatus = "waiting" | "sending" | "sent" | "failed";
+export type SendStatus = "waiting" | "sending" | "sent" | "failed" | "unknown";
 export type SavedItem = {
   message: PendingMessage;
   status: SendStatus;
@@ -14,7 +14,7 @@ const MAX_FAILED_IMAGES = 5;
 
 export function limitFailedImages(queues: SavedQueue[]): SavedQueue[] {
   const failed = queues.flatMap((queue) => queue.items
-    .filter((item) => item.status === "failed" && item.message.chatType === "IMAGE" && item.files.length > 0)
+    .filter((item) => (item.status === "failed" || item.status === "unknown") && item.message.chatType === "IMAGE" && item.files.length > 0)
     .map((item) => ({ queue, item }))
   ).sort((a, b) =>
     (b.item.queuedAt ?? (Date.parse(b.item.message.createdAt) || 0)) -

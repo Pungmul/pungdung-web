@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   sendText: vi.fn(),
   sendImage: vi.fn(),
   save: vi.fn(),
+  reportDelay: vi.fn(),
   records: new Map<string, unknown>(),
 }));
 vi.mock("../../api", () => ({ sendTextMessage: mocks.sendText, sendImageMessage: mocks.sendImage }));
@@ -20,6 +21,7 @@ vi.mock("../../lib/indexed-db/open-chat-cache-db", () => ({
 vi.mock("./pending-image-storage", () => ({
   savePendingQueue: (value: { key: string }) => mocks.save(value),
 }));
+vi.mock("@/core/config/report-app-error/report-chat-message-match-delay", () => ({ reportChatMessageMatchDelay: mocks.reportDelay }));
 vi.mock("@/shared/store", () => ({ Toast: { show: vi.fn() } }));
 
 import { chatSendQueue } from "./chat-send-queue";
@@ -32,6 +34,7 @@ describe("chatSendQueue", () => {
     mocks.records.clear();
     mocks.sendText.mockReset();
     mocks.sendImage.mockReset();
+    mocks.reportDelay.mockReset();
     mocks.save.mockReset();
     mocks.save.mockImplementation(async (value: { key: string }) => { mocks.records.set(value.key, value); });
   });
@@ -103,6 +106,128 @@ describe("chatSendQueue", () => {
     await settle();
     expect(mocks.records.size).toBe(0);
     expect(mocks.save).toHaveBeenCalledOnce();
+  });
+
+  it("HTTP 성공 후 대조되지 않으면 10초 후 한 번만 보고하고 성공 상태를 유지한다", async () => {
+    vi.useFakeTimers();
+    mocks.sendText.mockResolvedValue(undefined);
+    await chatSendQueue.enter("monitor-user", "monitor-room");
+    chatSendQueue.setReady("monitor-user", "monitor-room", true, false);
+    chatSendQueue.text("monitor-user", "monitor-room", "private message");
+    await settle();
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(mocks.reportDelay).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.reportDelay).toHaveBeenCalledWith({ chatType: "TEXT", recoveryReady: true });
+    expect(chatSendQueue.snapshot("monitor-user", "monitor-room")[0]?.state).toBe("pending");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(mocks.reportDelay).toHaveBeenCalledOnce();
+    chatSendQueue.leave("monitor-user", "monitor-room");
+  });
+
+  it("소켓 메시지가 대조되면 지연 보고를 취소한다", async () => {
+    vi.useFakeTimers();
+    mocks.sendText.mockResolvedValue(undefined);
+    await chatSendQueue.enter("matched-user", "matched-room");
+    chatSendQueue.setReady("matched-user", "matched-room", true, false);
+    chatSendQueue.text("matched-user", "matched-room", "hello");
+    await settle();
+    const pending = chatSendQueue.snapshot("matched-user", "matched-room")[0];
+    if (!pending || pending.chatType !== "TEXT") throw new Error("missing pending message");
+    chatSendQueue.echo("matched-user", "matched-room", { ...pending, id: 1 });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(mocks.reportDelay).not.toHaveBeenCalled();
+    expect(chatSendQueue.snapshot("matched-user", "matched-room")).toEqual([]);
+    chatSendQueue.leave("matched-user", "matched-room");
+  });
+
+  it("백그라운드와 소켓 단절 중에는 보고하지 않고 활성 복귀 후 다시 10초를 기다린다", async () => {
+    vi.useFakeTimers();
+    let visibility: DocumentVisibilityState = "visible";
+    const visibilityMock = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+    mocks.sendText.mockResolvedValue(undefined);
+    await chatSendQueue.enter("visibility-user", "visibility-room");
+    chatSendQueue.setReady("visibility-user", "visibility-room", true, false);
+    chatSendQueue.text("visibility-user", "visibility-room", "hello");
+    await settle();
+    await vi.advanceTimersByTimeAsync(9_000);
+    visibility = "hidden";
+    chatSendQueue.refreshMonitoring("visibility-user", "visibility-room");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(mocks.reportDelay).not.toHaveBeenCalled();
+    visibility = "visible";
+    chatSendQueue.disconnect();
+    chatSendQueue.refreshMonitoring("visibility-user", "visibility-room");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(mocks.reportDelay).not.toHaveBeenCalled();
+    chatSendQueue.connected();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(mocks.reportDelay).toHaveBeenCalledOnce();
+    chatSendQueue.leave("visibility-user", "visibility-room");
+    visibilityMock.mockRestore();
+  });
+
+  it("HTTP 응답 전에 소켓 메시지를 확인하면 늦은 응답이 항목을 되살리지 않는다", async () => {
+    vi.useFakeTimers();
+    let finish = () => {};
+    mocks.sendText.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    await chatSendQueue.enter("early-user", "early-room");
+    chatSendQueue.setReady("early-user", "early-room", true, false);
+    chatSendQueue.text("early-user", "early-room", "hello");
+    const pending = chatSendQueue.snapshot("early-user", "early-room")[0];
+    if (!pending || pending.chatType !== "TEXT") throw new Error("missing pending message");
+    chatSendQueue.echo("early-user", "early-room", { ...pending, id: 3 });
+    finish();
+    await settle();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(chatSendQueue.snapshot("early-user", "early-room")).toEqual([]);
+    expect(mocks.reportDelay).not.toHaveBeenCalled();
+    chatSendQueue.leave("early-user", "early-room");
+  });
+
+  it("방을 나간 뒤에는 확인 지연을 보고하지 않는다", async () => {
+    vi.useFakeTimers();
+    mocks.sendText.mockResolvedValue(undefined);
+    await chatSendQueue.enter("leave-monitor-user", "leave-monitor-room");
+    chatSendQueue.setReady("leave-monitor-user", "leave-monitor-room", true, false);
+    chatSendQueue.text("leave-monitor-user", "leave-monitor-room", "hello");
+    await settle();
+    chatSendQueue.leave("leave-monitor-user", "leave-monitor-room");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(mocks.reportDelay).not.toHaveBeenCalled();
+  });
+
+  it("앱 종료 전 요청 중이던 메시지를 결과 미확인으로 복원하고 서버 메시지와 대조한다", async () => {
+    const username = "restore-unknown-user";
+    const roomId = "restore-unknown-room";
+    const message = { id: "client-1", clientId: "client-1", senderUsername: username, chatRoomUUID: roomId, chatType: "TEXT", content: "hello", imageUrlList: null, createdAt: "2026-01-01 00:00:00", state: "pending" };
+    mocks.records.set(`pending:${username}:${roomId}`, { key: `pending:${username}:${roomId}`, items: [{ message, status: "sending", files: [] }] });
+    await chatSendQueue.enter(username, roomId);
+    const restored = chatSendQueue.snapshot(username, roomId)[0];
+    expect(restored?.state).toBe("failed");
+    if (!restored || restored.chatType !== "TEXT") throw new Error("missing restored message");
+    chatSendQueue.echo(username, roomId, { ...restored, id: 4 });
+    expect(chatSendQueue.snapshot(username, roomId)).toEqual([]);
+    expect(mocks.sendText).not.toHaveBeenCalled();
+    chatSendQueue.leave(username, roomId);
+  });
+
+  it("전송 결과 미확인 메시지는 같은 clientId의 서버 메시지로 정리한다", async () => {
+    mocks.sendText.mockRejectedValue(new Error("network"));
+    await chatSendQueue.enter("unknown-user", "unknown-room");
+    chatSendQueue.setReady("unknown-user", "unknown-room", true, false);
+    chatSendQueue.text("unknown-user", "unknown-room", "hello");
+    await settle();
+    const pending = chatSendQueue.snapshot("unknown-user", "unknown-room")[0];
+    if (!pending || pending.chatType !== "TEXT") throw new Error("missing pending message");
+    expect(pending.state).toBe("failed");
+    chatSendQueue.echo("unknown-user", "unknown-room", { ...pending, id: 1, clientId: "other-id" });
+    chatSendQueue.echo("unknown-user", "unknown-room", { ...pending, id: 1, senderUsername: "other-user" });
+    expect(chatSendQueue.snapshot("unknown-user", "unknown-room")).toHaveLength(1);
+    chatSendQueue.echo("unknown-user", "unknown-room", { ...pending, id: 2 });
+    expect(chatSendQueue.snapshot("unknown-user", "unknown-room")).toEqual([]);
+    expect(mocks.sendText).toHaveBeenCalledOnce();
+    chatSendQueue.leave("unknown-user", "unknown-room");
   });
 
   it("내역 동기화 전에는 전송하지 않고 준비되면 텍스트와 사진을 순서대로 보낸다", async () => {
@@ -315,7 +440,7 @@ describe("chatSendQueue", () => {
     finish();
     await settle();
     const saved = mocks.records.get(`pending:${username}:${roomId}`) as { items: { status: string }[] };
-    expect(saved.items[0]?.status).toBe("failed");
+    expect(saved.items[0]?.status).toBe("unknown");
     await chatSendQueue.enter(username, roomId);
     expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("failed");
     chatSendQueue.leave(username, roomId);

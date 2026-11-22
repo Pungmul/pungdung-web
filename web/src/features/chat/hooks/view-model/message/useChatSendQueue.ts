@@ -23,6 +23,12 @@ export function useChatSendQueue({ roomId, username, ready, failed, snapshotCycl
     return () => chatSendQueue.leave(username, roomId);
   }, [roomId, username]);
 
+  useEffect(() => {
+    const refresh = () => chatSendQueue.refreshMonitoring(username, roomId);
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [roomId, username]);
+
   // 복구 주기가 완료되면 준비 값이 같아도 큐에 다시 적용한다.
   useEffect(() => {
     chatSendQueue.setReady(username, roomId, ready && !!username, failed);

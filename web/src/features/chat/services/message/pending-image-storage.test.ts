@@ -22,6 +22,13 @@ describe("limitFailedImages", () => {
     expect(result[1]?.items[0]?.files).toHaveLength(2);
   });
 
+  it("counts unknown outcomes as failed photos", () => {
+    const [queue] = limitFailedImages([{ key: "pending:user:a", items: [image("older", "2026-01-01", 2), image("unknown", "2026-01-02", 4, "unknown")] }]);
+    expect(queue?.items[0]?.files).toHaveLength(1);
+    expect(queue?.items[0]?.message.imageUnavailable).toBe(true);
+    expect(queue?.items[1]?.files).toHaveLength(4);
+  });
+
   it("keeps at most five failed photos without making a partially retained message retryable", () => {
     const [queue] = limitFailedImages([{ key: "pending:user:a", items: [image("active", "2026-01-03", 6, "sending"), image("too-large", "2026-01-02", 6)] }]);
     expect(queue?.items[0]?.files).toHaveLength(6);
