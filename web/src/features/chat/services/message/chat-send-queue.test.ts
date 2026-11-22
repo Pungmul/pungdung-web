@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   sendText: vi.fn(),
   sendImage: vi.fn(),
+  save: vi.fn(),
   records: new Map<string, unknown>(),
 }));
 vi.mock("../../api", () => ({ sendTextMessage: mocks.sendText, sendImageMessage: mocks.sendImage }));
@@ -17,7 +18,7 @@ vi.mock("../../lib/indexed-db/open-chat-cache-db", () => ({
   },
 }));
 vi.mock("./pending-image-storage", () => ({
-  savePendingQueue: async (value: { key: string }) => { mocks.records.set(value.key, value); },
+  savePendingQueue: (value: { key: string }) => mocks.save(value),
 }));
 vi.mock("@/shared/store", () => ({ Toast: { show: vi.fn() } }));
 
@@ -31,6 +32,8 @@ describe("chatSendQueue", () => {
     mocks.records.clear();
     mocks.sendText.mockReset();
     mocks.sendImage.mockReset();
+    mocks.save.mockReset();
+    mocks.save.mockImplementation(async (value: { key: string }) => { mocks.records.set(value.key, value); });
   });
   afterEach(() => vi.useRealTimers());
 
@@ -137,6 +140,65 @@ describe("chatSendQueue", () => {
     expect(chatSendQueue.snapshot(username, roomId)).toHaveLength(1);
     expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("pending");
     chatSendQueue.leave(username, roomId);
+  });
+
+  it("전송 결과 저장 전 재입장해도 오래된 요청 중 상태를 실패로 복원하지 않는다", async () => {
+    let finishSend = () => {};
+    let finishFirstSave = () => {};
+    let finishSecondSave = () => {};
+    mocks.sendText.mockImplementation(() => new Promise<void>((resolve) => { finishSend = resolve; }));
+    mocks.save.mockImplementationOnce((value: { key: string }) => new Promise<void>((resolve) => {
+      finishFirstSave = () => { mocks.records.set(value.key, value); resolve(); };
+    })).mockImplementationOnce((value: { key: string }) => new Promise<void>((resolve) => {
+      finishSecondSave = () => { mocks.records.set(value.key, value); resolve(); };
+    }));
+    const username = "write-race-user";
+    const roomId = "write-race-room";
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.setReady(username, roomId, true, false);
+    chatSendQueue.text(username, roomId, "hello");
+    chatSendQueue.leave(username, roomId);
+    await settle();
+    finishSend();
+    await settle();
+    finishFirstSave();
+    await settle();
+
+    let entered = false;
+    const reentry = chatSendQueue.enter(username, roomId).then(() => { entered = true; });
+    await settle();
+    expect(entered).toBe(false);
+    finishSecondSave();
+    await reentry;
+    expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("pending");
+    expect(mocks.sendText).toHaveBeenCalledOnce();
+    chatSendQueue.leave(username, roomId);
+  });
+
+  it("다른 방의 대기 중인 저장은 현재 방의 저장과 복원을 막지 않는다", async () => {
+    let finishOtherSave = () => {};
+    mocks.save.mockImplementation((value: { key: string }) => {
+      if (value.key.endsWith(":isolated-room-a")) {
+        return new Promise<void>((resolve) => { finishOtherSave = () => { mocks.records.set(value.key, value); resolve(); }; });
+      }
+      mocks.records.set(value.key, value);
+      return Promise.resolve();
+    });
+    await chatSendQueue.enter("isolated-user", "isolated-room-a");
+    chatSendQueue.text("isolated-user", "isolated-room-a", "a");
+    chatSendQueue.setReady("isolated-user", "isolated-room-a", false, true);
+    chatSendQueue.leave("isolated-user", "isolated-room-a");
+    await settle();
+    await chatSendQueue.enter("isolated-user", "isolated-room-b");
+    chatSendQueue.text("isolated-user", "isolated-room-b", "b");
+    chatSendQueue.setReady("isolated-user", "isolated-room-b", false, true);
+    chatSendQueue.leave("isolated-user", "isolated-room-b");
+    await settle();
+    await chatSendQueue.enter("isolated-user", "isolated-room-b");
+    expect(chatSendQueue.snapshot("isolated-user", "isolated-room-b")[0]?.content).toBe("b");
+    chatSendQueue.leave("isolated-user", "isolated-room-b");
+    finishOtherSave();
+    await settle();
   });
 
   it("응답을 받기 전 앱이 종료되면 사진을 실패 상태로 복원하고 사용자가 재전송할 수 있다", async () => {

@@ -27,6 +27,7 @@ type RoomQueue = {
   activeRequest: { item: Item; controller: AbortController } | null;
   active: number;
   writes: Promise<void>;
+  writeGeneration: number;
 };
 
 const queues = new Map<string, RoomQueue>();
@@ -49,6 +50,7 @@ function roomQueue(key: string): RoomQueue {
       activeRequest: null,
       active: 0,
       writes: Promise.resolve(),
+      writeGeneration: 0,
     };
     queues.set(key, queue);
   }
@@ -56,6 +58,7 @@ function roomQueue(key: string): RoomQueue {
 }
 
 function persist(key: string, queue: RoomQueue) {
+  const generation = ++queue.writeGeneration;
   queue.writes = queue.writes.catch(() => {}).then(async () => {
     const items = queue.items.map(({ message, status, files, queuedAt }) => ({
       message: message.chatType === "IMAGE" ? { ...message, imageUrlList: [] } : message, status,
@@ -63,7 +66,7 @@ function persist(key: string, queue: RoomQueue) {
       queuedAt,
     }));
     await savePendingQueue({ key, items });
-    if (queue.active === 0 && !queue.sending && !queue.items.some((item) => item.status === "waiting") && queues.get(key) === queue) {
+    if (generation === queue.writeGeneration && queue.active === 0 && !queue.sending && !queue.items.some((item) => item.status === "waiting") && queues.get(key) === queue) {
       for (const item of queue.items) item.message.imageUrlList?.forEach((url) => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
       queues.delete(key);
     }
