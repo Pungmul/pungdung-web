@@ -14,7 +14,23 @@ describe("fetchForegroundWithRetry", () => {
     const onFailure = vi.fn();
     const result = fetchForegroundWithRetry({ fetch, onFailure, signal: new AbortController().signal });
     const rejected = expect(result).rejects.toThrow("offline");
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(3_999);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(fetch).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(5);
+    await vi.advanceTimersByTimeAsync(8_000);
     await rejected;
     expect(fetch).toHaveBeenCalledTimes(5);
     expect(onFailure.mock.calls.map(([final]) => final)).toEqual([false, false, false, false, true]);
@@ -65,4 +81,33 @@ describe("fetchForegroundWithRetry", () => {
     expect(request).toHaveBeenCalledOnce();
   });
 
+  it("재조회 중 성공하면 남은 간격의 요청을 보내지 않는다", async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue("page");
+    const onFailure = vi.fn();
+    const result = fetchForegroundWithRetry({ fetch, onFailure, signal: new AbortController().signal });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(result).resolves.toBe("page");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(onFailure.mock.calls).toEqual([[false]]);
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("조회 중에 신호를 끊으면 그 요청을 중단하고 재시도를 예약하지 않는다", async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn((_signal: AbortSignal) => new Promise<never>(() => {}));
+    const onFailure = vi.fn();
+    const controller = new AbortController();
+    const result = fetchForegroundWithRetry({ fetch, onFailure, signal: controller.signal });
+    const rejected = expect(result).rejects.toThrow("reconciliation cancelled");
+    controller.abort();
+    await rejected;
+    expect(fetch.mock.calls[0]?.[0].aborted).toBe(true);
+    expect(onFailure).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
 });

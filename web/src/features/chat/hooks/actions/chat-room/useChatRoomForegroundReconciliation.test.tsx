@@ -4,6 +4,8 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Toast } from "@/shared/store";
+
 import { useChatRoomForegroundReconciliation } from "./useChatRoomForegroundReconciliation";
 import * as chatApi from "../../../api";
 import type { ChatRoomListItem } from "../../../types";
@@ -39,6 +41,7 @@ describe("useChatRoomForegroundReconciliation", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.useRealTimers();
     setDocumentHidden(false);
   });
 
@@ -351,5 +354,104 @@ describe("useChatRoomForegroundReconciliation", () => {
     expect(result.current.holdRealtime).toBe(true);
     expect(readBlockedRef.current).toBe(true);
     expect(readSign).not.toHaveBeenCalled();
+  });
+
+  it("내역 조회가 반복 실패하면 첫 실패와 마지막 실패를 알리고 더 재조회하지 않는다", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-20T00:00:00.000Z"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const show = vi.spyOn(Toast, "show").mockImplementation(() => {});
+    vi.spyOn(chatApi, "loadChatLogs").mockRejectedValue(new Error("offline"));
+    const { result } = renderHook(() => useChatRoomForegroundReconciliation({
+      roomId: "room-1",
+      readSign: vi.fn(),
+      isConnected: true,
+    }), { wrapper: createWrapper(new QueryClient()) });
+
+    act(() => {
+      setDocumentHidden(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(async () => {
+      setDocumentHidden(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+
+    expect(chatApi.loadChatLogs).toHaveBeenCalledTimes(5);
+    expect(show).toHaveBeenCalledTimes(2);
+    expect(show).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      type: "error",
+      message: "인터넷 연결을 확인한 후 다시 시도해 주세요.",
+    }));
+    expect(show).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      type: "error",
+      message: "인터넷 연결을 확인한 후 다시 시도해 주세요.",
+    }));
+    expect(result.current.isSyncFailed).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_000);
+    });
+    expect(chatApi.loadChatLogs).toHaveBeenCalledTimes(5);
+  });
+
+  it("방을 나가면 진행 중인 내역 조회를 끊고 재시도를 예약하지 않는다", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-20T00:00:00.000Z"));
+    vi.spyOn(chatApi, "loadChatLogs").mockImplementation(() => new Promise<never>(() => {}));
+    const { unmount } = renderHook(() => useChatRoomForegroundReconciliation({
+      roomId: "room-1",
+      readSign: vi.fn(),
+      isConnected: true,
+    }), { wrapper: createWrapper(new QueryClient()) });
+
+    act(() => {
+      setDocumentHidden(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(async () => {
+      setDocumentHidden(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(chatApi.loadChatLogs).toHaveBeenCalledTimes(1);
+    const signal = vi.mocked(chatApi.loadChatLogs).mock.calls[0]?.[3];
+    unmount();
+    expect(signal?.aborted).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(chatApi.loadChatLogs).toHaveBeenCalledTimes(1);
+  });
+
+  it("방을 나가면 예약된 내역 재조회를 시작하지 않는다", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-20T00:00:00.000Z"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const show = vi.spyOn(Toast, "show").mockImplementation(() => {});
+    vi.spyOn(chatApi, "loadChatLogs").mockRejectedValue(new Error("offline"));
+    const { unmount } = renderHook(() => useChatRoomForegroundReconciliation({
+      roomId: "room-1",
+      readSign: vi.fn(),
+      isConnected: true,
+    }), { wrapper: createWrapper(new QueryClient()) });
+
+    act(() => {
+      setDocumentHidden(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(async () => {
+      setDocumentHidden(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(chatApi.loadChatLogs).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledTimes(1);
+    unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(chatApi.loadChatLogs).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledTimes(1);
   });
 });

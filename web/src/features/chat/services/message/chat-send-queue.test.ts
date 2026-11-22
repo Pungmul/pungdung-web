@@ -263,4 +263,54 @@ describe("chatSendQueue", () => {
     chatSendQueue.leave(username, roomId);
   });
 
+  it("단절과 만료 뒤에는 연결만으로 재전송하지 않고 준비가 열린 다음 수동 재전송만 한 번 요청한다", async () => {
+    vi.useFakeTimers();
+    const username = "blocked-retry-user";
+    const roomId = "blocked-retry-room";
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.text(username, roomId, "hello");
+    chatSendQueue.disconnect();
+    await vi.advanceTimersByTimeAsync(5_000);
+    const failed = chatSendQueue.snapshot(username, roomId)[0];
+    expect(failed?.state).toBe("failed");
+    expect(mocks.sendText).not.toHaveBeenCalled();
+    if (failed) chatSendQueue.retry(username, roomId, failed);
+    expect(mocks.sendText).not.toHaveBeenCalled();
+    expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("failed");
+    chatSendQueue.connected();
+    const stillFailed = chatSendQueue.snapshot(username, roomId)[0];
+    if (stillFailed) chatSendQueue.retry(username, roomId, stillFailed);
+    expect(mocks.sendText).not.toHaveBeenCalled();
+    expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("failed");
+    chatSendQueue.setReady(username, roomId, true, false);
+    await settle();
+    expect(mocks.sendText).not.toHaveBeenCalled();
+    const recoverable = chatSendQueue.snapshot(username, roomId)[0];
+    if (recoverable) chatSendQueue.retry(username, roomId, recoverable);
+    await settle();
+    expect(mocks.sendText).toHaveBeenCalledOnce();
+    expect(mocks.sendText).toHaveBeenCalledWith(roomId, expect.objectContaining({ content: "hello" }), expect.any(AbortSignal));
+    chatSendQueue.leave(username, roomId);
+  });
+
+  it("끊긴 동안 넣은 준비는 연결만 복구되면 재전송 요청을 만들지 않는다", async () => {
+    vi.useFakeTimers();
+    const username = "ready-while-down-user";
+    const roomId = "ready-while-down-room";
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.text(username, roomId, "hello");
+    chatSendQueue.disconnect();
+    chatSendQueue.setReady(username, roomId, true, false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("failed");
+    expect(mocks.sendText).not.toHaveBeenCalled();
+    chatSendQueue.connected();
+    const failed = chatSendQueue.snapshot(username, roomId)[0];
+    if (failed) chatSendQueue.retry(username, roomId, failed);
+    await settle();
+    expect(mocks.sendText).not.toHaveBeenCalled();
+    expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("failed");
+    chatSendQueue.leave(username, roomId);
+  });
+
 });

@@ -25,7 +25,10 @@ import {
 } from "../../../hooks/view-model";
 import { useChatSendQueue } from "../../../hooks/view-model/message/useChatSendQueue";
 import { IMAGE_LAST_MESSAGE_PREVIEW } from "../../../lib/message/image-last-message-preview";
-import { resolveLatestNumericMessageIdFromList } from "../../../services";
+import {
+  resolveLatestNumericMessageIdFromList,
+  shouldOpenChatReadAndSendGate,
+} from "../../../services";
 import { useChatRoomMessageSubscription } from "../../../socket";
 import type { ReadSignFn } from "../../../socket/read-sign.types";
 import type { ReadSignTimelineMessagesRef } from "../../../socket/useRoomReadSocket";
@@ -134,8 +137,9 @@ export function ChatRoomTimelinePanel({
   const pending = useChatSendQueue({
     roomId,
     username: currentUser.username,
-    ready: canSend && !holdRealtime && socketMessages.isBufferFlushed && !isEntryDataPending && readGateOpen,
+    ready: canSend && !holdRealtime && socketMessages.isBufferFlushed && readGateOpen,
     failed: isSyncFailed,
+    snapshotCycle,
   });
   echoRef.current = pending.onEcho;
   useEffect(() => {
@@ -169,7 +173,7 @@ export function ChatRoomTimelinePanel({
     chatRoomData,
     currentUser.username || undefined,
     messageList,
-    isRoomInfoReadyForEntrySnapshot && !isEntryDataPending && !holdRealtime && socketMessages.isBufferFlushed,
+    isRoomInfoReadyForEntrySnapshot && !holdRealtime && socketMessages.isBufferFlushed,
     entryReadSignCoordRef,
     entryUnreadCountHint,
     snapshotCycle
@@ -181,13 +185,29 @@ export function ChatRoomTimelinePanel({
     coordRef: entryReadSignCoordRef,
   });
   useEffect(() => {
-    if (holdRealtime || !socketMessages.isBufferFlushed || isEntryDataPending) return;
+    if (!shouldOpenChatReadAndSendGate({
+      holdRealtime,
+      isBufferFlushed: socketMessages.isBufferFlushed,
+      isRoomInfoReady: isRoomInfoReadyForEntrySnapshot,
+      hasMessages: messageList.length > 0,
+      isEntrySnapshotCaptured,
+    })) {
+      return;
+    }
     setReadGateOpen(true);
     if (!readBlockedRef?.current || !isEntrySnapshotCaptured) return;
     readBlockedRef.current = false;
     const latestId = resolveLatestNumericMessageIdFromList(messageList);
     if (latestId !== null) readSign({ upToMessageId: latestId, source: "foreground-gap" });
-  }, [holdRealtime, isEntryDataPending, isEntrySnapshotCaptured, messageList, readBlockedRef, readSign, socketMessages.isBufferFlushed]);
+  }, [
+    holdRealtime,
+    isEntrySnapshotCaptured,
+    isRoomInfoReadyForEntrySnapshot,
+    messageList,
+    readBlockedRef,
+    readSign,
+    socketMessages.isBufferFlushed,
+  ]);
   const newMessagesDividerIndex = useEntryNewMessagesDivider({
     messages: messageList,
     entryLastReadMessageId,
