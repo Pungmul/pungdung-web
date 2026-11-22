@@ -337,6 +337,31 @@ describe("useChatRoomForegroundReconciliation", () => {
     expect(result.current.holdRealtime).toBe(false);
   });
 
+  it("조회가 진행 중인 방에서 다른 방으로 이동하면 새 방 조회가 시작된다", async () => {
+    const readSign = vi.fn();
+    const readBlockedRef = { current: true };
+    let resolveOld: ((value: Awaited<ReturnType<typeof chatApi.loadChatLogs>>) => void) | undefined;
+    vi.mocked(chatApi.loadChatLogs).mockImplementation((roomId) => {
+      if (roomId === "room-1") return new Promise((resolve) => { resolveOld = resolve; });
+      return Promise.resolve({ messages: [], hasMore: false, nextCursor: null });
+    });
+    const { result, rerender } = renderHook(
+      ({ roomId }) => useChatRoomForegroundReconciliation({
+        roomId, readSign, isConnected: true, isMessageTopicReady: true, readBlockedRef,
+      }),
+      { wrapper: createWrapper(new QueryClient()), initialProps: { roomId: "room-1" } },
+    );
+    await act(async () => { await Promise.resolve(); });
+    const oldSignal = vi.mocked(chatApi.loadChatLogs).mock.calls[0]?.[3];
+    expect(oldSignal).toBeDefined();
+    await act(async () => { rerender({ roomId: "room-2" }); });
+    expect(oldSignal?.aborted).toBe(true);
+    expect(chatApi.loadChatLogs).toHaveBeenCalledWith("room-2", undefined, 20, expect.any(AbortSignal));
+    expect(result.current.holdRealtime).toBe(false);
+    await act(async () => { resolveOld?.({ messages: [], hasMore: false, nextCursor: null }); });
+    expect(result.current.holdRealtime).toBe(false);
+  });
+
   it("구독 준비 상태가 바뀌어도 완료된 내역 스냅샷을 초기화하지 않는다", async () => {
     const readBlockedRef = { current: true };
     const readSign = vi.fn();

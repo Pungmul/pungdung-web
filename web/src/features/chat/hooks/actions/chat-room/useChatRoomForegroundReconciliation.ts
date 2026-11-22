@@ -233,7 +233,9 @@ export function useChatRoomForegroundReconciliation({
 
   useEffect(() => () => {
     abortRef.current?.abort();
+    abortRef.current = null;
     reconcileSequenceRef.current += 1;
+    reconcileInFlightRef.current = false;
   }, [roomId]);
 
   useEffect(() => {
