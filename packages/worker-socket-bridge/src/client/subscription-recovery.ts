@@ -5,6 +5,7 @@ export async function runSubscriptionRecovery(options: {
   attempts?: number;
   timeoutMs?: number;
   attempt: () => Promise<void>;
+  signal?: AbortSignal;
 }): Promise<void> {
   const attempts = options.attempts ?? SUBSCRIPTION_RECOVERY_ATTEMPT_LIMIT;
   const timeoutMs = options.timeoutMs ?? SUBSCRIPTION_RECOVERY_ATTEMPT_MS;
@@ -12,9 +13,11 @@ export async function runSubscriptionRecovery(options: {
 
   for (let index = 0; index < attempts; index += 1) {
     try {
-      await withTimeout(options.attempt(), timeoutMs);
+      if (options.signal?.aborted) throw new Error("socket recovery cancelled");
+      await withTimeout(options.attempt(), timeoutMs, options.signal);
       return;
     } catch (error) {
+      if (options.signal?.aborted) throw error;
       lastError = error;
     }
   }
@@ -22,20 +25,28 @@ export async function runSubscriptionRecovery(options: {
   throw lastError;
 }
 
-export function withTimeout<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
+export function withTimeout<T>(work: Promise<T>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(new Error("socket recovery cancelled"));
+    };
     const timer = setTimeout(() => {
+      cleanup();
       reject(new Error("socket recovery timed out"));
     }, timeoutMs);
     work.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error);
-      }
+      (value) => { cleanup(); resolve(value); },
+      (error: unknown) => { cleanup(); reject(error); }
     );
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }

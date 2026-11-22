@@ -61,6 +61,7 @@ export class SocketManager {
   private recoveryVersion = 0;
   private recoveryToken = 0;
   private recoveryPromise: Promise<void> | null = null;
+  private recoveryController: AbortController | null = null;
   private readonly pendingTopicTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private idleDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -264,8 +265,11 @@ export class SocketManager {
       return this.recoveryPromise;
     }
 
+    const controller = new AbortController();
+    this.recoveryController = controller;
     const task = runSubscriptionRecovery({
       attempts,
+      signal: controller.signal,
       attempt: () => {
         const token = ++this.recoveryToken;
         return this.connection.replaceAndConfirmSubscriptions(
@@ -274,6 +278,7 @@ export class SocketManager {
         );
       },
     }).catch((error: unknown) => {
+      if (this.recoveryController !== controller) throw error;
       this.recoveryToken += 1;
       this.bridge.rejectAll(error);
       this.markRecoveryFailed("socket-subscription-recovery-failed");
@@ -281,13 +286,20 @@ export class SocketManager {
     });
 
     this.recoveryPromise = task.finally(() => {
-      this.recoveryPromise = null;
+      if (this.recoveryController === controller) {
+        this.recoveryController = null;
+        this.recoveryPromise = null;
+      }
     });
     return this.recoveryPromise;
   }
 
   async forceRecreateRuntime(config: SocketConfig): Promise<void> {
     this.recoveryVersion += 1;
+    this.recoveryToken += 1;
+    this.recoveryController?.abort();
+    this.recoveryController = null;
+    this.recoveryPromise = null;
     this.connection.recreateRuntime(config);
     return this.recoverConnection(config);
   }

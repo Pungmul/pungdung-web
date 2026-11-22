@@ -22,6 +22,18 @@ describe("runSubscriptionRecovery", () => {
     expect(attempt).toHaveBeenCalledTimes(2);
   });
 
+  it("중단되면 3초를 기다리지 않고 종료하며 재시도하지 않는다", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const attempt = vi.fn(() => new Promise<void>(() => {}));
+    const recovery = runSubscriptionRecovery({ attempt, signal: controller.signal });
+    const rejected = expect(recovery).rejects.toThrow("socket recovery cancelled");
+    controller.abort();
+    await rejected;
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(attempt).toHaveBeenCalledOnce();
+  });
+
   it("fails once both 3 second attempts fail", async () => {
     const attempt = vi.fn(
       () => new Promise<void>((_resolve, reject) => {
