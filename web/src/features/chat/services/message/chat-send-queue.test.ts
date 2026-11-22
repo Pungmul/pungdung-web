@@ -62,6 +62,49 @@ describe("chatSendQueue", () => {
     vi.restoreAllMocks();
   });
 
+  it("로그아웃은 진행 중 전송을 끊고 늦은 응답이 큐에 다시 저장되지 않게 한다", async () => {
+    let finishSend = () => {};
+    let signal: AbortSignal | undefined;
+    mocks.sendText.mockImplementation((_room: string, _body: unknown, requestSignal: AbortSignal) => {
+      signal = requestSignal;
+      return new Promise<void>((resolve) => { finishSend = resolve; });
+    });
+    await chatSendQueue.enter("logout-user", "logout-room");
+    chatSendQueue.setReady("logout-user", "logout-room", true, false);
+    chatSendQueue.text("logout-user", "logout-room", "hello");
+    await chatSendQueue.reset();
+    expect(signal?.aborted).toBe(true);
+    finishSend();
+    await settle();
+    expect(chatSendQueue.snapshot("logout-user", "logout-room")).toEqual([]);
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it("로그아웃은 이미 시작한 저장을 기다리고 늦은 전송 완료로 다시 저장하지 않는다", async () => {
+    let finishSend = () => {};
+    let finishSave = () => {};
+    mocks.sendText.mockImplementation(() => new Promise<void>((resolve) => { finishSend = resolve; }));
+    mocks.save.mockImplementationOnce((value: { key: string }) => new Promise<void>((resolve) => {
+      finishSave = () => { mocks.records.set(value.key, value); resolve(); };
+    }));
+    await chatSendQueue.enter("logout-save-user", "logout-save-room");
+    chatSendQueue.setReady("logout-save-user", "logout-save-room", true, false);
+    chatSendQueue.text("logout-save-user", "logout-save-room", "hello");
+    chatSendQueue.leave("logout-save-user", "logout-save-room");
+    await settle();
+    let resetDone = false;
+    const reset = chatSendQueue.reset().then(() => { resetDone = true; });
+    await settle();
+    expect(resetDone).toBe(false);
+    finishSave();
+    await reset;
+    mocks.records.clear();
+    finishSend();
+    await settle();
+    expect(mocks.records.size).toBe(0);
+    expect(mocks.save).toHaveBeenCalledOnce();
+  });
+
   it("내역 동기화 전에는 전송하지 않고 준비되면 텍스트와 사진을 순서대로 보낸다", async () => {
     vi.useFakeTimers();
     let finishFirst: () => void = () => {};

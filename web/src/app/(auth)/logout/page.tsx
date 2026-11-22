@@ -1,15 +1,20 @@
 "use client";
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { Spinner } from '@/shared/components';
+
+import { resetClientSession } from './reset-client-session';
 
 import { useLogoutActions } from '@/features/auth/hooks/actions';
 
 export default function Logout() {
-  const { logout } = useLogoutActions();
+  const { logout } = useLogoutActions(resetClientSession);
+  const started = useRef(false);
 
   useEffect(() => {
+    if (started.current) return;
+    started.current = true;
     void logout();
   }, [logout]);
 

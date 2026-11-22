@@ -5,34 +5,40 @@ import { useRouter } from "next/navigation";
 
 import { useQueryClient } from "@tanstack/react-query";
 
-export function useLogoutActions() {
+import { useLoginStore } from "../../store";
+
+export function useLogoutActions(beforeLogout?: () => Promise<void>) {
   const router = useRouter();
   const queryClient = useQueryClient();
 
   const logout = useCallback(async () => {
+    const cleanup = beforeLogout?.().catch((error: unknown) => {
+      console.error("로그아웃 정리 실패:", error);
+    });
     try {
-      // 1. 이전 로그인에서 남은 캐시 전부 제거
-      queryClient.resetQueries();
+      await queryClient.cancelQueries();
       queryClient.clear();
-
-      // 2. 로컬 스토리지 클리어
+      useLoginStore.getState().setLogout();
       localStorage.clear();
       sessionStorage.clear();
-
-      // 3. 쿠키 삭제
-      await fetch("/api/auth/logout", {
-        method: "POST",
-        credentials: "include",
-      });
-
-      // 4. 로그인 페이지로 리다이렉트
-      router.push("/login");
     } catch (error) {
-      console.error("로그아웃 중 오류:", error);
-      // 오류가 발생해도 로그인 페이지로 이동
+      console.error("로그아웃 상태 초기화 실패:", error);
+    }
+
+    try {
+      const results = await Promise.allSettled([
+        cleanup,
+        fetch("/api/auth/logout", { method: "POST", credentials: "include" }),
+      ]);
+      for (const result of results) {
+        if (result.status === "rejected") console.error("로그아웃 요청 실패:", result.reason);
+      }
+    } catch (error) {
+      console.error("로그아웃 요청 실패:", error);
+    } finally {
       router.push("/login");
     }
-  }, [router, queryClient]);
+  }, [beforeLogout, router, queryClient]);
 
   return { logout };
 }

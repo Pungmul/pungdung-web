@@ -1,6 +1,7 @@
 const DB_NAME = "pungdung-chat-cache";
 const DB_VERSION = 1;
 const STORE_NAME = "chat-cache";
+let cacheGeneration = 0;
 
 export function isBrowser() {
   return typeof window !== "undefined" && "indexedDB" in window;
@@ -28,8 +29,10 @@ export async function withChatCacheStore<T>(
   mode: IDBTransactionMode,
   fn: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T | undefined> {
+  const generation = cacheGeneration;
   const db = await openChatCacheDB();
   if (!db) return undefined;
+  if (generation !== cacheGeneration) { db.close(); return undefined; }
 
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, mode);
@@ -43,5 +46,18 @@ export async function withChatCacheStore<T>(
       db.close();
       reject(tx.error);
     };
+  });
+}
+
+export async function clearChatCache(): Promise<void> {
+  cacheGeneration += 1;
+  const db = await openChatCacheDB();
+  if (!db) return;
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    tx.objectStore(STORE_NAME).clear();
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onabort = () => { db.close(); reject(tx.error ?? new Error("채팅 캐시 삭제 실패")); };
+    tx.onerror = () => { db.close(); reject(tx.error ?? new Error("채팅 캐시 삭제 실패")); };
   });
 }

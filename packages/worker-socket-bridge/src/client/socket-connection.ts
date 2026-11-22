@@ -320,14 +320,12 @@ export class SocketConnectionLifecycle {
     const generation = ++this.runtimeGeneration;
     const runtime = this.runtime;
     this.disconnecting = true;
+    let disconnectError: unknown;
     if (runtime) {
       try {
         await this.deps.postDisconnect();
       } catch (error) {
-        if (generation === this.runtimeGeneration) {
-          this.disconnecting = false;
-          throw error;
-        }
+        if (generation === this.runtimeGeneration) disconnectError = error;
       }
       runtime.dispose();
     }
@@ -344,5 +342,6 @@ export class SocketConnectionLifecycle {
     this.deps.probe.resetActivity();
     this.deps.probe.invalidateTransportProbeCache();
     this.deps.onStateChanged();
+    if (disconnectError) throw disconnectError;
   }
 }

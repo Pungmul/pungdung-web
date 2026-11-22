@@ -16,6 +16,7 @@ const SEND_WAIT_MS = 5_000;
 type Item = { message: PendingMessage; status: SendStatus; files: File[]; queuedAt: number };
 type RoomQueue = {
   items: Item[];
+  disposed: boolean;
   snapshot: PendingMessage[];
   listeners: Set<() => void>;
   waitTimer: ReturnType<typeof setTimeout> | null;
@@ -40,6 +41,7 @@ function roomQueue(key: string): RoomQueue {
   if (!queue) {
     queue = {
       items: [],
+      disposed: false,
       snapshot: empty,
       listeners: new Set(),
       waitTimer: null,
@@ -58,8 +60,10 @@ function roomQueue(key: string): RoomQueue {
 }
 
 function persist(key: string, queue: RoomQueue) {
+  if (queue.disposed) return;
   const generation = ++queue.writeGeneration;
   queue.writes = queue.writes.catch(() => {}).then(async () => {
+    if (queue.disposed) return;
     const items = queue.items.map(({ message, status, files, queuedAt }) => ({
       message: message.chatType === "IMAGE" ? { ...message, imageUrlList: [] } : message, status,
       files: files.map((file) => ({ blob: file, name: file.name, lastModified: file.lastModified })),
@@ -77,6 +81,7 @@ function persist(key: string, queue: RoomQueue) {
 }
 
 function update(key: string, queue: RoomQueue) {
+  if (queue.disposed) return;
   queue.snapshot = queue.items.map((item) => item.message);
   queue.listeners.forEach((listener) => listener());
   persist(key, queue);
@@ -128,7 +133,7 @@ function enqueue(key: string, queue: RoomQueue, message: PendingMessage, files: 
 }
 
 async function flush(key: string, queue: RoomQueue) {
-  if (!queue.ready || queue.sending) return;
+  if (queue.disposed || !queue.ready || queue.sending) return;
   const item = queue.items.find((entry) => entry.status === "waiting");
   if (!item) return;
   const id = String(item.message.id);
@@ -180,7 +185,7 @@ export const chatSendQueue = {
     queue.writes = queue.writes.catch(() => {}).then(async () => {
       if (queue.active === 0) return;
       const saved = await withChatCacheStore<SavedQueue | undefined>("readonly", (store) => store.get(key));
-      if (queue.active === 0 || !saved?.items?.length) return;
+      if (queue.disposed || queue.active === 0 || !saved?.items?.length) return;
       const existing = new Set(queue.items.map((item) => String(item.message.id)));
       const restored = saved.items.filter((item) => !existing.has(String(item.message.id))).map((item): Item => {
         const failed = item.status !== "sent";
@@ -221,6 +226,23 @@ export const chatSendQueue = {
       return;
     }
     armWait(key, queue);
+  },
+  async reset() {
+    socketConnected = false;
+    const pending = [...queues.values()];
+    for (const queue of pending) {
+      queue.disposed = true;
+      queue.ready = false;
+      clearWait(queue);
+      queue.activeRequest?.controller.abort();
+      for (const item of queue.items) item.message.imageUrlList?.forEach((url) => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
+      queue.items = [];
+      queue.snapshot = empty;
+      queue.listeners.forEach((listener) => listener());
+      queue.listeners.clear();
+    }
+    queues.clear();
+    await Promise.all(pending.map((queue) => queue.writes));
   },
   connected() { socketConnected = true; },
   disconnect() {

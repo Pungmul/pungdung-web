@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { SocketManager } from "./socket-manager";
 import type { ResponseEnvelope } from "../protocol";
@@ -55,4 +55,67 @@ describe("소켓 복구 중 강제 복구", () => {
     expect(socket.getConnectionStatus()).toBe(true);
     await socket.disconnect();
   });
+});
+
+it("disconnect during recovery cancels retries and leaves the socket disconnected", async () => {
+  const commands: string[] = [];
+  let emit: ((response: ResponseEnvelope) => void) | undefined;
+  const socket = new SocketManager({
+    fallbackChain: ["main-thread"], idleDisconnectMs: 0,
+    wrapRuntime(runtime) {
+      runtime.dispose();
+      return {
+        mode: "main-thread",
+        dispatch(command) {
+          commands.push(command.type);
+          if (command.commandId && (command.type === "CONNECT" || command.type === "DISCONNECT")) {
+            const commandId = command.commandId;
+            const type = command.type === "CONNECT" ? "CONNECTED" : "DISCONNECTED";
+            queueMicrotask(() => emit?.({ type, commandId }));
+          }
+          return { cancelled: [] };
+        },
+        setMessageHandler(handler) { emit = handler; },
+        dispose() {},
+      };
+    },
+  });
+  const config = { url: "https://example.test/ws" };
+  await socket.connect(config);
+  const recovery = socket.recoverConnection(config).then(() => "success", () => "cancelled");
+  await socket.disconnect();
+  expect(await recovery).toBe("cancelled");
+  expect(socket.getConnectionStatus()).toBe(false);
+  expect(commands.filter((command) => command === "RECONNECT")).toHaveLength(1);
+});
+
+it("failed disconnect still disposes the runtime and clears connection state", async () => {
+  let emit: ((response: ResponseEnvelope) => void) | undefined;
+  const dispose = vi.fn();
+  const socket = new SocketManager({
+    fallbackChain: ["main-thread"], idleDisconnectMs: 0,
+    wrapRuntime(runtime) {
+      runtime.dispose();
+      return {
+        mode: "main-thread",
+        dispatch(command) {
+          if (command.commandId && command.type === "CONNECT") {
+            const commandId = command.commandId;
+            queueMicrotask(() => emit?.({ type: "CONNECTED", commandId }));
+          }
+          if (command.commandId && command.type === "DISCONNECT") {
+            const commandId = command.commandId;
+            queueMicrotask(() => emit?.({ type: "ERROR", commandId, error: "disconnect failed" }));
+          }
+          return { cancelled: [] };
+        },
+        setMessageHandler(handler) { emit = handler; },
+        dispose,
+      };
+    },
+  });
+  await socket.connect({ url: "https://example.test/ws" });
+  await expect(socket.disconnect()).rejects.toThrow();
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(socket.getConnectionStatus()).toBe(false);
 });

@@ -23,6 +23,7 @@ export {
   useSyncChatRoomFocusOnRoomId,
 } from "./hooks/state";
 export { useChatRoomTitle, useChatRoomUserMaps } from "./hooks/view-model";
+export { clearChatCache } from "./lib/indexed-db/open-chat-cache-db";
 export { chatQueries } from "./queries";
 export { chatSendQueue } from "./services/message/chat-send-queue";
 export { useChatRoomMessageSubscription, useRoomReadSocket } from "./socket";

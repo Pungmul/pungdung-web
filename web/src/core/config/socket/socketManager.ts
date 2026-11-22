@@ -63,4 +63,8 @@ export function getSocketManager() {
   return browserSocketManager;
 }
 
+export async function disconnectSocketManager() {
+  if (browserSocketManager) await browserSocketManager.disconnect();
+}
+
 export type { CreateSocketManagerOptions, SocketManager };

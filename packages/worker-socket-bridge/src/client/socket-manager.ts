@@ -328,6 +328,10 @@ export class SocketManager {
   }
 
   async disconnect(): Promise<void> {
+    this.recoveryToken += 1;
+    this.recoveryController?.abort();
+    this.recoveryController = null;
+    this.recoveryPromise = null;
     this.clearIdleDisconnectTimer();
     this.pendingTopicTimers.forEach((timer) => clearTimeout(timer));
     this.pendingTopicTimers.clear();
