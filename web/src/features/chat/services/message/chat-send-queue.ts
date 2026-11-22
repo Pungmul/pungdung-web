@@ -10,6 +10,8 @@ import { withChatCacheStore } from "../../lib/indexed-db/open-chat-cache-db";
 import type { PendingMessage } from "../../types";
 import type { Message } from "../../types";
 
+const SEND_WAIT_MS = 5_000;
+
 type SendStatus = "waiting" | "sending" | "sent" | "failed";
 type Item = { message: PendingMessage; status: SendStatus; files: File[] };
 type SavedItem = { message: PendingMessage; status: SendStatus; files: { blob: Blob; name: string; lastModified: number }[] };
@@ -18,22 +20,38 @@ type RoomQueue = {
   items: Item[];
   snapshot: PendingMessage[];
   listeners: Set<() => void>;
-  timers: Map<string, ReturnType<typeof setTimeout>>;
+  waitTimer: ReturnType<typeof setTimeout> | null;
+  waitGeneration: number;
   ready: boolean;
-  failed: boolean;
+  /** 대기 만료 또는 복구 최종 실패. 복구 성공 전에는 새 전송도 요청하지 않는다. */
+  sendBlocked: boolean;
   sending: boolean;
+  activeRequest: { item: Item; controller: AbortController } | null;
   active: number;
   writes: Promise<void>;
 };
 
 const queues = new Map<string, RoomQueue>();
+let socketConnected = true;
 const empty: PendingMessage[] = [];
 const keyFor = (username: string, roomId: string) => `pending:${encodeURIComponent(username)}:${roomId}`;
 
 function roomQueue(key: string): RoomQueue {
   let queue = queues.get(key);
   if (!queue) {
-    queue = { items: [], snapshot: empty, listeners: new Set(), timers: new Map(), ready: false, failed: false, sending: false, active: 0, writes: Promise.resolve() };
+    queue = {
+      items: [],
+      snapshot: empty,
+      listeners: new Set(),
+      waitTimer: null,
+      waitGeneration: 0,
+      ready: false,
+      sendBlocked: false,
+      sending: false,
+      activeRequest: null,
+      active: 0,
+      writes: Promise.resolve(),
+    };
     queues.set(key, queue);
   }
   return queue;
@@ -61,23 +79,49 @@ function update(key: string, queue: RoomQueue) {
   persist(key, queue);
 }
 
-function setFailed(key: string, queue: RoomQueue, id: string, toast: boolean) {
-  const item = queue.items.find((entry) => String(entry.message.id) === id);
-  if (!item || item.status !== "waiting") return;
-  item.status = "failed";
-  item.message = { ...item.message, state: "failed" };
-  queue.timers.delete(id);
-  update(key, queue);
-  if (toast) Toast.show({ type: "error", message: "인터넷 연결을 확인한 후 다시 시도해 주세요." });
+function clearWait(queue: RoomQueue) {
+  if (queue.waitTimer) clearTimeout(queue.waitTimer);
+  queue.waitTimer = null;
+  queue.waitGeneration += 1;
 }
 
-function queueTimeout(key: string, queue: RoomQueue, id: string) {
-  if (queue.ready) return;
-  if (queue.failed) {
-    setFailed(key, queue, id, true);
-  } else {
-    queue.timers.set(id, setTimeout(() => setFailed(key, queue, id, true), 5_000));
+function failWaitingBundle(key: string, queue: RoomQueue) {
+  clearWait(queue);
+  const waiting = queue.items.filter((item) => item.status === "waiting");
+  const alreadyBlocked = queue.sendBlocked;
+  queue.sendBlocked = true;
+  if (waiting.length === 0) return;
+  for (const item of waiting) {
+    item.status = "failed";
+    item.message = { ...item.message, state: "failed" };
   }
+  update(key, queue);
+  if (!alreadyBlocked) {
+    Toast.show({ type: "error", message: "인터넷 연결을 확인한 후 다시 시도해 주세요." });
+  }
+}
+
+function armWait(key: string, queue: RoomQueue) {
+  if (queue.ready || queue.sendBlocked || queue.waitTimer) return;
+  if (!queue.items.some((item) => item.status === "waiting")) return;
+  const generation = queue.waitGeneration;
+  queue.waitTimer = setTimeout(() => {
+    if (queue.waitGeneration !== generation) return;
+    queue.waitTimer = null;
+    failWaitingBundle(key, queue);
+  }, SEND_WAIT_MS);
+}
+
+function enqueue(key: string, queue: RoomQueue, message: PendingMessage, files: File[]) {
+  if (queue.sendBlocked) {
+    queue.items.push({ message: { ...message, state: "failed" }, status: "failed", files });
+    update(key, queue);
+    return;
+  }
+  queue.items.push({ message, status: "waiting", files });
+  update(key, queue);
+  if (queue.ready) void flush(key, queue);
+  else armWait(key, queue);
 }
 
 async function flush(key: string, queue: RoomQueue) {
@@ -85,10 +129,10 @@ async function flush(key: string, queue: RoomQueue) {
   const item = queue.items.find((entry) => entry.status === "waiting");
   if (!item) return;
   const id = String(item.message.id);
-  clearTimeout(queue.timers.get(id));
-  queue.timers.delete(id);
   item.status = "sending";
   queue.sending = true;
+  const controller = new AbortController();
+  queue.activeRequest = { item, controller };
   update(key, queue);
   recordChatRecoveryEvent({
     kind: "send.request",
@@ -96,22 +140,23 @@ async function flush(key: string, queue: RoomQueue) {
   });
   try {
     if (item.message.chatType === "TEXT") {
-      await sendTextMessage(item.message.chatRoomUUID, { content: item.message.content ?? "", clientId: id });
+      await sendTextMessage(item.message.chatRoomUUID, { content: item.message.content ?? "", clientId: id }, controller.signal);
     } else if (item.message.chatType === "IMAGE") {
       const data = new FormData();
       item.files.forEach((file) => data.append("files", file));
       data.append("clientId", id);
-      await sendImageMessage(item.message.chatRoomUUID, data);
+      await sendImageMessage(item.message.chatRoomUUID, data, controller.signal);
     }
-    if (queue.items.includes(item)) item.status = "sent";
+    if (!controller.signal.aborted && queue.items.includes(item)) item.status = "sent";
   } catch {
-    if (queue.items.includes(item)) {
+    if (!controller.signal.aborted && queue.items.includes(item)) {
       item.status = "failed";
       item.message = { ...item.message, state: "failed" };
       Toast.show({ type: "error", message: "채팅 전송에 실패했습니다." });
     }
   } finally {
     queue.sending = false;
+    queue.activeRequest = null;
     update(key, queue);
     void flush(key, queue);
   }
@@ -161,31 +206,52 @@ export const chatSendQueue = {
   setReady(username: string, roomId: string, ready: boolean, failed: boolean) {
     const key = keyFor(username, roomId);
     const queue = roomQueue(key);
-    queue.ready = ready;
-    queue.failed = failed;
-    if (ready) {
-      queue.timers.forEach((timer) => clearTimeout(timer));
-      queue.timers.clear();
+    if (failed) {
+      queue.ready = false;
+      failWaitingBundle(key, queue);
+      return;
+    }
+    queue.ready = ready && socketConnected;
+    if (queue.ready) {
+      queue.sendBlocked = false;
+      clearWait(queue);
       void flush(key, queue);
+      return;
+    }
+    armWait(key, queue);
+  },
+  connected() { socketConnected = true; },
+  disconnect() {
+    socketConnected = false;
+    for (const [key, queue] of queues) {
+      queue.ready = false;
+      const request = queue.activeRequest;
+      if (request && !request.controller.signal.aborted) {
+        request.controller.abort();
+        if (queue.items.includes(request.item) && request.item.status === "sending") {
+          request.item.status = "failed";
+          request.item.message = { ...request.item.message, state: "failed" };
+          update(key, queue);
+          Toast.show({ type: "error", message: "인터넷 연결을 확인한 후 다시 시도해 주세요." });
+        }
+      }
+      armWait(key, queue);
     }
   },
   text(username: string, roomId: string, content: string) {
     const key = keyFor(username, roomId);
     const queue = roomQueue(key);
-    const message = createPendingTextMessage({ senderUsername: username, chatRoomUUID: roomId, content });
-    queue.items.push({ message, status: "waiting", files: [] });
-    update(key, queue);
-    queueTimeout(key, queue, String(message.id));
-    void flush(key, queue);
+    enqueue(key, queue, createPendingTextMessage({ senderUsername: username, chatRoomUUID: roomId, content }), []);
   },
   image(username: string, roomId: string, files: FileList) {
     const key = keyFor(username, roomId);
     const queue = roomQueue(key);
-    const message = createPendingImageMessage({ senderUsername: username, chatRoomUUID: roomId, files });
-    queue.items.push({ message, status: "waiting", files: Array.from(files) });
-    update(key, queue);
-    queueTimeout(key, queue, String(message.id));
-    void flush(key, queue);
+    enqueue(
+      key,
+      queue,
+      createPendingImageMessage({ senderUsername: username, chatRoomUUID: roomId, files }),
+      Array.from(files),
+    );
   },
   remove(username: string, roomId: string, id: string | number) {
     const key = keyFor(username, roomId);
@@ -193,8 +259,6 @@ export const chatSendQueue = {
     const item = queue.items.find((entry) => entry.message.id === id);
     if (!item) return;
     item.message.imageUrlList?.forEach((url) => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
-    clearTimeout(queue.timers.get(String(id)));
-    queue.timers.delete(String(id));
     queue.items = queue.items.filter((entry) => entry !== item);
     update(key, queue);
   },
@@ -214,12 +278,13 @@ export const chatSendQueue = {
     const queue = roomQueue(key);
     const item = queue.items.find((entry) => entry.message.id === failed.id && entry.status === "failed");
     if (!item) return;
+    if (queue.sendBlocked) return;
     queue.items = queue.items.filter((entry) => entry !== item);
     item.status = "waiting";
     item.message = { ...item.message, state: "pending" };
     queue.items.push(item);
     update(key, queue);
-    queueTimeout(key, queue, String(item.message.id));
-    void flush(key, queue);
+    if (queue.ready) void flush(key, queue);
+    else armWait(key, queue);
   },
 };

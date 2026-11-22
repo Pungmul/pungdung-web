@@ -24,6 +24,7 @@ const settle = async () => { for (let i = 0; i < 12; i += 1) await Promise.resol
 
 describe("chatSendQueue", () => {
   beforeEach(() => {
+    chatSendQueue.connected();
     mocks.records.clear();
     mocks.sendText.mockReset();
     mocks.sendImage.mockReset();
@@ -132,4 +133,134 @@ describe("chatSendQueue", () => {
     expect(saved.items).toEqual([]);
     expect(chatSendQueue.snapshot(username, roomId)).toEqual([]);
   });
+
+  it.each(["text", "image"] as const)("%s 전송 중 소켓이 끊기면 방 이탈 후에도 요청을 중단하고 실패로 남긴다", async (kind) => {
+    let finish: () => void = () => {};
+    let signal: AbortSignal | undefined;
+    const send = kind === "text" ? mocks.sendText : mocks.sendImage;
+    send.mockImplementation((_roomId: string, _body: unknown, requestSignal: AbortSignal) => {
+      signal = requestSignal;
+      return new Promise<void>((resolve) => { finish = resolve; });
+    });
+    const username = `disconnect-${kind}`;
+    const roomId = `disconnect-${kind}`;
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.setReady(username, roomId, true, false);
+    if (kind === "text") {
+      chatSendQueue.text(username, roomId, "hello");
+    } else {
+      const file = new File(["image"], "photo.png", { type: "image/png" });
+      vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+      chatSendQueue.image(username, roomId, { 0: file, length: 1, item: () => file, [Symbol.iterator]: function* () { yield file; } } as unknown as FileList);
+    }
+    chatSendQueue.leave(username, roomId);
+    chatSendQueue.disconnect();
+    expect(signal?.aborted).toBe(true);
+    expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("failed");
+    finish();
+    await settle();
+    expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("failed");
+    const saved = mocks.records.get(`pending:${username}:${roomId}`) as { items: { status: string }[] };
+    expect(saved.items[0]?.status).toBe("failed");
+    vi.restoreAllMocks();
+  });
+
+  it("같은 방의 텍스트와 사진은 첫 전송부터 5초를 공유하고 만료 후 새 전송은 복구 전에 실패한다", async () => {
+    vi.useFakeTimers();
+    const username = "bundle-user";
+    const roomId = "bundle-room";
+    const file = new File(["image"], "photo.png", { type: "image/png" });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.text(username, roomId, "hello");
+    await vi.advanceTimersByTimeAsync(2_000);
+    chatSendQueue.image(username, roomId, { 0: file, length: 1, item: () => file, [Symbol.iterator]: function* () { yield file; } } as unknown as FileList);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(chatSendQueue.snapshot(username, roomId).map((message) => message.state)).toEqual(["failed", "failed"]);
+    chatSendQueue.text(username, roomId, "later");
+    expect(chatSendQueue.snapshot(username, roomId).at(-1)?.state).toBe("failed");
+    expect(mocks.sendText).not.toHaveBeenCalled();
+    expect(mocks.sendImage).not.toHaveBeenCalled();
+    chatSendQueue.setReady(username, roomId, true, false);
+    chatSendQueue.text(username, roomId, "after-recovery");
+    expect(mocks.sendText).toHaveBeenCalledOnce();
+    expect(mocks.sendText).toHaveBeenCalledWith(roomId, expect.objectContaining({ content: "after-recovery" }), expect.any(AbortSignal));
+    chatSendQueue.leave(username, roomId);
+    vi.restoreAllMocks();
+  });
+
+  it("복구 최종 실패는 대기 항목을 바로 실패시키고 복구 성공 뒤에만 새 전송을 허용한다", async () => {
+    const username = "final-user";
+    const roomId = "final-room";
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.text(username, roomId, "hello");
+    chatSendQueue.text(username, roomId, "again");
+    chatSendQueue.setReady(username, roomId, false, true);
+    expect(chatSendQueue.snapshot(username, roomId).map((message) => message.state)).toEqual(["failed", "failed"]);
+    chatSendQueue.text(username, roomId, "blocked");
+    expect(chatSendQueue.snapshot(username, roomId).at(-1)?.state).toBe("failed");
+    expect(mocks.sendText).not.toHaveBeenCalled();
+    chatSendQueue.setReady(username, roomId, true, false);
+    const failed = chatSendQueue.snapshot(username, roomId)[0];
+    if (failed) chatSendQueue.retry(username, roomId, failed);
+    await settle();
+    expect(mocks.sendText).toHaveBeenCalledOnce();
+    chatSendQueue.leave(username, roomId);
+  });
+
+  it("대기 중 삭제는 종료 시각을 늘리지 않고 삭제 항목을 실패로 바꾸지 않는다", async () => {
+    vi.useFakeTimers();
+    const username = "delete-wait-user";
+    const roomId = "delete-wait-room";
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.text(username, roomId, "first");
+    chatSendQueue.text(username, roomId, "second");
+    const first = chatSendQueue.snapshot(username, roomId)[0];
+    if (first) chatSendQueue.remove(username, roomId, first.id);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(chatSendQueue.snapshot(username, roomId).map((message) => message.content)).toEqual(["second"]);
+    expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("failed");
+    expect(mocks.sendText).not.toHaveBeenCalled();
+    chatSendQueue.leave(username, roomId);
+  });
+
+  it("공통 대기보다 먼저 복구되면 남은 pending만 순서대로 보내고 늦은 만료는 적용하지 않는다", async () => {
+    vi.useFakeTimers();
+    let finishFirst: () => void = () => {};
+    mocks.sendText.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirst = resolve; }));
+    mocks.sendImage.mockResolvedValue(undefined);
+    const username = "early-user";
+    const roomId = "early-room";
+    const file = new File(["image"], "photo.png", { type: "image/png" });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.text(username, roomId, "hello");
+    chatSendQueue.image(username, roomId, { 0: file, length: 1, item: () => file, [Symbol.iterator]: function* () { yield file; } } as unknown as FileList);
+    await vi.advanceTimersByTimeAsync(2_000);
+    chatSendQueue.setReady(username, roomId, true, false);
+    expect(mocks.sendText).toHaveBeenCalledOnce();
+    finishFirst();
+    await settle();
+    expect(mocks.sendImage).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(chatSendQueue.snapshot(username, roomId).every((message) => message.state !== "failed")).toBe(true);
+    chatSendQueue.leave(username, roomId);
+    vi.restoreAllMocks();
+  });
+
+  it("단절은 이미 흐르던 공통 대기를 다시 시작하지 않는다", async () => {
+    vi.useFakeTimers();
+    const username = "disconnect-wait-user";
+    const roomId = "disconnect-wait-room";
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.text(username, roomId, "hello");
+    await vi.advanceTimersByTimeAsync(4_000);
+    chatSendQueue.disconnect();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(chatSendQueue.snapshot(username, roomId)[0]?.state).toBe("failed");
+    expect(mocks.sendText).not.toHaveBeenCalled();
+    chatSendQueue.connected();
+    chatSendQueue.leave(username, roomId);
+  });
+
 });

@@ -8,6 +8,7 @@ import {
   useInitSocketConnect,
   useSocketConnectionState,
   useSocketForegroundReconnect,
+  useSocketManager,
 } from "@pungdung/worker-socket-bridge/react";
 
 import { SocketProvider } from "@/core";
@@ -23,7 +24,7 @@ import {
 } from "@/core/config/socket/socket-recovery-toast";
 import { useReportSocketRecoveryFailure } from "@/core/config/socket/useReportSocketRecoveryFailure";
 
-import { chatQueries } from "@/features/chat";
+import { chatQueries, chatSendQueue } from "@/features/chat";
 import { lightningQueries } from "@/features/lightning";
 
 import { Toast } from "@/shared/store";
@@ -41,6 +42,17 @@ function AuthenticatedSocketLifecycle({
   accessToken: string | null;
 }) {
   const resolveConnectConfig = useAuthenticatedSocketConnectConfig();
+  const socket = useSocketManager();
+
+  useEffect(() => {
+    const stopSendingWhenDisconnected = () => {
+      if (socket.getConnectionStatus()) chatSendQueue.connected();
+      else chatSendQueue.disconnect();
+    };
+    stopSendingWhenDisconnected();
+    const unsubscribe = socket.storeSubscribe(stopSendingWhenDisconnected);
+    return () => { unsubscribe(); };
+  }, [socket]);
 
   useInitSocketConnect(accessToken, createAuthenticatedSocketConfig);
   useSocketForegroundReconnect(accessToken, createAuthenticatedSocketConfig, {

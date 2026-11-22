@@ -100,6 +100,7 @@ export function useChatRoomForegroundReconciliation({
           },
           signal: controller.signal,
           onFailure: (final) => {
+            if (sequence !== reconcileSequenceRef.current) return;
             if (firstFailure || final) {
               Toast.show({ type: "error", message: "인터넷 연결을 확인한 후 다시 시도해 주세요." });
             }
