@@ -8,7 +8,7 @@ import { createPendingTextMessage } from "./create-pending-text-message.service"
 import { type SavedQueue, savePendingQueue, type SendStatus } from "./pending-image-storage";
 import { removePendingMatchedBySocketTextEcho } from "./remove-pending-matched-by-socket-text-echo.service";
 import { sendImageMessage, sendTextMessage } from "../../api";
-import { withChatCacheStore } from "../../lib/indexed-db/open-chat-cache-db";
+import { flushChatCacheWrites, withChatCacheStore } from "../../lib/indexed-db/open-chat-cache-db";
 import type { PendingMessage } from "../../types";
 import type { Message } from "../../types";
 
@@ -61,7 +61,7 @@ function roomQueue(key: string): RoomQueue {
   return queue;
 }
 
-function persist(key: string, queue: RoomQueue) {
+function persist(key: string, queue: RoomQueue, immediate = false) {
   if (queue.disposed) return;
   const generation = ++queue.writeGeneration;
   queue.writes = queue.writes.catch(() => {}).then(async () => {
@@ -71,12 +71,15 @@ function persist(key: string, queue: RoomQueue) {
       files: files.map((file) => ({ blob: file, name: file.name, lastModified: file.lastModified })),
       queuedAt,
     }));
-    await savePendingQueue({ key, items });
+    const saving = savePendingQueue({ key, items });
+    if (immediate) void flushChatCacheWrites().catch(() => {});
+    await saving;
     if (generation === queue.writeGeneration && queue.active === 0 && !queue.sending && !queue.items.some((item) => item.status === "waiting") && queues.get(key) === queue) {
       for (const item of queue.items) item.message.imageUrlList?.forEach((url) => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
       queues.delete(key);
     }
   }).catch((error: unknown) => {
+    if (queue.disposed) return;
     console.error("Failed to save pending chat messages", error);
     Toast.show({ type: "error", message: "전송하지 못한 메시지를 저장하지 못했습니다." });
   });
@@ -241,7 +244,8 @@ export const chatSendQueue = {
     queue.active = Math.max(0, queue.active - 1);
     if (queue.active === 0) for (const item of queue.items) item.monitorEligible = false;
     syncMatchMonitoring(queue);
-    persist(key, queue);
+    void flushChatCacheWrites().catch(() => {});
+    persist(key, queue, true);
   },
   setReady(username: string, roomId: string, ready: boolean, failed: boolean) {
     const key = keyFor(username, roomId);
@@ -276,6 +280,7 @@ export const chatSendQueue = {
       queue.listeners.clear();
     }
     queues.clear();
+    void flushChatCacheWrites().catch(() => {});
     await Promise.all(pending.map((queue) => queue.writes));
   },
   connected() { socketConnected = true; for (const queue of queues.values()) syncMatchMonitoring(queue); },

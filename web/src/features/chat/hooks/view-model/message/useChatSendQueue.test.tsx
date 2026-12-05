@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ sendText: vi.fn(), sendImage: vi.fn() }));
 vi.mock("../../../api", () => ({ sendTextMessage: mocks.sendText, sendImageMessage: mocks.sendImage }));
 vi.mock("../../../lib/indexed-db/open-chat-cache-db", () => ({
+  flushChatCacheWrites: vi.fn().mockResolvedValue(undefined),
   withChatCacheStore: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/shared/store", () => ({ Toast: { show: vi.fn() } }));

@@ -3,7 +3,7 @@ import type {
   ChatRoomLocalOverridesCacheRecord,
 } from "../../types";
 import { CHAT_ROOM_LOCAL_OVERRIDES_CACHE_KEY } from "../../types";
-import { isBrowser, withChatCacheStore } from "../indexed-db/open-chat-cache-db";
+import { flushChatCacheWrites, isBrowser, withChatCacheStore } from "../indexed-db/open-chat-cache-db";
 
 const CHAT_ROOM_LOCAL_OVERRIDES_UPDATED_EVENT =
   "chat-room-local-overrides-updated";
@@ -39,9 +39,11 @@ export async function setChatRoomLocalOverridesCache(
     overrides: {},
     updatedAt: Date.now(),
   };
-  const result = await withChatCacheStore<IDBValidKey>("readwrite", (store) =>
+  const saving = withChatCacheStore<IDBValidKey>("readwrite", (store) =>
     store.put(normalizedRecord)
   );
+  void flushChatCacheWrites().catch(() => {});
+  const result = await saving;
 
   if (isBrowser()) {
     window.dispatchEvent(

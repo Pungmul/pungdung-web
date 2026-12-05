@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("../../api", () => ({ sendTextMessage: mocks.sendText, sendImageMessage: mocks.sendImage }));
 vi.mock("../../lib/indexed-db/open-chat-cache-db", () => ({
+  flushChatCacheWrites: vi.fn().mockResolvedValue(undefined),
   withChatCacheStore: async (_mode: unknown, operation: (store: unknown) => { result: unknown }) => {
     const store = {
       put: (value: { key: string }) => { mocks.records.set(value.key, value); return { result: value.key }; },

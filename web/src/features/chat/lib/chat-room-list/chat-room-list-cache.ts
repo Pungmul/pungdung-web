@@ -1,6 +1,6 @@
 import type { ChatRoomListCacheRecord } from "../../types";
 import { mapChatRoomListItemIndexedDBToDomain } from "../indexed-db/mappers/map-chat-room-list-item-indexed-db-to-domain.mapper";
-import { isBrowser, withChatCacheStore } from "../indexed-db/open-chat-cache-db";
+import { flushChatCacheWrites, isBrowser, withChatCacheStore } from "../indexed-db/open-chat-cache-db";
 
 const CHAT_ROOM_LIST_CACHE_UPDATED_EVENT = "chat-room-list-cache-updated";
 
@@ -23,9 +23,11 @@ export async function setChatRoomListCache(
   record: ChatRoomListCacheRecord,
   options?: { emitUpdatedEvent?: boolean }
 ) {
-  const result = await withChatCacheStore<IDBValidKey>("readwrite", (store) =>
+  const saving = withChatCacheStore<IDBValidKey>("readwrite", (store) =>
     store.put(record)
   );
+  if (options?.emitUpdatedEvent !== false) void flushChatCacheWrites().catch(() => {});
+  const result = await saving;
 
   if (isBrowser() && options?.emitUpdatedEvent !== false) {
     window.dispatchEvent(
