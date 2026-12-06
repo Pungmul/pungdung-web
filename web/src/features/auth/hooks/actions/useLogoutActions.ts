@@ -10,6 +10,7 @@ import { SHARED_WORKER_GENERATION_KEY } from "@pungdung/worker-socket-bridge";
 import { useLoginStore } from "../../store";
 
 export const LOGOUT_EVENT_KEY = "pungdung:session-logout";
+const LOGOUT_REQUEST_TIMEOUT_MS = 3_000;
 
 export function useLogoutActions(beforeLogout?: () => Promise<void>, afterLogout?: () => Promise<void>) {
   const router = useRouter();
@@ -39,8 +40,11 @@ export function useLogoutActions(beforeLogout?: () => Promise<void>, afterLogout
     }
 
     let serverLogoutSucceeded = false;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), LOGOUT_REQUEST_TIMEOUT_MS);
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+      const response = await fetch("/api/auth/logout", { method: "POST", credentials: "include", signal: controller.signal })
+        .finally(() => clearTimeout(timeout));
       if (!response.ok) throw new Error("로그아웃 요청 실패");
       localStorage.setItem(LOGOUT_EVENT_KEY, `${Date.now()}-${Math.random()}`);
       await afterLogout?.();

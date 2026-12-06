@@ -34,9 +34,37 @@ it("클라이언트 정리, 쿼리와 로그인 상태 초기화 후 로그아�
   expect(localStorage.getItem("private")).toBeNull();
   expect(localStorage.getItem("pungdung:socket-worker-generation")).toBe("previous");
   expect(sessionStorage.getItem("private")).toBeNull();
-  expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", { method: "POST", credentials: "include" });
+  expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", expect.objectContaining({ method: "POST", credentials: "include", signal: expect.any(AbortSignal) }));
   expect(push).toHaveBeenCalledWith("/login");
   fetchMock.mockRestore();
+});
+
+it("응답이 없는 로그아웃 요청을 중단하고 재시도한다", async () => {
+  vi.useFakeTimers();
+  const client = new QueryClient();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const fetchMock = vi.spyOn(globalThis, "fetch")
+    .mockImplementationOnce((_url, options) => new Promise((_resolve, reject) => {
+      options?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+    }))
+    .mockResolvedValueOnce(new Response(null, { status: 200 }));
+  const clear = vi.fn().mockResolvedValue(undefined);
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const { result } = renderHook(() => useLogoutActions(vi.fn().mockResolvedValue(undefined), clear), { wrapper });
+  let first: Promise<boolean>;
+  act(() => { first = result.current.logout(); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+  expect(await first!).toBe(false);
+  const signal = (fetchMock.mock.calls[0]![1] as RequestInit).signal;
+  expect(signal?.aborted).toBe(true);
+  expect(clear).not.toHaveBeenCalled();
+  expect(push).not.toHaveBeenCalled();
+  await act(async () => { expect(await result.current.logout()).toBe(true); });
+  expect(clear).toHaveBeenCalledOnce();
+  expect(push).toHaveBeenCalledOnce();
+  fetchMock.mockRestore();
+  log.mockRestore();
+  vi.useRealTimers();
 });
 
 it("로그아웃 API가 실패하면 전파와 캐시 삭제를 미루고 재시도 성공 시 완료한다", async () => {
