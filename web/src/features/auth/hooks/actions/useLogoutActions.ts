@@ -16,9 +16,12 @@ export function useLogoutActions(beforeLogout?: () => Promise<void>, afterLogout
   const queryClient = useQueryClient();
 
   const logout = useCallback(async () => {
-    void beforeLogout?.().catch((error: unknown) => {
-      console.error("로그아웃 정리 실패:", error);
-    });
+    const cleanup = beforeLogout
+      ? beforeLogout().then(() => true).catch((error: unknown) => {
+          console.error("로그아웃 정리 실패:", error);
+          return false;
+        })
+      : Promise.resolve(true);
     try {
       await queryClient.cancelQueries();
       queryClient.clear();
@@ -46,7 +49,7 @@ export function useLogoutActions(beforeLogout?: () => Promise<void>, afterLogout
     } catch (error) {
       console.error("로그아웃 요청 실패:", error);
     } finally {
-      router.push("/login");
+      if (await cleanup) router.push("/login");
     }
   }, [afterLogout, beforeLogout, router, queryClient]);
 

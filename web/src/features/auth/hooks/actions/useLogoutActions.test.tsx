@@ -39,7 +39,7 @@ it("클라이언트 정리, 쿼리와 로그인 상태 초기화 후 로그아�
   fetchMock.mockRestore();
 });
 
-it("클라이언트 정리가 실패해도 인증 로그아웃을 요청한다", async () => {
+it("클라이언트 정리가 실패해도 인증 로그아웃을 요청하되 화면 이동은 막는다", async () => {
   const client = new QueryClient();
   const cleanup = vi.fn().mockRejectedValue(new Error("storage failed"));
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -48,7 +48,7 @@ it("클라이언트 정리가 실패해도 인증 로그아웃을 요청한다",
   const { result } = renderHook(() => useLogoutActions(cleanup), { wrapper });
   await act(() => result.current.logout());
   expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", { method: "POST", credentials: "include" });
-  expect(push).toHaveBeenCalledWith("/login");
+  expect(push).not.toHaveBeenCalled();
   fetchMock.mockRestore();
   log.mockRestore();
 });
@@ -74,15 +74,19 @@ it("로그아웃 API가 성공한 뒤 storage 이벤트를 남기고 캐시를 �
   fetchMock.mockRestore();
 });
 
-it("소켓 종료가 끝나지 않아도 캐시 정리와 로그인 이동을 완료한다", async () => {
+it("캐시 정리를 진행하고 소켓 종료 후 로그인 화면으로 이동한다", async () => {
   const client = new QueryClient();
-  const cleanup = vi.fn(() => new Promise<void>(() => {}));
+  let finish = () => {};
+  const cleanup = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
   const clear = vi.fn().mockResolvedValue(undefined);
   const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const { result } = renderHook(() => useLogoutActions(cleanup, clear), { wrapper });
-  await act(() => result.current.logout());
-  expect(clear).toHaveBeenCalledOnce();
+  let pending: Promise<void>;
+  act(() => { pending = result.current.logout(); });
+  await waitFor(() => expect(clear).toHaveBeenCalledOnce());
+  expect(push).not.toHaveBeenCalled();
+  await act(async () => { finish(); await pending; });
   expect(push).toHaveBeenCalledWith("/login");
   fetchMock.mockRestore();
 });

@@ -227,7 +227,7 @@ describe("SocketConnectionLifecycle", () => {
       topicBufferClear: vi.fn(), onStateChanged: vi.fn(), onRuntimeReady: vi.fn(),
     });
     const connecting = lifecycle.connect({ url: "https://example.com" });
-    await vi.advanceTimersByTimeAsync(3_500);
+    await vi.advanceTimersByTimeAsync(500);
     await expect(connecting).resolves.toBeUndefined();
     expect(controller.tryNextRuntime).not.toHaveBeenCalled();
     expect(createSocketRuntimeWithFallback).toHaveBeenCalledTimes(2);
@@ -250,7 +250,7 @@ describe("SocketConnectionLifecycle", () => {
       topicBufferClear: vi.fn(), onStateChanged: vi.fn(), onRuntimeReady: vi.fn(),
     });
     const result = expect(lifecycle.connect({ url: "https://example.com" })).rejects.toThrow("socket-close-pending");
-    await vi.advanceTimersByTimeAsync(7_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     await result;
     expect(controller.tryNextRuntime).not.toHaveBeenCalled();
     expect(updateConnectionStatus).toHaveBeenLastCalledWith(expect.objectContaining({ phase: "failed" }));

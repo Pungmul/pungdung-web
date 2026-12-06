@@ -17,3 +17,9 @@ it("대기 쓰기와 송신 큐를 중단하고 공유 소켓 종료를 요청�
   expect(mocks.reset).toHaveBeenCalledOnce();
   expect(mocks.disconnect).toHaveBeenCalledWith(true);
 });
+
+it("소켓 종료를 확인할 수 없으면 정리 실패를 전달한다", async () => {
+  mocks.disconnect.mockRejectedValue(new Error("socket shutdown failed"));
+  await expect(resetClientSession()).rejects.toThrow("socket shutdown failed");
+  expect(mocks.reset).toHaveBeenCalledOnce();
+});

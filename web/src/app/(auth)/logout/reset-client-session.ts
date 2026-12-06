@@ -4,5 +4,6 @@ import { cancelChatCacheWrites, chatSendQueue } from "@/features/chat";
 
 export async function resetClientSession() {
   cancelChatCacheWrites();
-  await Promise.allSettled([chatSendQueue.reset(), disconnectSocketManager(true)]);
+  const [, socketResult] = await Promise.allSettled([chatSendQueue.reset(), disconnectSocketManager(true)]);
+  if (socketResult.status === "rejected") throw socketResult.reason;
 }
