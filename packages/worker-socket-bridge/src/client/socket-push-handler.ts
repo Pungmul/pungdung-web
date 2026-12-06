@@ -35,6 +35,10 @@ export class SocketPushHandler {
     }
   ) {}
 
+  resetTransportGeneration(): void {
+    this.acceptedTransportGeneration = 0;
+  }
+
   handlePush(response: ResponseEnvelope): void {
     const { type, data, error } = response;
 

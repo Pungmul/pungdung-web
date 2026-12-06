@@ -119,3 +119,41 @@ it("failed disconnect still disposes the runtime and clears connection state", a
   expect(dispose).toHaveBeenCalledOnce();
   expect(socket.getConnectionStatus()).toBe(false);
 });
+
+it("새 런타임의 낮은 연결 세대는 수용하고 이전 런타임의 늦은 이벤트는 무시한다", async () => {
+  const handlers: Array<(response: ResponseEnvelope) => void> = [];
+  let runtimeCount = 0;
+  const onMessage = vi.fn();
+  const socket = new SocketManager({
+    fallbackChain: ["main-thread"], idleDisconnectMs: 0,
+    wrapRuntime(runtime) {
+      runtime.dispose();
+      const index = runtimeCount++;
+      const transportGeneration = index === 0 ? 2 : 1;
+      return {
+        mode: "main-thread",
+        dispatch(command) {
+          if (command.commandId && ["CONNECT", "RECONNECT", "SUBSCRIBE", "DISCONNECT"].includes(command.type)) {
+            const type = command.type === "SUBSCRIBE" ? "SUBSCRIBED" : command.type === "DISCONNECT" ? "DISCONNECTED" : "CONNECTED";
+            const data = command.type === "SUBSCRIBE" ? { ...command.data as object, transportGeneration } : { transportGeneration };
+            queueMicrotask(() => handlers[index]?.({ type, commandId: command.commandId, data }));
+          }
+          return { cancelled: [] };
+        },
+        setMessageHandler(handler) { handlers[index] = handler; },
+        dispose() {},
+      };
+    },
+  });
+  const config = { url: "https://example.test/ws" };
+  await socket.connect(config);
+  await socket.subscribe("/topic/test", onMessage);
+  await socket.forceRecreateRuntime(config);
+  expect(socket.getConnectionStatus()).toBe(true);
+  expect(socket.getTopicStatus("/topic/test")).toBe("subscribed");
+  handlers[0]?.({ type: "CONNECTION_STATE", data: { transportGeneration: 99, phase: "failed", isConnected: false } });
+  handlers[0]?.({ type: "MESSAGE", data: { topic: "/topic/test", message: "old" } });
+  expect(socket.getConnectionStatus()).toBe(true);
+  expect(onMessage).not.toHaveBeenCalled();
+  await socket.disconnect();
+});

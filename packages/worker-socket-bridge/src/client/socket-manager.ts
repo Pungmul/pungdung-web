@@ -400,7 +400,9 @@ export class SocketManager {
   }
 
   private attachRuntimeHandler(runtime: SocketRuntime | null): void {
+    this.pushHandler.resetTransportGeneration();
     runtime?.setMessageHandler((response) => {
+      if (this.connection.getRuntime() !== runtime) return;
       this.bridge.handleResponse(response);
     });
   }
