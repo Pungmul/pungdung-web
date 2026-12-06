@@ -121,7 +121,7 @@ export class SocketManager {
         command === "SUBSCRIBE"
           ? this.bridge.invoke("SUBSCRIBE", payload as { topic: string })
           : this.bridge.invoke(command, payload as SocketConfig),
-      postDisconnect: () => this.bridge.invoke("DISCONNECT").then(() => undefined),
+      postDisconnect: (forceLogout) => this.bridge.invoke("DISCONNECT", forceLogout ? { forceLogout: true } : undefined).then(() => undefined),
       rejectAllPendingRpc: (error) => this.bridge.rejectAll(error),
       getPendingRpcSize: () => this.bridge.pending.size(),
       getConnectionStatus: () => this.connectionStatusStore.get(),
@@ -327,7 +327,7 @@ export class SocketManager {
     });
   }
 
-  async disconnect(): Promise<void> {
+  async disconnect(forceLogout = false, fallbackConfig?: SocketConfig): Promise<void> {
     this.recoveryToken += 1;
     this.recoveryController?.abort();
     this.recoveryController = null;
@@ -335,7 +335,7 @@ export class SocketManager {
     this.clearIdleDisconnectTimer();
     this.pendingTopicTimers.forEach((timer) => clearTimeout(timer));
     this.pendingTopicTimers.clear();
-    await this.connection.disconnect();
+    await this.connection.disconnect(forceLogout, fallbackConfig);
   }
 
   private syncPendingTopicTimers(): void {

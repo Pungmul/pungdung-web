@@ -165,4 +165,49 @@ describe("SocketConnectionLifecycle", () => {
     expect(secondRuntime.dispose).not.toHaveBeenCalled();
   });
 
+  it("일반 연결 종료 후에도 로그아웃은 공유 워커에 강제 종료를 전달한다", async () => {
+    type Deps = ConstructorParameters<typeof SocketConnectionLifecycle>[0];
+    const firstRuntime = createRuntimeStub("shared");
+    const logoutRuntime = createRuntimeStub("shared");
+    vi.mocked(createSocketRuntimeWithFallback)
+      .mockReturnValueOnce(createControllerStub(firstRuntime) as unknown as ReturnType<typeof createSocketRuntimeWithFallback>)
+      .mockReturnValueOnce(createControllerStub(logoutRuntime) as unknown as ReturnType<typeof createSocketRuntimeWithFallback>);
+    const postDisconnect = vi.fn().mockResolvedValue(undefined);
+    const lifecycle = new SocketConnectionLifecycle({
+      managerOptions: {}, invokeCommand: vi.fn().mockResolvedValue(undefined),
+      postDisconnect, rejectAllPendingRpc: vi.fn(), getPendingRpcSize: () => 0,
+      getConnectionStatus: () => ({ phase: "disconnected", isConnected: false }),
+      setConnectionStatusSilently: vi.fn(), updateConnectionStatus: vi.fn(),
+      subscriptions: { getActiveTopics: () => [], clearAll: vi.fn() } as unknown as Deps["subscriptions"],
+      probe: { resetActivity: vi.fn(), invalidateTransportProbeCache: vi.fn(), markProbeHealthyNow: vi.fn() } as unknown as Deps["probe"],
+      topicBufferClear: vi.fn(), onStateChanged: vi.fn(), onRuntimeReady: vi.fn(),
+    });
+    await lifecycle.connect({ url: "https://example.com" });
+    await lifecycle.disconnect();
+    await lifecycle.disconnect(true);
+    expect(postDisconnect).toHaveBeenLastCalledWith(true);
+    expect(logoutRuntime.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("직접 로그아웃 화면을 열어도 공유 워커에 종료 요청을 보낸다", async () => {
+    type Deps = ConstructorParameters<typeof SocketConnectionLifecycle>[0];
+    const runtime = createRuntimeStub("shared");
+    vi.mocked(createSocketRuntimeWithFallback).mockReturnValueOnce(
+      createControllerStub(runtime) as unknown as ReturnType<typeof createSocketRuntimeWithFallback>
+    );
+    const postDisconnect = vi.fn().mockResolvedValue(undefined);
+    const lifecycle = new SocketConnectionLifecycle({
+      managerOptions: {}, invokeCommand: vi.fn(), postDisconnect,
+      rejectAllPendingRpc: vi.fn(), getPendingRpcSize: () => 0,
+      getConnectionStatus: () => ({ phase: "disconnected", isConnected: false }),
+      setConnectionStatusSilently: vi.fn(), updateConnectionStatus: vi.fn(),
+      subscriptions: { clearAll: vi.fn() } as unknown as Deps["subscriptions"],
+      probe: { resetActivity: vi.fn(), invalidateTransportProbeCache: vi.fn() } as unknown as Deps["probe"],
+      topicBufferClear: vi.fn(), onStateChanged: vi.fn(), onRuntimeReady: vi.fn(),
+    });
+    await lifecycle.disconnect(true, { url: "https://example.com" });
+    expect(postDisconnect).toHaveBeenCalledWith(true);
+    expect(runtime.dispose).toHaveBeenCalledOnce();
+  });
+
 });

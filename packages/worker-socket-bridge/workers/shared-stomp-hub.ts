@@ -36,6 +36,7 @@ export function createSharedStompHub(): SharedStompHub {
   let connectionPhase: ConnectionPhase = "idle";
   let transportGeneration = 0;
   let replaceVersion = 0;
+  let loggedOut = false;
   const transportRefs: StompTransportRefs = {
     stompClient: null,
     transportSocket: null,
@@ -248,23 +249,29 @@ export function createSharedStompHub(): SharedStompHub {
     connectionPhase =
       connectionPhase === "connected" ? "reconnecting" : "connecting";
     transportGeneration += 1;
+    const generation = transportGeneration;
+    const isCurrentTransport = () => !loggedOut && generation === transportGeneration;
     broadcastConnectionState(connectionPhase, false);
 
     activateStompTransport(transportRefs, {
       config,
       liveness,
-      getPhase: () => connectionPhase,
+      getPhase: () => isCurrentTransport() ? connectionPhase : "disconnected",
       setPhase: (phase) => {
-        connectionPhase = phase;
+        if (isCurrentTransport()) connectionPhase = phase;
       },
-      notifyConnectionState: broadcastConnectionState,
+      notifyConnectionState: (phase, connected, error) => {
+        if (isCurrentTransport()) broadcastConnectionState(phase, connected, error);
+      },
       onConnected: () => {
+        if (!isCurrentTransport()) return;
         flushAllConnectAcks();
         resubscribeActiveTopics();
         retryPendingSubscriptions();
         retryPendingPublishes();
       },
       onWebSocketReconnecting: () => {
+        if (!isCurrentTransport()) return;
         topicSubscriptions.clear();
         topicSubscribers.forEach((_subscribers, topic) => {
           const state = topicSubscriptionStates.get(topic);
@@ -273,7 +280,7 @@ export function createSharedStompHub(): SharedStompHub {
           }
         });
       },
-      rejectPendingConnect,
+      rejectPendingConnect: (error) => { if (isCurrentTransport()) rejectPendingConnect(error); },
     });
   }
 
@@ -550,6 +557,10 @@ export function createSharedStompHub(): SharedStompHub {
 
   function connectClient(port: MessagePort): ClientId {
     const clientId = Date.now() + Math.random();
+    if (loggedOut) {
+      port.close();
+      return clientId;
+    }
     connections.set(clientId, port);
     port.addEventListener("message", (messageEvent: MessageEvent<WorkerMessage>) => {
       handleMessage(messageEvent.data, clientId);
@@ -560,6 +571,11 @@ export function createSharedStompHub(): SharedStompHub {
 
   function handleMessage(data: WorkerMessage, clientId: ClientId): void {
     const { type, data: messageData, commandId = null } = data;
+
+    if (loggedOut && type !== "DISCONNECT") {
+      if (commandId) clientDispatch.commandError(clientId, commandId, "Socket session logged out");
+      return;
+    }
 
     switch (type) {
       case "PING":
@@ -592,7 +608,26 @@ export function createSharedStompHub(): SharedStompHub {
         publishMessage(messageData as TopicPayload, clientId, commandId ?? null);
         break;
       case "DISCONNECT":
-        void disconnectClient(clientId, commandId ?? null);
+        if (messageData && typeof messageData === "object" && "forceLogout" in messageData && messageData.forceLogout === true) {
+          loggedOut = true;
+          void (async () => {
+            replaceVersion += 1;
+            transportGeneration += 1;
+            for (const otherClientId of [...connections.keys()]) {
+              if (otherClientId !== clientId) {
+                const otherPort = connections.get(otherClientId);
+                await disconnectClient(otherClientId);
+                otherPort?.close();
+              }
+            }
+            const port = connections.get(clientId);
+            await disconnectClient(clientId, commandId ?? null);
+            port?.close();
+            loggedOut = false;
+          })();
+        } else {
+          void disconnectClient(clientId, commandId ?? null);
+        }
         break;
     }
   }

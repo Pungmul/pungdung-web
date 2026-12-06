@@ -39,13 +39,14 @@ vi.mock("@stomp/stompjs", () => {
 import { createSharedStompHub } from "./shared-stomp-hub";
 
 function createPort() {
-  const messages: Array<{ type?: string; commandId?: string | null; data?: { topic?: string } }> = [];
+  const messages: Array<{ type?: string; commandId?: string | null; data?: { topic?: string; phase?: string } }> = [];
   const port = {
     postMessage(message: (typeof messages)[number]) {
       messages.push(message);
     },
     addEventListener: vi.fn(),
     start: vi.fn(),
+    close: vi.fn(),
   };
   return { port: port as unknown as MessagePort, messages };
 }
@@ -96,6 +97,41 @@ describe("shared stomp hub receipts", () => {
     expect(second.messages).toContainEqual(
       expect.objectContaining({ type: "SUBSCRIBED", commandId: "sub-2" })
     );
+  });
+
+  it("로그아웃은 다른 탭이 연결되어 있어도 공유 소켓을 종료한다", async () => {
+    const hub = createSharedStompHub();
+    const first = createPort();
+    const second = createPort();
+    const firstId = hub.connectClient(first.port);
+    hub.connectClient(second.port);
+    hub.handleMessage({ type: "CONNECT", data: { url: "https://socket.example/ws" } }, firstId);
+    const client = mockState.clientInstances[0];
+    client.connected = true;
+    (client.options.onConnect as () => void)();
+    hub.handleMessage({ type: "DISCONNECT", data: { forceLogout: true }, commandId: "logout" }, firstId);
+    await vi.waitFor(() => expect(client.deactivate).toHaveBeenCalledOnce());
+    expect(first.messages).toContainEqual(expect.objectContaining({ type: "DISCONNECTED", commandId: "logout" }));
+    expect(second.messages.some((message) => message.type === "DISCONNECTED")).toBe(true);
+    const count = first.messages.length;
+    (client.options.onConnect as () => void)();
+    expect(first.messages.slice(count).some((message) => message.type === "CONNECTED")).toBe(false);
+  });
+
+  it("로그아웃 종료 후 새 로그인은 공유 워커를 다시 사용할 수 있다", async () => {
+    const hub = createSharedStompHub();
+    const first = createPort();
+    const firstId = hub.connectClient(first.port);
+    hub.handleMessage({ type: "CONNECT", data: { url: "https://socket.example/ws" } }, firstId);
+    const oldClient = mockState.clientInstances[0];
+    hub.handleMessage({ type: "DISCONNECT", data: { forceLogout: true } }, firstId);
+    await vi.waitFor(() => expect(first.port.close).toHaveBeenCalledOnce());
+    const next = createPort();
+    const nextId = hub.connectClient(next.port);
+    hub.handleMessage({ type: "CONNECT", data: { url: "https://socket.example/ws" } }, nextId);
+    expect(mockState.clientInstances).toHaveLength(2);
+    (oldClient.options.onConnect as () => void)();
+    expect(next.messages.some((message) => message.type === "CONNECTED" || (message.type === "CONNECTION_STATE" && message.data?.phase === "connected"))).toBe(false);
   });
 
   it("does not confirm a listener that left before the receipt", () => {

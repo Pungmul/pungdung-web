@@ -34,7 +34,7 @@ export class SocketConnectionLifecycle {
         command: "CONNECT" | "RECONNECT" | "SUBSCRIBE",
         payload: SocketConfig | { topic: string }
       ) => Promise<unknown>;
-      postDisconnect: () => Promise<void>;
+      postDisconnect: (forceLogout?: boolean) => Promise<void>;
       rejectAllPendingRpc: (error: Error | unknown) => void;
       getPendingRpcSize: () => number;
       getConnectionStatus: () => SocketConnectionStatus;
@@ -316,14 +316,16 @@ export class SocketConnectionLifecycle {
     return this.connect(config, { skipConnectedProbe: true });
   }
 
-  async disconnect(): Promise<void> {
+  async disconnect(forceLogout = false, fallbackConfig?: SocketConfig): Promise<void> {
+    const logoutConfig = this.lastConnectConfig ?? fallbackConfig;
+    if (forceLogout && logoutConfig) this.recreateRuntime(logoutConfig);
     const generation = ++this.runtimeGeneration;
     const runtime = this.runtime;
     this.disconnecting = true;
     let disconnectError: unknown;
     if (runtime) {
       try {
-        await this.deps.postDisconnect();
+        await this.deps.postDisconnect(forceLogout);
       } catch (error) {
         if (generation === this.runtimeGeneration) disconnectError = error;
       }
