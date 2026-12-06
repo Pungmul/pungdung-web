@@ -67,6 +67,26 @@ describe("chatSendQueue", () => {
     expect(reopened.snapshot(username, roomId).map((item) => item.content).sort()).toEqual(["first tab", "second tab"]);
   });
 
+  it("새 메시지와 삭제한 ID만 각각 저장한다", async () => {
+    const username = "incremental-user";
+    const roomId = "incremental-room";
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.setReady(username, roomId, false, true);
+    chatSendQueue.text(username, roomId, "first");
+    await settle();
+    mocks.save.mockClear();
+    chatSendQueue.text(username, roomId, "second");
+    await settle();
+    expect(mocks.save.mock.calls.at(-1)?.[0].items.map((item: { message: { content: string } }) => item.message.content)).toEqual(["second"]);
+    const first = chatSendQueue.snapshot(username, roomId).find((item) => item.content === "first");
+    if (!first) throw new Error("missing first message");
+    mocks.save.mockClear();
+    chatSendQueue.remove(username, roomId, first.id);
+    await settle();
+    expect(mocks.save.mock.calls.at(-1)?.[0].items).toEqual([]);
+    expect(mocks.save.mock.calls.at(-1)?.[1]).toEqual([String(first.id)]);
+  });
+
   it("다른 탭에서 지운 메시지를 기존 목록 저장으로 되살리지 않는다", async () => {
     const username = "stale-delete-user";
     const roomId = "stale-delete-room";

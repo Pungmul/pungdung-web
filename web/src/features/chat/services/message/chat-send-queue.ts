@@ -15,7 +15,7 @@ import type { Message } from "../../types";
 const SEND_WAIT_MS = 5_000;
 const MATCH_WAIT_MS = 10_000;
 
-type Item = { message: PendingMessage; status: SendStatus; files: File[]; queuedAt: number; failedAt?: number; matchTimer?: ReturnType<typeof setTimeout>; matchReported?: boolean; monitorEligible?: boolean };
+type Item = { message: PendingMessage; status: SendStatus; files: File[]; queuedAt: number; matchTimer?: ReturnType<typeof setTimeout>; matchReported?: boolean; monitorEligible?: boolean };
 type RoomQueue = {
   items: Item[];
   disposed: boolean;
@@ -32,7 +32,6 @@ type RoomQueue = {
   writes: Promise<void>;
   writeGeneration: number;
   savedIds: Set<string>;
-  savedValues: Map<string, string>;
 };
 
 const queues = new Map<string, RoomQueue>();
@@ -58,31 +57,27 @@ function roomQueue(key: string): RoomQueue {
       writes: Promise.resolve(),
       writeGeneration: 0,
       savedIds: new Set(),
-      savedValues: new Map(),
     };
     queues.set(key, queue);
   }
   return queue;
 }
 
-function persist(key: string, queue: RoomQueue, immediate = false) {
+function persist(key: string, queue: RoomQueue, changed: Item[] = [], removed: string[] = [], immediate = false) {
   if (queue.disposed) return;
   const generation = ++queue.writeGeneration;
   queue.writes = queue.writes.catch(() => {}).then(async () => {
     if (queue.disposed) return;
-    const items = queue.items.map(({ message, status, files, queuedAt, failedAt }) => ({
+    const items = changed.filter((item) => queue.items.includes(item)).map(({ message, status, files, queuedAt }) => ({
       message: message.chatType === "IMAGE" ? { ...message, imageUrlList: [] } : message, status,
       files: files.map((file) => ({ blob: file, name: file.name, lastModified: file.lastModified })),
-      queuedAt, ...(failedAt === undefined ? {} : { failedAt }),
+      queuedAt,
     }));
-    const ids = new Set(items.map((item) => String(item.message.id)));
-    const removed = [...queue.savedIds].filter((id) => !ids.has(id));
-    const changed = items.filter((item) => queue.savedValues.get(String(item.message.id)) !== JSON.stringify(item));
-    const saving = savePendingQueue({ key, items: changed }, removed, queue.savedIds);
+    const saving = savePendingQueue({ key, items }, removed, queue.savedIds);
     if (immediate) void flushChatCacheWrites().catch(() => {});
     await saving;
-    queue.savedIds = ids;
-    queue.savedValues = new Map(items.map((item) => [String(item.message.id), JSON.stringify(item)]));
+    for (const item of items) queue.savedIds.add(String(item.message.id));
+    for (const id of removed) queue.savedIds.delete(id);
     if (generation === queue.writeGeneration && queue.active === 0 && !queue.sending && !queue.items.some((item) => item.status === "waiting") && queues.get(key) === queue) {
       for (const item of queue.items) item.message.imageUrlList?.forEach((url) => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
       queues.delete(key);
@@ -118,12 +113,12 @@ function syncMatchMonitoring(queue: RoomQueue) {
   }
 }
 
-function update(key: string, queue: RoomQueue) {
+function update(key: string, queue: RoomQueue, changed: Item[] = [], removed: string[] = []) {
   if (queue.disposed) return;
   syncMatchMonitoring(queue);
   queue.snapshot = queue.items.map((item) => item.message);
   queue.listeners.forEach((listener) => listener());
-  persist(key, queue);
+  persist(key, queue, changed, removed);
 }
 
 function clearWait(queue: RoomQueue) {
@@ -140,10 +135,9 @@ function failWaitingBundle(key: string, queue: RoomQueue) {
   if (waiting.length === 0) return;
   for (const item of waiting) {
     item.status = "failed";
-    item.failedAt = Date.now();
     item.message = { ...item.message, state: "failed" };
   }
-  update(key, queue);
+  update(key, queue, waiting);
   if (!alreadyBlocked) {
     Toast.show({ type: "error", message: "인터넷 연결을 확인한 후 다시 시도해 주세요." });
   }
@@ -162,12 +156,14 @@ function armWait(key: string, queue: RoomQueue) {
 
 function enqueue(key: string, queue: RoomQueue, message: PendingMessage, files: File[]) {
   if (queue.sendBlocked) {
-    queue.items.push({ message: { ...message, state: "failed" }, status: "failed", files, queuedAt: Date.now(), failedAt: Date.now() });
-    update(key, queue);
+    const item: Item = { message: { ...message, state: "failed" }, status: "failed", files, queuedAt: Date.now() };
+    queue.items.push(item);
+    update(key, queue, [item]);
     return;
   }
-  queue.items.push({ message, status: "waiting", files, queuedAt: Date.now() });
-  update(key, queue);
+  const item: Item = { message, status: "waiting", files, queuedAt: Date.now() };
+  queue.items.push(item);
+  update(key, queue, [item]);
   if (queue.ready) void flush(key, queue);
   else armWait(key, queue);
 }
@@ -181,7 +177,7 @@ async function flush(key: string, queue: RoomQueue) {
   queue.sending = true;
   const controller = new AbortController();
   queue.activeRequest = { item, controller };
-  update(key, queue);
+  update(key, queue, [item]);
   recordChatRecoveryEvent({
     kind: "send.request",
     detail: { roomId: item.message.chatRoomUUID, chatType: item.message.chatType },
@@ -202,14 +198,13 @@ async function flush(key: string, queue: RoomQueue) {
   } catch {
     if (!controller.signal.aborted && queue.items.includes(item)) {
       item.status = "unknown";
-      item.failedAt = Date.now();
-      item.message = { ...item.message, state: "failed" };
+        item.message = { ...item.message, state: "failed" };
       Toast.show({ type: "error", message: "채팅 전송에 실패했습니다." });
     }
   } finally {
     queue.sending = false;
     queue.activeRequest = null;
-    update(key, queue);
+    update(key, queue, queue.items.includes(item) ? [item] : []);
     void flush(key, queue);
   }
 }
@@ -232,19 +227,20 @@ export const chatSendQueue = {
       const saved = await loadPendingQueue(key);
       if (queue.disposed || queue.active === 0 || !saved?.items?.length) return;
       queue.savedIds = new Set(saved.items.map((item) => String(item.message.id)));
-      queue.savedValues = new Map(saved.items.map((item) => [String(item.message.id), JSON.stringify(item)]));
       const existing = new Set(queue.items.map((item) => String(item.message.id)));
+      const normalized = new Set<string>();
       const restored = saved.items.filter((item) => !existing.has(String(item.message.id))).map((item): Item => {
         const status = item.status === "sending" ? "unknown" : item.status === "waiting" ? "failed" : item.status;
         const state = status === "sent" ? "pending" : "failed";
+        if (status !== item.status || state !== item.message.state) normalized.add(String(item.message.id));
         const files = item.files.map(({ blob, name, lastModified }) => new File([blob], name, { type: blob.type, lastModified }));
         const message: PendingMessage = item.message.chatType === "IMAGE"
           ? { ...item.message, imageUrlList: files.map((file) => URL.createObjectURL(file)), state }
           : { ...item.message, state };
-        return { status, message, files, queuedAt: item.queuedAt ?? (Date.parse(item.message.createdAt) || 0), ...(item.failedAt === undefined ? {} : { failedAt: item.failedAt }) };
+        return { status, message, files, queuedAt: item.queuedAt ?? (Date.parse(item.message.createdAt) || 0) };
       });
       queue.items = [...restored, ...queue.items];
-      update(key, queue);
+      update(key, queue, restored.filter((item) => normalized.has(String(item.message.id))));
     }).catch((error: unknown) => {
       console.error("Failed to restore pending chat messages", error);
     });
@@ -258,7 +254,7 @@ export const chatSendQueue = {
     if (queue.active === 0) for (const item of queue.items) item.monitorEligible = false;
     syncMatchMonitoring(queue);
     void flushChatCacheWrites().catch(() => {});
-    persist(key, queue, true);
+    persist(key, queue, [], [], true);
   },
   setReady(username: string, roomId: string, ready: boolean, failed: boolean) {
     const key = keyFor(username, roomId);
@@ -311,9 +307,8 @@ export const chatSendQueue = {
         request.controller.abort();
         if (queue.items.includes(request.item) && request.item.status === "sending") {
           request.item.status = "unknown";
-          request.item.failedAt = Date.now();
           request.item.message = { ...request.item.message, state: "failed" };
-          update(key, queue);
+          update(key, queue, [request.item]);
           Toast.show({ type: "error", message: "인터넷 연결을 확인한 후 다시 시도해 주세요." });
         }
       }
@@ -343,7 +338,7 @@ export const chatSendQueue = {
     if (item.matchTimer) clearTimeout(item.matchTimer);
     item.message.imageUrlList?.forEach((url) => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
     queue.items = queue.items.filter((entry) => entry !== item);
-    update(key, queue);
+    update(key, queue, [], [String(item.message.id)]);
   },
   echo(username: string, roomId: string, message: Message) {
     const key = keyFor(username, roomId);
@@ -369,10 +364,9 @@ export const chatSendQueue = {
     if (queue.sendBlocked || item.message.imageUnavailable) return;
     queue.items = queue.items.filter((entry) => entry !== item);
     item.status = "waiting";
-    delete item.failedAt;
     item.message = { ...item.message, state: "pending" };
     queue.items.push(item);
-    update(key, queue);
+    update(key, queue, [item]);
     if (queue.ready) void flush(key, queue);
     else armWait(key, queue);
   },

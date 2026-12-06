@@ -7,7 +7,6 @@ export type SavedItem = {
   status: SendStatus;
   files: { blob: Blob; name: string; lastModified: number }[];
   queuedAt?: number;
-  failedAt?: number;
 };
 export type SavedQueue = { key: string; items: SavedItem[] };
 type SavedRecord = { key: string; item: SavedItem };
@@ -42,7 +41,7 @@ export async function loadPendingQueue(key: string): Promise<SavedQueue | undefi
   } finally { db.close(); }
   const prefix = prefixFor(key);
   const records = await withChatCacheStore<SavedRecord[]>("readonly", (store) => store.getAll(IDBKeyRange.bound(prefix, `${prefix}\uffff`)));
-  return { key, items: (records ?? []).map(({ item }) => item).sort((a, b) => (a.failedAt ?? a.queuedAt ?? (Date.parse(a.message.createdAt) || 0)) - (b.failedAt ?? b.queuedAt ?? (Date.parse(b.message.createdAt) || 0))) };
+  return { key, items: (records ?? []).map(({ item }) => item).sort((a, b) => (a.queuedAt ?? (Date.parse(a.message.createdAt) || 0)) - (b.queuedAt ?? (Date.parse(b.message.createdAt) || 0))) };
 }
 
 export async function savePendingQueue(value: SavedQueue, removed: (string | number)[] = [], existingIds: ReadonlySet<string> = new Set()): Promise<void> {
