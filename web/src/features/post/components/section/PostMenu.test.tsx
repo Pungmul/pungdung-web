@@ -16,6 +16,8 @@ vi.mock("next/navigation", () => ({
     push: menuMocks.routerPush,
   }),
   useParams: () => ({ postId: "55" }),
+  usePathname: () => "/board/d/55",
+  useSearchParams: () => new URLSearchParams("board=10"),
 }));
 
 vi.mock("../../hooks/state/useReportPost", () => ({

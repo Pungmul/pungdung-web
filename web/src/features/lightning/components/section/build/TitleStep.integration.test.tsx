@@ -21,7 +21,7 @@ describe("LGT-067 | 번개 생성 제목 - 입력값 검증", () => {
     const onBuildStepChange = vi.fn();
     render(
       wrapLightningBuildStep(<TitleStep />, {
-        defaults: LIGHTNING_BUILD_READY_VALUES,
+        defaults: { ...LIGHTNING_BUILD_READY_VALUES, isStartTimeUndecided: true },
         onBuildStepChange,
       })
     );
@@ -37,7 +37,7 @@ describe("LGT-067 | 번개 생성 제목 - 입력값 검증", () => {
     const onBuildStepChange = vi.fn();
     render(
       wrapLightningBuildStep(<TitleStep />, {
-        defaults: LIGHTNING_BUILD_READY_VALUES,
+        defaults: { ...LIGHTNING_BUILD_READY_VALUES, isStartTimeUndecided: true },
         onBuildStepChange,
       })
     );
