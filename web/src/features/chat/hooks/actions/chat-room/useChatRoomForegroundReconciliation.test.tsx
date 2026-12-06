@@ -362,7 +362,7 @@ describe("useChatRoomForegroundReconciliation", () => {
     expect(result.current.holdRealtime).toBe(false);
   });
 
-  it("구독 준비 상태가 바뀌어도 완료된 내역 스냅샷을 초기화하지 않는다", async () => {
+  it("구독이 해제되면 읽음을 막고 재구독 확인 뒤 내역을 다시 조회한다", async () => {
     const readBlockedRef = { current: true };
     const readSign = vi.fn();
     const { result, rerender } = renderHook(
@@ -378,7 +378,39 @@ describe("useChatRoomForegroundReconciliation", () => {
     readBlockedRef.current = false;
     await act(async () => { rerender({ ready: false }); });
     expect(result.current.hasAuthoritativeSnapshot).toBe(true);
-    expect(readBlockedRef.current).toBe(false);
+    expect(readBlockedRef.current).toBe(true);
+    expect(result.current.holdRealtime).toBe(true);
+    expect(chatApi.loadChatLogs).toHaveBeenCalledTimes(1);
+    await act(async () => { rerender({ ready: true }); });
+    expect(chatApi.loadChatLogs).toHaveBeenCalledTimes(2);
+    expect(result.current.holdRealtime).toBe(false);
+  });
+
+  it("조회 중 구독이 끊기면 이전 조회를 취소하고 새 receipt 뒤 다시 조회한다", async () => {
+    const readBlockedRef = { current: true };
+    const readSign = vi.fn();
+    let resolveOld: ((value: Awaited<ReturnType<typeof chatApi.loadChatLogs>>) => void) | undefined;
+    vi.mocked(chatApi.loadChatLogs)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }))
+      .mockResolvedValue({ messages: [], hasMore: false, nextCursor: null });
+    const { result, rerender } = renderHook(
+      ({ ready }) => useChatRoomForegroundReconciliation({
+        roomId: "room-1", readSign, isConnected: true,
+        isMessageTopicReady: ready, readBlockedRef,
+      }),
+      { wrapper: createWrapper(new QueryClient()), initialProps: { ready: true } },
+    );
+    await act(async () => { await Promise.resolve(); });
+    const oldSignal = vi.mocked(chatApi.loadChatLogs).mock.calls[0]?.[3];
+    await act(async () => { rerender({ ready: false }); });
+    expect(oldSignal?.aborted).toBe(true);
+    expect(result.current.holdRealtime).toBe(true);
+    expect(readBlockedRef.current).toBe(true);
+    await act(async () => { rerender({ ready: true }); });
+    expect(chatApi.loadChatLogs).toHaveBeenCalledTimes(2);
+    expect(result.current.holdRealtime).toBe(false);
+    await act(async () => { resolveOld?.({ messages: [], hasMore: false, nextCursor: null }); });
+    expect(result.current.holdRealtime).toBe(false);
   });
 
   it("내역 조회가 실패하면 실시간 메시지와 읽음 처리를 계속 보류한다", async () => {

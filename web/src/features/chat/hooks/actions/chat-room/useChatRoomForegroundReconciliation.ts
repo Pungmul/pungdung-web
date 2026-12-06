@@ -174,12 +174,21 @@ export function useChatRoomForegroundReconciliation({
   useEffect(() => {
     if (!isMessageTopicReady) {
       waitingForNewSubscriptionRef.current = false;
-    }
-    if (!isMessageTopicReady || !deferredUntilReadyRef.current) {
+      if (requiresSubscriptionReceipt) {
+        deferredUntilReadyRef.current = true;
+        if (readBlockedRef) readBlockedRef.current = true;
+        setHoldRealtime(true);
+        if (reconcileInFlightRef.current) {
+          abortRef.current?.abort();
+          reconcileSequenceRef.current += 1;
+          reconcileInFlightRef.current = false;
+        }
+      }
       return;
     }
+    if (!deferredUntilReadyRef.current) return;
     reconcile();
-  }, [isMessageTopicReady, reconcile]);
+  }, [isMessageTopicReady, readBlockedRef, reconcile, requiresSubscriptionReceipt]);
 
   useEffect(() => {
     const pauseForBackground = () => {
