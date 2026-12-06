@@ -20,7 +20,7 @@ vi.mock("../../lib/indexed-db/open-chat-cache-db", () => ({
   },
 }));
 vi.mock("./pending-image-storage", () => ({
-  savePendingQueue: (value: { key: string }, removed: string[]) => mocks.save(value, removed),
+  savePendingQueue: (value: { key: string }, removed: string[], existing: ReadonlySet<string>) => mocks.save(value, removed, existing),
   loadPendingQueue: async (key: string) => mocks.records.get(key),
 }));
 vi.mock("@/core/config/report-app-error/report-chat-message-match-delay", () => ({ reportChatMessageMatchDelay: mocks.reportDelay }));
@@ -38,10 +38,10 @@ describe("chatSendQueue", () => {
     mocks.sendImage.mockReset();
     mocks.reportDelay.mockReset();
     mocks.save.mockReset();
-    mocks.save.mockImplementation(async (value: { key: string; items: { message: { id: string | number } }[] }, removed: string[] = []) => {
+    mocks.save.mockImplementation(async (value: { key: string; items: { message: { id: string | number } }[] }, removed: string[] = [], existing: ReadonlySet<string> = new Set()) => {
       const old = mocks.records.get(value.key) as typeof value | undefined;
       const items = new Map((old?.items ?? []).map((item) => [String(item.message.id), item]));
-      for (const item of value.items) items.set(String(item.message.id), item);
+      for (const item of value.items) if (!existing.has(String(item.message.id)) || items.has(String(item.message.id))) items.set(String(item.message.id), item);
       for (const id of removed) items.delete(id);
       mocks.records.set(value.key, { ...value, items: [...items.values()] });
     });
@@ -65,6 +65,31 @@ describe("chatSendQueue", () => {
     const reopened = (await import("./chat-send-queue")).chatSendQueue;
     await reopened.enter(username, roomId);
     expect(reopened.snapshot(username, roomId).map((item) => item.content).sort()).toEqual(["first tab", "second tab"]);
+  });
+
+  it("다른 탭에서 지운 메시지를 기존 목록 저장으로 되살리지 않는다", async () => {
+    const username = "stale-delete-user";
+    const roomId = "stale-delete-room";
+    await chatSendQueue.enter(username, roomId);
+    chatSendQueue.setReady(username, roomId, false, true);
+    chatSendQueue.text(username, roomId, "first");
+    chatSendQueue.text(username, roomId, "second");
+    await settle();
+    vi.resetModules();
+    const secondTab = (await import("./chat-send-queue")).chatSendQueue;
+    await secondTab.enter(username, roomId);
+    await settle();
+    const first = chatSendQueue.snapshot(username, roomId).find((item) => item.content === "first");
+    const second = secondTab.snapshot(username, roomId).find((item) => item.content === "second");
+    if (!first || !second) throw new Error("missing messages");
+    chatSendQueue.remove(username, roomId, first.id);
+    await settle();
+    secondTab.remove(username, roomId, second.id);
+    await settle();
+    vi.resetModules();
+    const reopened = (await import("./chat-send-queue")).chatSendQueue;
+    await reopened.enter(username, roomId);
+    expect(reopened.snapshot(username, roomId)).toEqual([]);
   });
 
   it("열린 방의 실패 사진 묶음을 새로고침 후 복원하고 삭제를 저장한다", async () => {
@@ -372,11 +397,11 @@ describe("chatSendQueue", () => {
 
   it("다른 방의 대기 중인 저장은 현재 방의 저장과 복원을 막지 않는다", async () => {
     let finishOtherSave = () => {};
-    mocks.save.mockImplementation((value: { key: string }) => {
+    mocks.save.mockImplementation((value: { key: string; items: unknown[] }) => {
       if (value.key.endsWith(":isolated-room-a")) {
         return new Promise<void>((resolve) => { finishOtherSave = () => { mocks.records.set(value.key, value); resolve(); }; });
       }
-      mocks.records.set(value.key, value);
+      if (value.items.length) mocks.records.set(value.key, value);
       return Promise.resolve();
     });
     await chatSendQueue.enter("isolated-user", "isolated-room-a");

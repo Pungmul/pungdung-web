@@ -32,6 +32,7 @@ type RoomQueue = {
   writes: Promise<void>;
   writeGeneration: number;
   savedIds: Set<string>;
+  savedValues: Map<string, string>;
 };
 
 const queues = new Map<string, RoomQueue>();
@@ -57,6 +58,7 @@ function roomQueue(key: string): RoomQueue {
       writes: Promise.resolve(),
       writeGeneration: 0,
       savedIds: new Set(),
+      savedValues: new Map(),
     };
     queues.set(key, queue);
   }
@@ -75,10 +77,12 @@ function persist(key: string, queue: RoomQueue, immediate = false) {
     }));
     const ids = new Set(items.map((item) => String(item.message.id)));
     const removed = [...queue.savedIds].filter((id) => !ids.has(id));
-    const saving = savePendingQueue({ key, items }, removed);
+    const changed = items.filter((item) => queue.savedValues.get(String(item.message.id)) !== JSON.stringify(item));
+    const saving = savePendingQueue({ key, items: changed }, removed, queue.savedIds);
     if (immediate) void flushChatCacheWrites().catch(() => {});
     await saving;
     queue.savedIds = ids;
+    queue.savedValues = new Map(items.map((item) => [String(item.message.id), JSON.stringify(item)]));
     if (generation === queue.writeGeneration && queue.active === 0 && !queue.sending && !queue.items.some((item) => item.status === "waiting") && queues.get(key) === queue) {
       for (const item of queue.items) item.message.imageUrlList?.forEach((url) => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
       queues.delete(key);
@@ -228,6 +232,7 @@ export const chatSendQueue = {
       const saved = await loadPendingQueue(key);
       if (queue.disposed || queue.active === 0 || !saved?.items?.length) return;
       queue.savedIds = new Set(saved.items.map((item) => String(item.message.id)));
+      queue.savedValues = new Map(saved.items.map((item) => [String(item.message.id), JSON.stringify(item)]));
       const existing = new Set(queue.items.map((item) => String(item.message.id)));
       const restored = saved.items.filter((item) => !existing.has(String(item.message.id))).map((item): Item => {
         const status = item.status === "sending" ? "unknown" : item.status === "waiting" ? "failed" : item.status;

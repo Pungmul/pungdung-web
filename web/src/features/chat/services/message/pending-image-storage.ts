@@ -45,11 +45,22 @@ export async function loadPendingQueue(key: string): Promise<SavedQueue | undefi
   return { key, items: (records ?? []).map(({ item }) => item).sort((a, b) => (a.failedAt ?? a.queuedAt ?? (Date.parse(a.message.createdAt) || 0)) - (b.failedAt ?? b.queuedAt ?? (Date.parse(b.message.createdAt) || 0))) };
 }
 
-export async function savePendingQueue(value: SavedQueue, removed: (string | number)[] = []): Promise<void> {
+export async function savePendingQueue(value: SavedQueue, removed: (string | number)[] = [], existingIds: ReadonlySet<string> = new Set()): Promise<void> {
   if (!value.items.length && !removed.length) return;
   if (!isBrowser()) throw new Error("IndexedDB unavailable");
   await withChatCacheStore<unknown>("readwrite", (store) => {
-    for (const item of value.items) store.put({ key: itemKey(value.key, item.message.id), item });
+    for (const item of value.items) {
+      const id = String(item.message.id);
+      const recordKey = itemKey(value.key, id);
+      if (!existingIds.has(id)) {
+        store.put({ key: recordKey, item });
+        continue;
+      }
+      const existing = store.get(recordKey);
+      existing.onsuccess = () => {
+        if (existing.result !== undefined) store.put({ key: recordKey, item });
+      };
+    }
     for (const id of removed) store.delete(itemKey(value.key, id));
     return store.get(value.key);
   });
