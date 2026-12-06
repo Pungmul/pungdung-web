@@ -39,19 +39,65 @@ it("클라이언트 정리, 쿼리와 로그인 상태 초기화 후 로그아�
   fetchMock.mockRestore();
 });
 
-it("클라이언트 정리가 실패해도 인증 로그아웃을 요청하되 화면 이동은 막는다", async () => {
+it("로그아웃 API가 실패하면 전파와 캐시 삭제를 미루고 재시도 성공 시 완료한다", async () => {
   const client = new QueryClient();
-  const cleanup = vi.fn().mockRejectedValue(new Error("storage failed"));
+  const after = vi.fn().mockResolvedValue(undefined);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const fetchMock = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(new Response(null, { status: 500 }))
+    .mockResolvedValueOnce(new Response(null, { status: 200 }));
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const { result } = renderHook(() => useLogoutActions(vi.fn().mockResolvedValue(undefined), after), { wrapper });
+  let first = true;
+  await act(async () => { first = await result.current.logout(); });
+  expect(first).toBe(false);
+  expect(push).not.toHaveBeenCalled();
+  expect(after).not.toHaveBeenCalled();
+  expect(localStorage.getItem("pungdung:session-logout")).toBeNull();
+  await act(async () => { expect(await result.current.logout()).toBe(true); });
+  expect(after).toHaveBeenCalledOnce();
+  expect(push).toHaveBeenCalledWith("/login");
+  fetchMock.mockRestore();
+  log.mockRestore();
+});
+
+it("소켓 종료 실패를 재시도하는 동안 기존 로그아웃 표식을 유지한다", async () => {
+  const client = new QueryClient();
+  const cleanup = vi.fn().mockRejectedValueOnce(new Error("socket failed")).mockResolvedValue(undefined);
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const { result } = renderHook(() => useLogoutActions(cleanup), { wrapper });
-  await act(() => result.current.logout());
-  expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", { method: "POST", credentials: "include" });
+  await act(async () => { expect(await result.current.logout()).toBe(false); });
+  const marker = localStorage.getItem("pungdung:session-logout");
+  expect(marker).toBeTruthy();
   expect(push).not.toHaveBeenCalled();
+  fetchMock.mockImplementationOnce(async () => {
+    expect(localStorage.getItem("pungdung:session-logout")).toBe(marker);
+    return new Response(null, { status: 200 });
+  });
+  await act(async () => { expect(await result.current.logout()).toBe(true); });
+  expect(push).toHaveBeenCalledOnce();
   fetchMock.mockRestore();
   log.mockRestore();
 });
+
+it("캐시 삭제 실패 시 완료하지 않고 재시도 시 다시 삭제한다", async () => {
+  const client = new QueryClient();
+  const clear = vi.fn().mockRejectedValueOnce(new Error("cache failed")).mockResolvedValue(undefined);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const { result } = renderHook(() => useLogoutActions(vi.fn().mockResolvedValue(undefined), clear), { wrapper });
+  await act(async () => { expect(await result.current.logout()).toBe(false); });
+  expect(push).not.toHaveBeenCalled();
+  await act(async () => { expect(await result.current.logout()).toBe(true); });
+  expect(clear).toHaveBeenCalledTimes(2);
+  expect(push).toHaveBeenCalledOnce();
+  fetchMock.mockRestore();
+  log.mockRestore();
+});
+
 
 it("로그아웃 API가 성공한 뒤 storage 이벤트를 남기고 캐시를 삭제한다", async () => {
   const client = new QueryClient();
@@ -63,7 +109,7 @@ it("로그아웃 API가 성공한 뒤 storage 이벤트를 남기고 캐시를 �
   const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const { result } = renderHook(() => useLogoutActions(before, after), { wrapper });
-  let logout: Promise<void>;
+  let logout: Promise<boolean>;
   act(() => { logout = result.current.logout(); });
   expect(before).toHaveBeenCalledOnce();
   expect(after).not.toHaveBeenCalled();
@@ -82,7 +128,7 @@ it("캐시 정리를 진행하고 소켓 종료 후 로그인 화면으로 이�
   const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const { result } = renderHook(() => useLogoutActions(cleanup, clear), { wrapper });
-  let pending: Promise<void>;
+  let pending: Promise<boolean>;
   act(() => { pending = result.current.logout(); });
   await waitFor(() => expect(clear).toHaveBeenCalledOnce());
   expect(push).not.toHaveBeenCalled();

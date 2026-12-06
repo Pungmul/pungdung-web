@@ -16,6 +16,7 @@ export function useLogoutActions(beforeLogout?: () => Promise<void>, afterLogout
   const queryClient = useQueryClient();
 
   const logout = useCallback(async () => {
+    let localCleanupSucceeded = false;
     const cleanup = beforeLogout
       ? beforeLogout().then(() => true).catch((error: unknown) => {
           console.error("로그아웃 정리 실패:", error);
@@ -27,30 +28,30 @@ export function useLogoutActions(beforeLogout?: () => Promise<void>, afterLogout
       queryClient.clear();
       useLoginStore.getState().setLogout();
       const workerGeneration = localStorage.getItem(SHARED_WORKER_GENERATION_KEY);
+      const previousLogoutEvent = localStorage.getItem(LOGOUT_EVENT_KEY);
       localStorage.clear();
       if (workerGeneration) localStorage.setItem(SHARED_WORKER_GENERATION_KEY, workerGeneration);
+      if (previousLogoutEvent) localStorage.setItem(LOGOUT_EVENT_KEY, previousLogoutEvent);
       sessionStorage.clear();
+      localCleanupSucceeded = true;
     } catch (error) {
       console.error("로그아웃 상태 초기화 실패:", error);
     }
 
+    let serverLogoutSucceeded = false;
     try {
       const response = await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
       if (!response.ok) throw new Error("로그아웃 요청 실패");
-      try {
-        localStorage.setItem(LOGOUT_EVENT_KEY, `${Date.now()}-${Math.random()}`);
-      } catch (error) {
-        console.error("로그아웃 전파 실패:", error);
-      }
-      const results = await Promise.allSettled([afterLogout?.()]);
-      for (const result of results) {
-        if (result.status === "rejected") console.error("로그아웃 요청 실패:", result.reason);
-      }
+      localStorage.setItem(LOGOUT_EVENT_KEY, `${Date.now()}-${Math.random()}`);
+      await afterLogout?.();
+      serverLogoutSucceeded = true;
     } catch (error) {
       console.error("로그아웃 요청 실패:", error);
-    } finally {
-      if (await cleanup) router.push("/login");
     }
+    const cleanupSucceeded = await cleanup;
+    if (!localCleanupSucceeded || !serverLogoutSucceeded || !cleanupSucceeded) return false;
+    router.push("/login");
+    return true;
   }, [afterLogout, beforeLogout, router, queryClient]);
 
   return { logout };
