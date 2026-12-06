@@ -7,7 +7,9 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { useLoginStore } from "../../store";
 
-export function useLogoutActions(beforeLogout?: () => Promise<void>) {
+export const LOGOUT_EVENT_KEY = "pungdung:session-logout";
+
+export function useLogoutActions(beforeLogout?: () => Promise<void>, afterLogout?: () => Promise<void>) {
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -26,10 +28,14 @@ export function useLogoutActions(beforeLogout?: () => Promise<void>) {
     }
 
     try {
-      const results = await Promise.allSettled([
-        cleanup,
-        fetch("/api/auth/logout", { method: "POST", credentials: "include" }),
-      ]);
+      const response = await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+      if (!response.ok) throw new Error("로그아웃 요청 실패");
+      try {
+        localStorage.setItem(LOGOUT_EVENT_KEY, `${Date.now()}-${Math.random()}`);
+      } catch (error) {
+        console.error("로그아웃 전파 실패:", error);
+      }
+      const results = await Promise.allSettled([cleanup, afterLogout?.()]);
       for (const result of results) {
         if (result.status === "rejected") console.error("로그아웃 요청 실패:", result.reason);
       }
@@ -38,7 +44,7 @@ export function useLogoutActions(beforeLogout?: () => Promise<void>) {
     } finally {
       router.push("/login");
     }
-  }, [beforeLogout, router, queryClient]);
+  }, [afterLogout, beforeLogout, router, queryClient]);
 
   return { logout };
 }

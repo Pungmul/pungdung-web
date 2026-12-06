@@ -2,6 +2,7 @@ const DB_NAME = "pungdung-chat-cache";
 const DB_VERSION = 1;
 const STORE_NAME = "chat-cache";
 const WRITE_BATCH_MS = 1_000;
+const LOGGED_OUT_KEY = "__chat_logged_out__";
 let cacheGeneration = 0;
 let clearing = false;
 
@@ -13,6 +14,7 @@ type PendingWrite = {
 let pendingWrites: PendingWrite[] = [];
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
 let runningBatch: Promise<void> | null = null;
+let cacheActivation: Promise<void> | null = null;
 
 export function isBrowser() {
   return typeof window !== "undefined" && "indexedDB" in window;
@@ -37,6 +39,8 @@ export function openChatCacheDB(): Promise<IDBDatabase | null> {
 async function runWriteBatch(batch: PendingWrite[]): Promise<void> {
   let db: IDBDatabase | null = null;
   try {
+    await Promise.resolve();
+    await cacheActivation;
     db = await openChatCacheDB();
     if (!db) throw new Error("IndexedDB unavailable");
     const connection = db;
@@ -46,12 +50,19 @@ async function runWriteBatch(batch: PendingWrite[]): Promise<void> {
       tx.oncomplete = () => resolve();
       tx.onabort = () => reject(tx.error ?? new Error("채팅 캐시 저장 취소"));
       tx.onerror = () => reject(tx.error ?? new Error("채팅 캐시 저장 실패"));
-      try {
-        for (const entry of batch) entry.execute(store);
-      } catch (error) {
-        tx.abort();
-        reject(error);
-      }
+      const state = store.get(LOGGED_OUT_KEY);
+      state.onsuccess = () => {
+        if (state.result) {
+          tx.abort();
+          return;
+        }
+        try {
+          for (const entry of batch) entry.execute(store);
+        } catch (error) {
+          tx.abort();
+          reject(error);
+        }
+      };
     });
     for (const entry of batch) entry.complete();
   } catch (error) {
@@ -92,7 +103,11 @@ function enqueueWrite<T>(fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<
     pendingWrites.push({
       execute: (store) => {
         const request = fn(store);
-        request.onsuccess = () => { result = request.result; };
+        const onSuccess = request.onsuccess;
+        request.onsuccess = (event) => {
+          onSuccess?.call(request, event);
+          result = request.result;
+        };
       },
       complete: () => resolve(result),
       fail: reject,
@@ -110,6 +125,8 @@ export async function withChatCacheStore<T>(
   if (mode === "readwrite") return enqueueWrite(fn);
   const generation = cacheGeneration;
   if (clearing) return undefined;
+  await Promise.resolve();
+  await cacheActivation;
   await flushChatCacheWrites();
   const db = await openChatCacheDB();
   if (!db) return undefined;
@@ -126,6 +143,41 @@ export async function withChatCacheStore<T>(
   });
 }
 
+export function cancelChatCacheWrites(): void {
+  if (writeTimer) clearTimeout(writeTimer);
+  writeTimer = null;
+  const pending = pendingWrites;
+  pendingWrites = [];
+  for (const entry of pending) entry.fail(new Error("채팅 캐시 쓰기 취소"));
+}
+
+export function activateChatCache(): Promise<void> {
+  const activation = openAndActivateChatCache();
+  cacheActivation = activation;
+  void activation.finally(() => { if (cacheActivation === activation) cacheActivation = null; }).catch(() => {});
+  return activation;
+}
+
+async function openAndActivateChatCache(): Promise<void> {
+  const db = await openChatCacheDB();
+  if (!db) return;
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const store = tx.objectStore(STORE_NAME);
+    const state = store.get(LOGGED_OUT_KEY);
+    state.onsuccess = () => {
+      if (localStorage.getItem("pungdung:session-logout")) {
+        tx.abort();
+        return;
+      }
+      store.delete(LOGGED_OUT_KEY);
+    };
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onabort = () => { db.close(); reject(tx.error); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  });
+}
+
 export async function clearChatCache(): Promise<void> {
   cacheGeneration += 1;
   clearing = true;
@@ -135,7 +187,9 @@ export async function clearChatCache(): Promise<void> {
     if (!db) return;
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
-      tx.objectStore(STORE_NAME).clear();
+      const store = tx.objectStore(STORE_NAME);
+      store.clear();
+      store.put({ key: LOGGED_OUT_KEY });
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onabort = () => { db.close(); reject(tx.error ?? new Error("채팅 캐시 삭제 실패")); };
       tx.onerror = () => { db.close(); reject(tx.error ?? new Error("채팅 캐시 삭제 실패")); };

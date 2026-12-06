@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { useLogoutActions } from "./useLogoutActions";
@@ -49,4 +49,25 @@ it("클라이언트 정리가 실패해도 인증 로그아웃을 요청한다",
   expect(push).toHaveBeenCalledWith("/login");
   fetchMock.mockRestore();
   log.mockRestore();
+});
+
+it("로그아웃 API가 성공한 뒤 storage 이벤트를 남기고 캐시를 삭제한다", async () => {
+  const client = new QueryClient();
+  const before = vi.fn().mockResolvedValue(undefined);
+  const after = vi.fn().mockImplementation(async () => {
+    expect(localStorage.getItem("pungdung:session-logout")).toBeTruthy();
+  });
+  let finish: (response: Response) => void = () => {};
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const { result } = renderHook(() => useLogoutActions(before, after), { wrapper });
+  let logout: Promise<void>;
+  act(() => { logout = result.current.logout(); });
+  expect(before).toHaveBeenCalledOnce();
+  expect(after).not.toHaveBeenCalled();
+  expect(localStorage.getItem("pungdung:session-logout")).toBeNull();
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+  await act(async () => { finish(new Response(null, { status: 200 })); await logout; });
+  expect(after).toHaveBeenCalledOnce();
+  fetchMock.mockRestore();
 });

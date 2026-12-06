@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 
+import { clearChatCache } from "@/features/chat";
+
 import { Spinner } from '@/shared/components';
 
 import { resetClientSession } from './reset-client-session';
@@ -9,7 +11,7 @@ import { resetClientSession } from './reset-client-session';
 import { useLogoutActions } from '@/features/auth/hooks/actions';
 
 export default function Logout() {
-  const { logout } = useLogoutActions(resetClientSession);
+  const { logout } = useLogoutActions(resetClientSession, clearChatCache);
   const started = useRef(false);
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -25,7 +25,7 @@ import {
 import { useReportSocketRecoveryFailure } from "@/core/config/socket/useReportSocketRecoveryFailure";
 import { recordChatRecoveryEvent } from "@/core/dev/chat-recovery-test/chat-recovery-trace";
 
-import { chatQueries, chatSendQueue } from "@/features/chat";
+import { activateChatCache, cancelChatCacheWrites, chatQueries, chatSendQueue } from "@/features/chat";
 import { lightningQueries } from "@/features/lightning";
 
 import { Toast } from "@/shared/store";
@@ -34,8 +34,10 @@ import { ChatRecoveryTestDriver } from "./_ChatRecoveryTestDriver";
 import { SocketTestToggle } from "./_SocketTestToggle";
 
 import { useAuthenticatedSocketConnectConfig } from "@/features/auth/hooks/actions/useAuthenticatedSocketConnectConfig";
+import { LOGOUT_EVENT_KEY } from "@/features/auth/hooks/actions/useLogoutActions";
 import { useSocketReconnectTokenRefresh } from "@/features/auth/hooks/actions/useSocketReconnectTokenRefresh";
 import { authQueries } from "@/features/auth/queries";
+import { useLoginStore } from "@/features/auth/store";
 
 function AuthenticatedSocketLifecycle({
   accessToken,
@@ -44,6 +46,38 @@ function AuthenticatedSocketLifecycle({
 }) {
   const resolveConnectConfig = useAuthenticatedSocketConnectConfig();
   const socket = useSocketManager();
+  const queryClient = useQueryClient();
+  const [sessionEnded, setSessionEnded] = useState(false);
+
+  useLayoutEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("chatCacheLogin") !== "1") return;
+    localStorage.removeItem(LOGOUT_EVENT_KEY);
+    void activateChatCache().then(() => {
+      const currentUrl = new URL(window.location.href);
+      if (currentUrl.searchParams.get("chatCacheLogin") !== "1") return;
+      currentUrl.searchParams.delete("chatCacheLogin");
+      window.history.replaceState(window.history.state, "", currentUrl);
+    }).catch((error: unknown) => console.error("채팅 캐시 활성화 실패", error));
+  }, []);
+
+  useEffect(() => {
+    let ended = false;
+    const onStorage = (event: StorageEvent) => {
+      if (ended || event.key !== LOGOUT_EVENT_KEY || !event.newValue) return;
+      ended = true;
+      setSessionEnded(true);
+      cancelChatCacheWrites();
+      void chatSendQueue.reset();
+      void socket.disconnect();
+      void queryClient.cancelQueries();
+      queryClient.clear();
+      useLoginStore.getState().setLogout();
+      window.location.replace("/login");
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [queryClient, socket]);
 
   useEffect(() => {
     const stopSendingWhenDisconnected = () => {
@@ -57,8 +91,8 @@ function AuthenticatedSocketLifecycle({
     return () => { unsubscribe(); };
   }, [socket]);
 
-  useInitSocketConnect(accessToken, createAuthenticatedSocketConfig);
-  useSocketForegroundReconnect(accessToken, createAuthenticatedSocketConfig, {
+  useInitSocketConnect(sessionEnded ? null : accessToken, createAuthenticatedSocketConfig);
+  useSocketForegroundReconnect(sessionEnded ? null : accessToken, createAuthenticatedSocketConfig, {
     resolveConnectConfig,
   });
   useSocketReconnectTokenRefresh();

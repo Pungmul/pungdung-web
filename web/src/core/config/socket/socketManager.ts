@@ -6,6 +6,7 @@ import {
 import { observeChatRecoveryRuntime } from "@/core/dev/chat-recovery-test/observe-chat-recovery-runtime";
 
 import { isE2ERuntime } from "./e2eRuntime";
+import { defaultSocketUrl } from "./socketConnect";
 import { socketTestControl } from "./socketTestControl";
 
 /** SocketManager 기본 옵션. 앱/환경별로 이 파일에서 조정한다. */
@@ -63,8 +64,12 @@ export function getSocketManager() {
   return browserSocketManager;
 }
 
-export async function disconnectSocketManager() {
-  if (browserSocketManager) await browserSocketManager.disconnect();
+export async function disconnectSocketManager(forceLogout = false) {
+  if (forceLogout && typeof window !== "undefined") {
+    await getSocketManager().disconnect(true, { url: defaultSocketUrl });
+  } else if (browserSocketManager) {
+    await browserSocketManager.disconnect();
+  }
 }
 
 export type { CreateSocketManagerOptions, SocketManager };

@@ -1,4 +1,4 @@
-import { flushChatCacheWrites, isBrowser, openChatCacheDB, withChatCacheStore } from "../../lib/indexed-db/open-chat-cache-db";
+import { flushChatCacheWrites, isBrowser, withChatCacheStore } from "../../lib/indexed-db/open-chat-cache-db";
 import type { PendingMessage } from "../../types";
 
 export type SendStatus = "waiting" | "sending" | "sent" | "failed" | "unknown";
@@ -15,12 +15,7 @@ const itemKey = (key: string, id: string | number) => `${prefixFor(key)}${encode
 
 export async function loadPendingQueue(key: string): Promise<SavedQueue | undefined> {
   await flushChatCacheWrites();
-  const db = await openChatCacheDB();
-  if (!db) return undefined;
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction("chat-cache", "readwrite");
-      const store = tx.objectStore("chat-cache");
+  const migration = withChatCacheStore("readwrite", (store) => {
       const request = store.get(key);
       request.onsuccess = () => {
         const legacy = request.result as SavedQueue | undefined;
@@ -34,11 +29,9 @@ export async function loadPendingQueue(key: string): Promise<SavedQueue | undefi
         }
         store.delete(key);
       };
-      tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(tx.error ?? new Error("기존 송신 큐 이전 실패"));
-      tx.onerror = () => reject(tx.error ?? new Error("기존 송신 큐 이전 실패"));
-    });
-  } finally { db.close(); }
+      return request;
+  });
+  await Promise.all([migration, flushChatCacheWrites()]);
   const prefix = prefixFor(key);
   const records = await withChatCacheStore<SavedRecord[]>("readonly", (store) => store.getAll(IDBKeyRange.bound(prefix, `${prefix}\uffff`)));
   return { key, items: (records ?? []).map(({ item }) => item).sort((a, b) => (a.queuedAt ?? (Date.parse(a.message.createdAt) || 0)) - (b.queuedAt ?? (Date.parse(b.message.createdAt) || 0))) };
