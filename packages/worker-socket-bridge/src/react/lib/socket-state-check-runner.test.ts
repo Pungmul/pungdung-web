@@ -78,7 +78,7 @@ function createRunner(overrides?: {
 }
 
 describe("createSocketStateCheckRunner", () => {
-  it("foreground 복귀 시 ping만 보고 healthy면 recovery를 호출하지 않는다", async () => {
+  it("foreground 복귀 시 healthy여도 연결을 교체한다", async () => {
     const { runStateCheck, checkConnectionState, runRecovery } = createRunner();
 
     runStateCheck({
@@ -90,7 +90,7 @@ describe("createSocketStateCheckRunner", () => {
       expect(checkConnectionState).toHaveBeenCalledTimes(1);
     });
 
-    expect(runRecovery).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(runRecovery).toHaveBeenCalledTimes(1));
   });
 
   it("heartbeat stale이면 forceRecreate로 recovery를 호출한다", async () => {

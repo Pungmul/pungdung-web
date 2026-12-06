@@ -16,6 +16,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+vi.mock("next-navigation-guard", () => ({ useNavigationGuard: () => ({ active: false }) }));
+
 describe("BOARD-014 | 게시글 작성 - 제목/본문 필수값 검증", () => {
   afterEach(() => {
     cleanup();

@@ -13,6 +13,7 @@ const SOCKET_RECONNECT_REASONS = new Set([
   "connection-failed",
   "socket-not-connected",
   "worker-recovery-timeout",
+  "socket-subscription-recovery-failed",
 ]);
 
 export function isSocketReconnectReason(reason: string): boolean {

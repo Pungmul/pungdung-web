@@ -5,6 +5,7 @@ import { extractTopic } from "./extract-topic";
 const COMMAND_PRIORITY: Record<CommandType, number> = {
   DISCONNECT: 0,
   CONNECT: 0,
+  RECONNECT: 0,
   PING: 0,
   SUBSCRIBE: 1,
   UNSUBSCRIBE: 2,
@@ -95,6 +96,7 @@ export function createPriorityDispatchQueue(
       if (
         !ready &&
         envelope.type !== "CONNECT" &&
+        envelope.type !== "RECONNECT" &&
         envelope.type !== "DISCONNECT"
       ) {
         queue.push({ priority, envelope });

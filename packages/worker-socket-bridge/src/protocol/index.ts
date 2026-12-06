@@ -34,6 +34,7 @@ export type SocketConnectionStatus = {
 /** Main → worker (or runtime) command envelope */
 export type CommandType =
   | "CONNECT"
+  | "RECONNECT"
   | "PING"
   | "SUBSCRIBE"
   | "UNSUBSCRIBE"
@@ -54,7 +55,10 @@ export type ResponseType =
   | "RETRYING";
 
 /** Promise settle이 필요한 command */
-export type RpcCommandType = Extract<CommandType, "CONNECT" | "DISCONNECT" | "PING" | "SUBSCRIBE" | "SEND_MESSAGE">;
+export type RpcCommandType = Extract<
+  CommandType,
+  "CONNECT" | "RECONNECT" | "DISCONNECT" | "PING" | "SUBSCRIBE" | "SEND_MESSAGE"
+>;
 
 /** fire-and-forget command */
 export type PostCommandType = Extract<CommandType, "UNSUBSCRIBE">;
@@ -93,6 +97,7 @@ export interface SubscriptionStatePayload {
   topic: string;
   status: SubscriptionStatus;
   error?: string;
+  transportGeneration?: number;
 }
 
 export type PublishStatus = "pending" | "published" | "error";
@@ -111,6 +116,7 @@ export interface MessagePayload {
 
 export interface SubscribedPayload {
   topic?: string;
+  transportGeneration?: number;
 }
 
 /** PING 응답에 포함되는 런타임 연결 probe 결과 */

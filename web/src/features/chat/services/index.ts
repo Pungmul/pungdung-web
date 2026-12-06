@@ -18,6 +18,7 @@ export * from "./chat-room/is-room-info-ready-for-entry-snapshot.service";
 export * from "./chat-room/resolve-entry-unread-count-hint.service";
 export * from "./chat-room/resolve-initial-chat-log-page-size.service";
 export * from "./chat-room/resolve-own-last-read-message-id-from-chat-room.service";
+export * from "./chat-room/should-open-chat-read-and-send-gate";
 export * from "./chat-room/update-chat-room-local-override-cache.service";
 export * from "./chat-room-list/merge-chat-room-list-with-cache.service";
 export * from "./chat-room-list/merge-room-list-socket-notification.service";

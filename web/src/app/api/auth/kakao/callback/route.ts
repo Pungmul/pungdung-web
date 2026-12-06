@@ -46,10 +46,9 @@ export async function GET(req: Request) {
         maxAge: 604800,
       });
 
-      return Response.redirect(
-        new URL(resolveLoginReturnPath(redirectURL), reqUrl).href,
-        302
-      );
+      const destination = new URL(resolveLoginReturnPath(redirectURL), reqUrl);
+      destination.searchParams.set("chatCacheLogin", "1");
+      return Response.redirect(destination.href, 302);
     }
 
     if (needRegister === "true" && signUpToken) {

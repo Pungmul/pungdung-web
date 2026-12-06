@@ -75,6 +75,11 @@ export class NoopSocketManager {
 
   async forceReconnect(_config: SocketConfig): Promise<void> {}
 
+  async recoverConnection(
+    _config?: SocketConfig,
+    _attempts?: number
+  ): Promise<void> {}
+
   async forceRecreateRuntime(_config: SocketConfig): Promise<void> {}
 
   async subscribe(

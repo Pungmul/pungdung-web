@@ -14,6 +14,7 @@ import type { SocketRuntime, SocketRuntimeMode } from "../types";
 
 export type CreateSocketRuntimeOptions = ResolveWorkerUrlsOptions & {
   sharedWorkerName?: string;
+  wrapRuntime?: (runtime: SocketRuntime) => SocketRuntime;
   fallbackChain?: SocketRuntimeMode[];
 };
 

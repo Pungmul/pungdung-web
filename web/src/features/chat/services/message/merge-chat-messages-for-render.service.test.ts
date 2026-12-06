@@ -40,6 +40,29 @@ const pendingTextMessage = (
 });
 
 describe("mergeChatMessagesForRender", () => {
+  it("복구 중 서버 페이지를 숨긴 동안에는 기존 캐시를 계속 표시한다", () => {
+    const cachedMessages = [textMessage(10, "2026-05-17T10:00:00Z")];
+    const rendered = mergeChatMessagesForRender({
+      cachedMessages,
+      socketMessages: [],
+      hasAuthoritativeSnapshot: true,
+    });
+    expect(rendered.map((message) => message.id)).toEqual([10]);
+  });
+  it("복구 후 이전 캐시는 불러온 서버 페이지 범위까지 스크롤했을 때만 표시한다", () => {
+    const cachedMessages = [textMessage(10, "2026-05-17T10:00:00Z")];
+    const latestPage = { messages: [textMessage(100, "2026-05-17T10:00:01Z")], hasMore: true, nextCursor: 100 };
+    const olderPage = { messages: [textMessage(10, "2026-05-17T10:00:00Z")], hasMore: false, nextCursor: null };
+    const render = (pages: ChatLogCursorPage[]) => mergeChatMessagesForRender({
+      cachedMessages,
+      infiniteData: { pages, pageParams: pages.map(() => undefined) },
+      socketMessages: [],
+      hasAuthoritativeSnapshot: true,
+    }).map((message) => message.id);
+
+    expect(render([latestPage])).toEqual([100]);
+    expect(render([latestPage, olderPage])).toEqual([10, 100]);
+  });
   it("id 기준으로 dedupe 하면서 최신 소스(socket)가 이전 소스 값을 override하고 시간순으로 정렬한다", () => {
     const cachedMessages: Message[] = [
       textMessage(1, "2026-05-17T10:00:01.000Z", { content: "cached" }),
@@ -122,6 +145,7 @@ describe("mergeChatMessagesForRender", () => {
       textMessage(11, "2026-05-17T10:00:01.000Z", {
         senderUsername: "me",
         content: "same-content",
+        clientId: "client-shadowed",
       }),
     ];
 
@@ -131,8 +155,7 @@ describe("mergeChatMessagesForRender", () => {
       clientId: "client-shadowed",
       createdAt: "2026-05-17T10:00:00.500Z",
     });
-    const { clientId: _removedClientId, ...shadowedPending } =
-      shadowedWithClientId;
+    const shadowedPending = shadowedWithClientId;
 
     const remainingPending = pendingTextMessage({
       id: "pending-keep",

@@ -8,6 +8,7 @@ const mockState = vi.hoisted(() => ({
     activate: ReturnType<typeof vi.fn>;
     deactivate: ReturnType<typeof vi.fn>;
     subscribe: ReturnType<typeof vi.fn>;
+    watchForReceipt: ReturnType<typeof vi.fn>;
     publish: ReturnType<typeof vi.fn>;
     options: Record<string, unknown>;
   }>,
@@ -27,9 +28,13 @@ vi.mock("@stomp/stompjs", () => {
   class MockClient {
     connected = false;
     options: Record<string, unknown>;
-    activate = vi.fn();
+    activate = vi.fn(() => {
+      const factory = this.options.webSocketFactory;
+      if (typeof factory === "function") factory();
+    });
     deactivate = vi.fn();
     subscribe = vi.fn(() => ({ unsubscribe: vi.fn() }));
+    watchForReceipt = vi.fn();
     publish = vi.fn();
 
     constructor(options: Record<string, unknown>) {
@@ -79,7 +84,14 @@ describe("create-stomp-session", () => {
       data: { topic: "/topic/a" },
     });
 
-    expect(client.subscribe).toHaveBeenCalledWith("/topic/a", expect.any(Function));
+    expect(client.subscribe).toHaveBeenCalledWith(
+      "/topic/a",
+      expect.any(Function),
+      expect.objectContaining({ receipt: expect.any(String) })
+    );
+    expect(emit).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "SUBSCRIBED" })
+    );
 
     session.handleCommand({ type: "DISCONNECT" });
     expect(client.deactivate).toHaveBeenCalledTimes(1);
@@ -88,8 +100,27 @@ describe("create-stomp-session", () => {
       data: {
         phase: "disconnected",
         isConnected: false,
+        transportGeneration: 1,
       },
     });
+  });
+
+  it("creates a fresh SockJS transport for each STOMP connection attempt", () => {
+    const session = createStompSession(vi.fn());
+    session.handleCommand({
+      type: "CONNECT",
+      data: { url: "https://socket.example/ws" },
+    });
+
+    const client = mockState.clientInstances[0];
+    const factory = client.options.webSocketFactory;
+    expect(factory).toBeTypeOf("function");
+    if (typeof factory !== "function") throw new Error("Missing socket factory");
+    const nextSocket = factory();
+
+    expect(mockState.sockJsInstances).toHaveLength(2);
+    expect(nextSocket).not.toBe(mockState.sockJsInstances[0]);
+    expect(session.getConnectionProbe().webSocketReadyState).toBe(nextSocket.readyState);
   });
 
   it("should set failed phase when onWebSocketError fires", () => {
@@ -118,6 +149,7 @@ describe("create-stomp-session", () => {
         phase: "failed",
         isConnected: false,
         error: "ws-failed",
+        transportGeneration: 1,
       },
     });
   });
@@ -185,6 +217,7 @@ describe("create-stomp-session", () => {
         phase: "failed",
         isConnected: false,
         error: "heartbeat-lost",
+        transportGeneration: 1,
       },
     });
   });
@@ -205,6 +238,7 @@ describe("create-stomp-session", () => {
       data: {
         topic: "/topic/retry",
         status: "pending",
+        transportGeneration: 0,
       },
     });
     expect(emit).toHaveBeenCalledWith({
@@ -216,5 +250,90 @@ describe("create-stomp-session", () => {
         reason: SOCKET_NOT_CONNECTED_REASON,
       },
     });
+  });
+
+  function connectAndCaptureReceipts() {
+    const emit = vi.fn();
+    const session = createStompSession(emit);
+    session.handleCommand({
+      type: "CONNECT",
+      data: { url: "https://socket.example/ws" },
+    });
+    const client = mockState.clientInstances[0];
+    client.connected = true;
+    const receipts = new Map<string, () => void>();
+    client.watchForReceipt.mockImplementation((receiptId: string, callback: () => void) => {
+      receipts.set(receiptId, callback);
+    });
+    return { emit, session, client, receipts };
+  }
+
+  it("marks a topic subscribed only after the current connection receipt", () => {
+    const { emit, session, client, receipts } = connectAndCaptureReceipts();
+
+    session.handleCommand({
+      type: "SUBSCRIBE",
+      commandId: "cmd-a",
+      data: { topic: "/topic/a" },
+    });
+    session.handleCommand({
+      type: "SUBSCRIBE",
+      commandId: "cmd-b",
+      data: { topic: "/topic/a" },
+    });
+
+    expect(client.subscribe).toHaveBeenCalledOnce();
+    expect(emit.mock.calls.some((call) => call[0]?.type === "SUBSCRIBED")).toBe(false);
+
+    const receiptId = client.subscribe.mock.calls[0]?.[2].receipt as string;
+    receipts.get(receiptId)?.();
+
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "SUBSCRIBED", commandId: "cmd-a" })
+    );
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "SUBSCRIBED", commandId: "cmd-b" })
+    );
+  });
+
+  it("ignores a receipt from a replaced subscription", () => {
+    const { emit, session, client, receipts } = connectAndCaptureReceipts();
+    session.handleCommand({
+      type: "SUBSCRIBE",
+      commandId: "cmd-a",
+      data: { topic: "/topic/a" },
+    });
+    const firstReceipt = client.subscribe.mock.calls[0]?.[2].receipt as string;
+    const onConnect = client.options.onConnect as () => void;
+    onConnect();
+    const secondReceipt = client.subscribe.mock.calls[1]?.[2].receipt as string;
+
+    receipts.get(firstReceipt)?.();
+    expect(emit.mock.calls.some((call) => call[0]?.type === "SUBSCRIBED")).toBe(false);
+
+    receipts.get(secondReceipt)?.();
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "SUBSCRIBED", commandId: "cmd-a" })
+    );
+  });
+
+  it("does not confirm a topic after unsubscribe", () => {
+    const { emit, session, client, receipts } = connectAndCaptureReceipts();
+    session.handleCommand({
+      type: "SUBSCRIBE",
+      commandId: "cmd-a",
+      data: { topic: "/topic/a" },
+    });
+    session.handleCommand({
+      type: "UNSUBSCRIBE",
+      data: { topic: "/topic/a" },
+    });
+    const receiptId = client.subscribe.mock.calls[0]?.[2].receipt as string;
+    receipts.get(receiptId)?.();
+
+    expect(emit.mock.calls.some((call) => call[0]?.type === "SUBSCRIBED")).toBe(false);
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "ERROR", commandId: "cmd-a" })
+    );
   });
 });

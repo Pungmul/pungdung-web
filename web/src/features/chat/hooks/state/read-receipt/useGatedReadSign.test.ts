@@ -67,6 +67,16 @@ function useEntryReadWithGatedReadSign({
 }
 
 describe("useGatedReadSign", () => {
+  it("복귀 동기화 주기가 바뀌면 새 서버 읽음 위치를 스냅샷한다", () => {
+    const { result, rerender } = renderHook(
+      ({ cycle, room }) => useEntryReadSnapshot("room-a", room, "me", [message(10)], true, undefined, 0, cycle),
+      { initialProps: { cycle: 0, room: chatRoomData } }
+    );
+    expect(result.current.entryLastReadMessageId).toBe(1);
+    const updated = { ...chatRoomData, userInitReadList: [{ userId: 1, lastReadMessageId: 7 }] } as unknown as ChatRoom;
+    rerender({ cycle: 1, room: updated });
+    expect(result.current.entryLastReadMessageId).toBe(7);
+  });
   it("snapshot 전에는 publish되지 않는다", () => {
     const readSign = vi.fn<ReadSignFn>();
     const coordRef = { current: createEntryReadSignCoord("room-a") };

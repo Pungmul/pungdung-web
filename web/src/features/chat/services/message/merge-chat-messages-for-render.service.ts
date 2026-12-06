@@ -2,6 +2,7 @@ import type { InfiniteData } from "@tanstack/react-query";
 
 import { removePendingMessagesShadowedByConfirmed } from "./reconcile-pending-messages.service";
 import { sortMessagesOldestFirst } from "../../lib/message/compare-message-order";
+import { toNumericMessageId } from "../../lib/message/parse-message-id";
 import type {
   ChatLogCursorPage,
   ChatRoom,
@@ -15,6 +16,7 @@ interface MergeChatMessagesForRenderParams {
   infiniteData?: InfiniteData<ChatLogCursorPage, unknown>;
   socketMessages: Message[];
   pendingMessages?: PendingMessage[];
+  hasAuthoritativeSnapshot?: boolean;
 }
 
 /**
@@ -27,10 +29,22 @@ export function mergeChatMessagesForRender({
   infiniteData,
   socketMessages,
   pendingMessages = [],
+  hasAuthoritativeSnapshot = false,
 }: MergeChatMessagesForRenderParams) {
   const messageMap = new Map<string, Message>();
 
+  const loadedIds = infiniteData?.pages.flatMap((page) => page.messages)
+    .map((message) => toNumericMessageId(message.id))
+    .filter((id): id is number => id !== null) ?? [];
+  const oldestLoadedId = loadedIds.length > 0 ? Math.min(...loadedIds) : null;
+  const inLoadedWindow = (message: Message) => {
+    if (!hasAuthoritativeSnapshot || !infiniteData) return true;
+    const id = toNumericMessageId(message.id);
+    return oldestLoadedId !== null && id !== null && id >= oldestLoadedId;
+  };
+
   for (const msg of cachedMessages) {
+    if (!inLoadedWindow(msg)) continue;
     messageMap.set(String(msg.id), msg);
   }
 
@@ -44,11 +58,13 @@ export function mergeChatMessagesForRender({
 
   if (chatRoomData?.messageList?.list) {
     for (const msg of chatRoomData.messageList.list) {
+      if (!inLoadedWindow(msg)) continue;
       messageMap.set(String(msg.id), msg);
     }
   }
 
   for (const msg of socketMessages) {
+    if (!inLoadedWindow(msg) && oldestLoadedId !== null) continue;
     messageMap.set(String(msg.id), msg);
   }
 

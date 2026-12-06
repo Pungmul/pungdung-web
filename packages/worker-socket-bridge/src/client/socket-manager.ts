@@ -1,4 +1,5 @@
 import { ConnectionStatusStore } from "./connection-status-store";
+import { runSubscriptionRecovery, SUBSCRIPTION_RECOVERY_ATTEMPT_MS, withTimeout } from "./subscription-recovery";
 import { SocketConnectionLifecycle } from "./socket-connection";
 import {
   type SocketConnectionStateCheck,
@@ -58,6 +59,10 @@ export class SocketManager {
   private readonly pushHandler: SocketPushHandler;
   private readonly connection: SocketConnectionLifecycle;
   private recoveryVersion = 0;
+  private recoveryToken = 0;
+  private recoveryPromise: Promise<void> | null = null;
+  private recoveryController: AbortController | null = null;
+  private readonly pendingTopicTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private idleDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: CreateSocketManagerOptions = {}) {
@@ -71,17 +76,28 @@ export class SocketManager {
     let snapshotStore: SocketSnapshotStore;
     this.connectionStatusStore = new ConnectionStatusStore(
       { phase: "idle", isConnected: false },
-      () => snapshotStore.notifyStateSubscriptions()
+      () => {
+        snapshotStore.notifyStateSubscriptions();
+        this.syncPendingTopicTimers();
+      }
     );
     this.subscriptions = new SocketSubscriptions({
       topicBuffer: this.topicBuffer,
       hasRuntime: () => this.connection.hasRuntime(),
       ensureConnected: () => this.connection.ensureConnected(),
       invokeSubscribe: async (topic) => {
-        await this.bridge.invoke("SUBSCRIBE", { topic });
+        try {
+          await withTimeout(this.bridge.invoke("SUBSCRIBE", { topic }), SUBSCRIPTION_RECOVERY_ATTEMPT_MS);
+        } catch (error) {
+          if (this.subscriptions.getTopicListenerCount(topic) === 0 || !this.connection.getLastConnectConfig()) throw error;
+          await this.recoverConnection(undefined, 1);
+        }
       },
       postUnsubscribe: (topic) => this.bridge.post("UNSUBSCRIBE", { topic }),
-      onStateChanged: () => snapshotStore.notifyStateSubscriptions(),
+      onStateChanged: () => {
+        snapshotStore.notifyStateSubscriptions();
+        this.syncPendingTopicTimers();
+      },
       touchInboundMessageActivity: () => this.probe.touchInboundMessageActivity(),
       onListenerTopicCountChanged: () => this.syncIdleDisconnectTimer(),
     });
@@ -102,10 +118,10 @@ export class SocketManager {
     this.connection = new SocketConnectionLifecycle({
       managerOptions: this.managerOptions,
       invokeCommand: (command, payload) =>
-        command === "CONNECT"
-          ? this.bridge.invoke("CONNECT", payload as SocketConfig)
-          : this.bridge.invoke("SUBSCRIBE", payload as { topic: string }),
-      postDisconnect: () => this.bridge.invoke("DISCONNECT").then(() => undefined),
+        command === "SUBSCRIBE"
+          ? this.bridge.invoke("SUBSCRIBE", payload as { topic: string })
+          : this.bridge.invoke(command, payload as SocketConfig),
+      postDisconnect: (forceLogout) => this.bridge.invoke("DISCONNECT", forceLogout ? { forceLogout: true } : undefined).then(() => undefined),
       rejectAllPendingRpc: (error) => this.bridge.rejectAll(error),
       getPendingRpcSize: () => this.bridge.pending.size(),
       getConnectionStatus: () => this.connectionStatusStore.get(),
@@ -115,7 +131,10 @@ export class SocketManager {
       subscriptions: this.subscriptions,
       probe: this.probe,
       topicBufferClear: () => this.topicBuffer.clear(),
-      onStateChanged: () => this.snapshotStore.notifyStateSubscriptions(),
+      onStateChanged: () => {
+        this.snapshotStore.notifyStateSubscriptions();
+        this.syncPendingTopicTimers();
+      },
       onRuntimeReady: (runtime) => this.attachRuntimeHandler(runtime),
     });
     this.pushHandler = new SocketPushHandler({
@@ -127,7 +146,10 @@ export class SocketManager {
       invalidateTransportProbeCache: () => this.probe.invalidateTransportProbeCache(),
       onTransportRecoveryRequired: (signal) =>
         this.notifyTransportFailure(signal),
-      onStateChanged: () => this.snapshotStore.notifyStateSubscriptions(),
+      onStateChanged: () => {
+        this.snapshotStore.notifyStateSubscriptions();
+        this.syncPendingTopicTimers();
+      },
     });
     this.bridge = createSocketBridge({
       dispatch: (envelope) => {
@@ -217,12 +239,12 @@ export class SocketManager {
     }
   }
 
-  markRecoveryFailed(): void {
-    if (!this.connectionStatusStore.get().isConnected) {
+  markRecoveryFailed(reason = "worker-recovery-timeout"): void {
+    if (reason === "socket-subscription-recovery-failed" || !this.connectionStatusStore.get().isConnected) {
       this.connectionStatusStore.update({
         phase: "failed",
         isConnected: false,
-        error: "worker-recovery-timeout",
+        error: reason,
       });
     }
   }
@@ -231,9 +253,55 @@ export class SocketManager {
     return this.connection.forceReconnect(config);
   }
 
+  async recoverConnection(
+    config?: SocketConfig,
+    attempts = 2
+  ): Promise<void> {
+    const resolved = config ?? this.connection.getLastConnectConfig();
+    if (!resolved) {
+      return;
+    }
+    if (this.recoveryPromise) {
+      return this.recoveryPromise;
+    }
+
+    const controller = new AbortController();
+    this.recoveryController = controller;
+    const task = runSubscriptionRecovery({
+      attempts,
+      signal: controller.signal,
+      attempt: () => {
+        const token = ++this.recoveryToken;
+        return this.connection.replaceAndConfirmSubscriptions(
+          resolved,
+          () => token === this.recoveryToken
+        );
+      },
+    }).catch((error: unknown) => {
+      if (this.recoveryController !== controller) throw error;
+      this.recoveryToken += 1;
+      this.bridge.rejectAll(error);
+      this.markRecoveryFailed("socket-subscription-recovery-failed");
+      throw error;
+    });
+
+    this.recoveryPromise = task.finally(() => {
+      if (this.recoveryController === controller) {
+        this.recoveryController = null;
+        this.recoveryPromise = null;
+      }
+    });
+    return this.recoveryPromise;
+  }
+
   async forceRecreateRuntime(config: SocketConfig): Promise<void> {
     this.recoveryVersion += 1;
-    return this.connection.forceRecreateRuntime(config);
+    this.recoveryToken += 1;
+    this.recoveryController?.abort();
+    this.recoveryController = null;
+    this.recoveryPromise = null;
+    this.connection.recreateRuntime(config);
+    return this.recoverConnection(config);
   }
 
   async subscribe(topic: string, callback: (data: unknown) => void): Promise<SocketListener> {
@@ -259,9 +327,36 @@ export class SocketManager {
     });
   }
 
-  async disconnect(): Promise<void> {
+  async disconnect(forceLogout = false, fallbackConfig?: SocketConfig): Promise<void> {
+    this.recoveryToken += 1;
+    this.recoveryController?.abort();
+    this.recoveryController = null;
+    this.recoveryPromise = null;
     this.clearIdleDisconnectTimer();
-    await this.connection.disconnect();
+    this.pendingTopicTimers.forEach((timer) => clearTimeout(timer));
+    this.pendingTopicTimers.clear();
+    await this.connection.disconnect(forceLogout, fallbackConfig);
+  }
+
+  private syncPendingTopicTimers(): void {
+    const connected = this.connectionStatusStore.get().isConnected;
+    const pending = new Set(connected ? this.subscriptions.getActiveTopics().filter((topic) => this.subscriptions.getTopicStatus(topic) === "pending") : []);
+    for (const [topic, timer] of this.pendingTopicTimers) {
+      if (!pending.has(topic)) {
+        clearTimeout(timer);
+        this.pendingTopicTimers.delete(topic);
+      }
+    }
+    for (const topic of pending) {
+      if (this.pendingTopicTimers.has(topic)) continue;
+      const timer = setTimeout(() => {
+        this.pendingTopicTimers.delete(topic);
+        if (this.connectionStatusStore.get().isConnected && this.subscriptions.getTopicListenerCount(topic) > 0 && this.subscriptions.getTopicStatus(topic) === "pending") {
+          void this.recoverConnection(undefined, 1).catch(() => undefined);
+        }
+      }, SUBSCRIPTION_RECOVERY_ATTEMPT_MS);
+      this.pendingTopicTimers.set(topic, timer);
+    }
   }
 
   private syncIdleDisconnectTimer(): void {
@@ -305,7 +400,9 @@ export class SocketManager {
   }
 
   private attachRuntimeHandler(runtime: SocketRuntime | null): void {
+    this.pushHandler.resetTransportGeneration();
     runtime?.setMessageHandler((response) => {
+      if (this.connection.getRuntime() !== runtime) return;
       this.bridge.handleResponse(response);
     });
   }

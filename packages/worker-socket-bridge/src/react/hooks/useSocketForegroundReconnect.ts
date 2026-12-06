@@ -60,7 +60,7 @@ export function useSocketForegroundReconnect(
     const session = createSocketReconnectSession(
       (config) => socket.forceRecreateRuntime(config),
       () => socket.ensureWorkerAlive(),
-      (config) => socket.forceReconnect(config),
+      (config) => socket.recoverConnection(config),
       (checkOptions) =>
         checkOptions.trigger === "foreground"
           ? socket.checkConnectionState(undefined, [100, 200, 300])

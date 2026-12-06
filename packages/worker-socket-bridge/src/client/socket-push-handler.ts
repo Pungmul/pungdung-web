@@ -17,6 +17,8 @@ import type {
 import type { SocketSubscriptions } from "./socket-subscriptions";
 
 export class SocketPushHandler {
+  private acceptedTransportGeneration = 0;
+
   constructor(
     private readonly deps: {
       subscriptions: SocketSubscriptions;
@@ -33,11 +35,18 @@ export class SocketPushHandler {
     }
   ) {}
 
+  resetTransportGeneration(): void {
+    this.acceptedTransportGeneration = 0;
+  }
+
   handlePush(response: ResponseEnvelope): void {
     const { type, data, error } = response;
 
     switch (type) {
       case "CONNECTED":
+        if (!this.noteTransportGeneration(data)) {
+          break;
+        }
         this.deps.updateConnectionStatus({
           phase: "connected",
           isConnected: true,
@@ -75,6 +84,9 @@ export class SocketPushHandler {
   }
 
   applyConnectionState(data: unknown): void {
+    if (!this.noteTransportGeneration(data)) {
+      return;
+    }
     const payload = data as ConnectionStatePayload;
     const isConnected = Boolean(payload.isConnected);
     this.deps.updateConnectionStatus({
@@ -106,6 +118,9 @@ export class SocketPushHandler {
   }
 
   applySubscribedState(data: unknown): void {
+    if (!this.noteTransportGeneration(data)) {
+      return;
+    }
     const payload = data as { topic?: string };
     if (!payload?.topic) {
       return;
@@ -115,7 +130,7 @@ export class SocketPushHandler {
   }
 
   applySubscriptionState(data: SubscriptionStatePayload): void {
-    if (!data?.topic) {
+    if (!this.noteTransportGeneration(data) || !data?.topic) {
       return;
     }
 
@@ -135,5 +150,23 @@ export class SocketPushHandler {
 
   dispatchMessage(data: MessagePayload): void {
     this.deps.subscriptions.dispatchMessage(data);
+  }
+
+  private noteTransportGeneration(data: unknown): boolean {
+    if (!data || typeof data !== "object" || !("transportGeneration" in data)) {
+      return true;
+    }
+    const generation = (data as { transportGeneration?: unknown }).transportGeneration;
+    if (typeof generation !== "number") {
+      return true;
+    }
+    if (generation < this.acceptedTransportGeneration) {
+      return false;
+    }
+    if (generation > this.acceptedTransportGeneration) {
+      this.acceptedTransportGeneration = generation;
+      this.deps.subscriptions.invalidateReadyTopics();
+    }
+    return true;
   }
 }

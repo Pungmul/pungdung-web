@@ -43,7 +43,7 @@ describe("socket-chat-incoming.service", () => {
     expect(normalized.content).toBeNull();
   });
 
-  it("removePendingMatchedBySocketTextEcho는 내 텍스트 에코와 content가 같을 때만 한 건 제거한다", () => {
+  it("clientId가 없는 과거 메시지는 내용이 같아도 전송 중 항목을 제거하지 않는다", () => {
     const pending: PendingMessage[] = [
       {
         id: "p1",
@@ -75,8 +75,7 @@ describe("socket-chat-incoming.service", () => {
       chatRoomUUID: "r",
     });
     const next = removePendingMatchedBySocketTextEcho(pending, socket, "me");
-    expect(next).toHaveLength(1);
-    expect(next[0]?.content).toBe("b");
+    expect(next).toEqual(pending);
   });
 
   it("다른 유저 메시지면 pending을 건드리지 않는다", () => {

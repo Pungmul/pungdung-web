@@ -10,7 +10,7 @@ import {
   resetEntryReadSignCoord,
 } from "./entry-read-sign-coord";
 
-export function useEntryReadSignRuntime(roomId: string): {
+export function useEntryReadSignRuntime(roomId: string, snapshotCycle = 0): {
   coordRef: EntryReadSignCoordRef;
   gate: EntryReadSignGate;
 } {
@@ -19,7 +19,7 @@ export function useEntryReadSignRuntime(roomId: string): {
 
   useLayoutEffect(() => {
     resetEntryReadSignCoord(coordRef, roomId);
-  }, [roomId]);
+  }, [roomId, snapshotCycle]);
 
   return { coordRef, gate };
 }

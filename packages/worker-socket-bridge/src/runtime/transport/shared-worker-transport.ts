@@ -2,6 +2,7 @@ import type { CommandEnvelope, ResponseEnvelope } from "../../protocol";
 import type { WorkerTransport } from "../types";
 
 const SHARED_WORKER_URL = "/socket-worker.js";
+export const SHARED_WORKER_GENERATION_KEY = "pungdung:socket-worker-generation";
 
 export class SharedWorkerTransport implements WorkerTransport {
   readonly mode = "shared" as const;
@@ -15,8 +16,11 @@ export class SharedWorkerTransport implements WorkerTransport {
     url: string = SHARED_WORKER_URL,
     name?: string
   ): SharedWorkerTransport {
-    const worker = name
-      ? new SharedWorker(url, { name })
+    let generation: string | null = null;
+    try { generation = localStorage.getItem(SHARED_WORKER_GENERATION_KEY); } catch {}
+    const workerName = generation ? `${name ?? ""}:${generation}` : name;
+    const worker = workerName
+      ? new SharedWorker(url, { name: workerName })
       : new SharedWorker(url);
 
     return new SharedWorkerTransport(worker);
@@ -29,6 +33,11 @@ export class SharedWorkerTransport implements WorkerTransport {
   setMessageHandler(handler: (response: ResponseEnvelope) => void): void {
     this.clearMessageHandler();
     this.messageListener = (event: MessageEvent) => {
+      const data: unknown = event.data?.data;
+      if (event.data?.type === "DISCONNECTED" && data && typeof data === "object" &&
+          "replacementWorkerName" in data && typeof data.replacementWorkerName === "string") {
+        try { localStorage.setItem(SHARED_WORKER_GENERATION_KEY, data.replacementWorkerName); } catch {}
+      }
       handler(event.data as ResponseEnvelope);
     };
     this.sharedWorker.port.addEventListener("message", this.messageListener);

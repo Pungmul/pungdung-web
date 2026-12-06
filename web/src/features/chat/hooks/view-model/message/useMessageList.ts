@@ -16,6 +16,7 @@ interface UseMessageListProps {
   infiniteData?: InfiniteData<ChatLogCursorPage, unknown> | undefined;
   socketMessages: Message[];
   pendingMessages?: PendingMessage[];
+  hasAuthoritativeSnapshot?: boolean;
 }
 
 export const useMessageList = ({
@@ -24,6 +25,7 @@ export const useMessageList = ({
   infiniteData,
   socketMessages,
   pendingMessages = [],
+  hasAuthoritativeSnapshot = false,
 }: UseMessageListProps) => {
   return useMemo(
     () =>
@@ -33,6 +35,7 @@ export const useMessageList = ({
         ...(infiniteData !== undefined ? { infiniteData } : {}),
         socketMessages,
         pendingMessages,
+        hasAuthoritativeSnapshot,
       }),
     [
       cachedMessages,
@@ -40,6 +43,7 @@ export const useMessageList = ({
       infiniteData,
       socketMessages,
       pendingMessages,
+      hasAuthoritativeSnapshot,
     ]
   );
 };

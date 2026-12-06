@@ -14,6 +14,7 @@ import {
   createSocketContractError,
   reportAppError,
 } from "@/core/config/report-app-error";
+import { recordChatRecoveryEvent } from "@/core/dev/chat-recovery-test/chat-recovery-trace";
 
 import { myPageQueries } from "@/features/my-page";
 
@@ -50,6 +51,7 @@ export type ReadSignTimelineMessagesRef = RefObject<
 
 type UseRoomReadSocketOptions = {
   timelineMessagesRef?: ReadSignTimelineMessagesRef;
+  readBlockedRef?: RefObject<boolean>;
 };
 
 type RoomReadSignRuntime = {
@@ -105,8 +107,8 @@ export function useRoomReadSocket(
   runtimeRef.current.myUserId = myUserId;
 
   const canSendNow = useCallback(() => {
-    return isConnected && runtimeRef.current.pageVisible;
-  }, [isConnected]);
+    return isConnected && runtimeRef.current.pageVisible && !options?.readBlockedRef?.current;
+  }, [isConnected, options?.readBlockedRef]);
 
   const resolvePublishTargetMessageId = useCallback(() => {
     const runtime = runtimeRef.current;
@@ -136,6 +138,10 @@ export function useRoomReadSocket(
 
     const topic = `/pub/chat/read/${roomId}`;
     const payload = buildReadSignPublishPayload(roomId, targetMessageId);
+    recordChatRecoveryEvent({
+      kind: "read.request",
+      detail: { roomId, upToMessageId: targetMessageId },
+    });
 
     logReadSignDebug("publish.attempt", {
       roomId,

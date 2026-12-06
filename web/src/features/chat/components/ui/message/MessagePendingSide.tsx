@@ -62,8 +62,9 @@ export function MessagePendingSide({
   }
 
   return (
-    <div className="flex flex-row gap-2">
-      <button
+    <div className="flex flex-row items-center gap-2">
+      {message.imageUnavailable && <span className="text-[11px] text-grey-500">사진을 다시 선택해 주세요</span>}
+      {!message.imageUnavailable && <button
         type="button"
         aria-label="이미지 다시 보내기"
         className="flex size-4 cursor-pointer items-center justify-center border-0 bg-transparent p-0"
@@ -72,7 +73,7 @@ export function MessagePendingSide({
         }}
       >
         <PaperAirplaneIcon className="size-full text-[#ff6767]" />
-      </button>
+      </button>}
       <button
         type="button"
         aria-label="메시지 삭제"

@@ -31,7 +31,8 @@ export class SocketRuntimeFallbackController {
     this.fallbackChain =
       options.fallbackChain ?? getDefaultRuntimeFallbackChain();
     const initialMode = this.fallbackChain[this.chainIndex]!;
-    this.currentRuntime = createSocketRuntime(initialMode, options);
+    const runtime = createSocketRuntime(initialMode, options);
+    this.currentRuntime = options.wrapRuntime?.(runtime) ?? runtime;
     options.onRuntimeChange?.(this.currentRuntime.mode);
   }
 
@@ -52,7 +53,8 @@ export class SocketRuntimeFallbackController {
       return null;
     }
 
-    this.currentRuntime = createSocketRuntime(nextMode, this.options);
+    const runtime = createSocketRuntime(nextMode, this.options);
+    this.currentRuntime = this.options.wrapRuntime?.(runtime) ?? runtime;
     this.options.onRuntimeChange?.(this.currentRuntime.mode);
     return this.currentRuntime;
   }

@@ -83,6 +83,20 @@ describe("useSyncChatRoomFocusOnRoomId", () => {
     expect(useChatRoomStore.getState().focusingRoomId).toBeNull();
   });
 
+  it("화면 동기화 전에는 미읽음 수를 유지한다", () => {
+    const queryClient = new QueryClient();
+    const roomListKey = chatQueries.roomList().queryKey;
+    queryClient.setQueryData(roomListKey, [createRoom()]);
+    const { rerender } = renderHook(
+      ({ ready }) => useSyncChatRoomFocusOnRoomId("room-1", ready),
+      { wrapper: createWrapper(queryClient), initialProps: { ready: false } }
+    );
+    expect(queryClient.getQueryData<ChatRoomListItem[]>(roomListKey)?.[0]?.unreadCount).toBe(3);
+    expect(useChatRoomStore.getState().focusingRoomId).toBeNull();
+    rerender({ ready: true });
+    expect(queryClient.getQueryData<ChatRoomListItem[]>(roomListKey)?.[0]?.unreadCount).toBe(0);
+  });
+
   it("cleanup이 늦게 실행되어도 이미 다른 방으로 바뀐 focus는 지우지 않는다", () => {
     const queryClient = new QueryClient();
 

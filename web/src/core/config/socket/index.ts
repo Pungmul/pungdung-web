@@ -8,6 +8,7 @@ export {
 export type { CreateSocketManagerOptions, SocketManager } from "./socketManager";
 export {
   defaultSocketManagerOptions,
+  disconnectSocketManager,
   getSocketManager,
   makeSocketManager,
 } from "./socketManager";

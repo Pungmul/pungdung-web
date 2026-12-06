@@ -12,16 +12,18 @@ import { isSameMessageArray } from "../message/is-same-message-array.service";
 export function mergeIndexedDBMessagesWithQueries(
   cachedAll: Message[],
   fromInfinite: Message[],
-  fromRoom: Message[]
+  fromRoom: Message[],
+  fromSocket: Message[] = []
 ): Message[] {
   if (
     isSameMessageArray(cachedAll, fromInfinite) &&
-    isSameMessageArray(cachedAll, fromRoom)
+    isSameMessageArray(cachedAll, fromRoom) &&
+    fromSocket.length === 0
   ) {
     return cachedAll;
   }
 
-  const merged = [...cachedAll, ...fromInfinite, ...fromRoom];
+  const merged = [...cachedAll, ...fromInfinite, ...fromRoom, ...fromSocket];
   if (!merged.length) return [];
 
   const dedupedById = new Map<string, Message>();

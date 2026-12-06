@@ -20,7 +20,10 @@ type UseMergedChatRoomMessagesCacheParams = {
   idbOldestCursor: number | null;
   roomData: ChatRoom | undefined;
   infiniteData: InfiniteData<ChatLogCursorPage, unknown> | undefined;
+  socketMessages?: Message[];
 };
+
+const EMPTY_MESSAGES: Message[] = [];
 
 /**
  * IDB, room detail, infinite query에서 온 메시지를 렌더 가능한 단일 목록으로 병합한다.
@@ -36,6 +39,7 @@ export function useMergedChatRoomMessagesCache({
   idbOldestCursor,
   roomData,
   infiniteData,
+  socketMessages = EMPTY_MESSAGES,
 }: UseMergedChatRoomMessagesCacheParams) {
   const [mergedAllMessages, setMergedAllMessages] = useState<Message[]>([]);
   const lastPersistedOldestCursorRef = useRef<number | null>(null);
@@ -64,9 +68,10 @@ export function useMergedChatRoomMessagesCache({
   // Effect A: merge → setMergedAllMessages only (no IDB)
   useEffect(() => {
     const sorted = mergeIndexedDBMessagesWithQueries(
-      mergedAllMessages,
+      mergedAllMessages.filter((message) => message.chatRoomUUID === roomId),
       infiniteData?.pages?.flatMap((page) => page.messages) ?? [],
-      roomData?.messageList?.list ?? []
+      roomData?.messageList?.list ?? [],
+      socketMessages.filter((message) => message.chatRoomUUID === roomId)
     );
 
     if (!sorted.length) return;
@@ -74,15 +79,16 @@ export function useMergedChatRoomMessagesCache({
     if (!isSameMessageArray(mergedAllMessages, sorted)) {
       setMergedAllMessages(sorted);
     }
-  }, [mergedAllMessages, infiniteData, roomData]);
+  }, [mergedAllMessages, infiniteData, roomData, roomId, socketMessages]);
 
   // Effect B: persist to IndexedDB when messages/cursor change
   useEffect(() => {
-    if (!mergedAllMessages.length) return;
+    const roomMessages = mergedAllMessages.filter((message) => message.chatRoomUUID === roomId);
+    if (!roomMessages.length) return;
 
     const messagesChanged = !isSameMessageArray(
       lastPersistedMessagesRef.current,
-      mergedAllMessages
+      roomMessages
     );
     const cursorChanged =
       lastPersistedOldestCursorRef.current !== oldestCursorForCache;
@@ -92,15 +98,15 @@ export function useMergedChatRoomMessagesCache({
     }
 
     const newestMessageId =
-      resolveLatestNumericMessageIdFromList(mergedAllMessages);
+      resolveLatestNumericMessageIdFromList(roomMessages);
     const now = Date.now();
     lastPersistedOldestCursorRef.current = oldestCursorForCache;
-    lastPersistedMessagesRef.current = mergedAllMessages;
+    lastPersistedMessagesRef.current = roomMessages;
 
     void setChatRoomMessagesCache({
       key: `${CHAT_ROOM_MESSAGES_CACHE_KEY_PREFIX}${roomId}`,
       roomId,
-      messages: mergedAllMessages,
+      messages: roomMessages,
       updatedAt: now,
       validatedAt: now,
       oldestCursor: oldestCursorForCache,

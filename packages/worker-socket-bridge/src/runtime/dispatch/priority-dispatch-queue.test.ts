@@ -3,6 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import { createPriorityDispatchQueue } from "./priority-dispatch-queue";
 
 describe("createPriorityDispatchQueue", () => {
+  it("준비되지 않은 상태에서도 재연결 명령을 바로 전달한다", () => {
+    const sink = vi.fn();
+    const queue = createPriorityDispatchQueue(sink);
+    queue.setReady(false);
+    queue.enqueue({ type: "RECONNECT", commandId: "reconnect-1" });
+    expect(sink).toHaveBeenCalledWith({ type: "RECONNECT", commandId: "reconnect-1" });
+    expect(queue.size()).toBe(0);
+  });
   it("UNSUBSCRIBE는 queue에 pending SUBSCRIBE를 cancel하고 sink로 보내지 않는다", () => {
     const sink = vi.fn();
     const queue = createPriorityDispatchQueue(sink);

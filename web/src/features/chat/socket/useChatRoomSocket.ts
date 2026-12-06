@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { useSocketSubscription } from "@pungdung/worker-socket-bridge/react";
 
@@ -9,6 +9,7 @@ import {
   createSocketContractError,
   reportAppError,
 } from "@/core/config/report-app-error";
+import { recordChatRecoveryEvent } from "@/core/dev/chat-recovery-test/chat-recovery-trace";
 
 import { normalizeSocketImageMessage } from "../services";
 import { normalizeSocketTextMessage } from "../services";
@@ -32,26 +33,69 @@ import { mapStompTimelineSocketPayloadToMessage } from "../lib/mappers";
 export function useChatRoomSocket({
   roomId,
   onSocketMessageAppended,
+  holdRealtime = false,
 }: {
   roomId: string;
   onSocketMessageAppended?: (message: Message) => void;
+  holdRealtime?: boolean;
 }): {
   socketMessages: Message[];
   replaceSocketBuffer: (messages: readonly Message[]) => void;
+  isBufferFlushed: boolean;
 } {
   const [socketMessages, setSocketMessages] = useState<Message[]>([]);
+  const [isBufferFlushed, setIsBufferFlushed] = useState(!holdRealtime);
+  const heldMessagesRef = useRef<Message[]>([]);
+  const holdRealtimeRef = useRef(holdRealtime);
+  const roomIdRef = useRef(roomId);
+  holdRealtimeRef.current = holdRealtime;
+  roomIdRef.current = roomId;
 
   const replaceSocketBuffer = useCallback((messages: readonly Message[]) => {
+    heldMessagesRef.current = [];
     setSocketMessages([...messages]);
   }, []);
 
-  const append = useCallback(
+  const publishMessage = useCallback(
     (chatMessage: Message) => {
       onSocketMessageAppended?.(chatMessage);
       setSocketMessages((prev) => [...prev, chatMessage]);
     },
     [onSocketMessageAppended]
   );
+
+  const append = useCallback(
+    (chatMessage: Message) => {
+      if (holdRealtimeRef.current) {
+        heldMessagesRef.current.push(chatMessage);
+        recordChatRecoveryEvent({
+          kind: "buffer.hold",
+          detail: { roomId: roomIdRef.current, heldCount: heldMessagesRef.current.length },
+        });
+        return;
+      }
+      publishMessage(chatMessage);
+    },
+    [publishMessage]
+  );
+
+  useLayoutEffect(() => {
+    if (holdRealtime) {
+      setIsBufferFlushed(false);
+      return;
+    }
+    const heldMessages = heldMessagesRef.current.splice(0);
+    if (heldMessages.length > 0) {
+      recordChatRecoveryEvent({
+        kind: "buffer.apply",
+        detail: { roomId: roomIdRef.current, count: heldMessages.length },
+      });
+    }
+    heldMessages.forEach((message) => {
+      publishMessage(message);
+    });
+    setIsBufferFlushed(true);
+  }, [holdRealtime, publishMessage]);
 
   const onSocketTypedMessage = useCallback(
     (message: Message) => {
@@ -122,5 +166,6 @@ export function useChatRoomSocket({
   return {
     socketMessages,
     replaceSocketBuffer,
+    isBufferFlushed,
   };
 }

@@ -23,6 +23,7 @@ import {
   activateStompTransport,
   type StompTransportRefs,
 } from "./stomp-transport";
+import { subscribeTopicWithReceipt } from "./subscribe-topic-with-receipt";
 
 export type StompSession = {
   handleCommand(envelope: CommandEnvelope): void;
@@ -34,13 +35,34 @@ export function createStompSession(
   emit: (message: ResponseEnvelope) => void
 ): StompSession {
   let connectionPhase: ConnectionPhase = "idle";
+  let transportGeneration = 0;
+  let replaceVersion = 0;
+  const emitTracked = (message: ResponseEnvelope) => {
+    if (
+      message.type !== "CONNECTED" &&
+      message.type !== "CONNECTION_STATE" &&
+      message.type !== "SUBSCRIBED" &&
+      message.type !== "SUBSCRIPTION_STATE"
+    ) {
+      emit(message);
+      return;
+    }
+    const data =
+      message.data && typeof message.data === "object" ? message.data : {};
+    emit({
+      ...message,
+      data: { ...data, transportGeneration },
+    });
+  };
   const transportRefs: StompTransportRefs = {
     stompClient: null,
     transportSocket: null,
   };
   const liveness = createStompLivenessTracker();
-  const dispatch = createSessionResponseDispatch(emit);
+  const dispatch = createSessionResponseDispatch(emitTracked);
   const subscriptions = new Map<string, StompSubscription>();
+  const confirmedTopics = new Set<string>();
+  const pendingTopicAcks = new Map<string, Array<string | null>>();
   const activeTopics = new Set<string>();
   const pendingSubscriptions: QueuedSubscription[] = [];
   const pendingPublishes: QueuedPublish[] = [];
@@ -74,18 +96,57 @@ export function createStompSession(
     });
   };
 
+  const failTopicAcks = (topic: string, error: unknown) => {
+    const waiters = pendingTopicAcks.get(topic) ?? [];
+    pendingTopicAcks.delete(topic);
+    confirmedTopics.delete(topic);
+    waiters.forEach((commandId) => {
+      dispatch.subscriptionState(topic, "error", commandId, formatWorkerError(error));
+      if (commandId) {
+        dispatch.commandError(commandId, error);
+      }
+    });
+  };
+
+  const confirmTopic = (topic: string) => {
+    if (!subscriptions.has(topic)) {
+      return;
+    }
+    confirmedTopics.add(topic);
+    const waiters = pendingTopicAcks.get(topic) ?? [];
+    pendingTopicAcks.delete(topic);
+    if (waiters.length === 0) {
+      dispatch.subscribed(topic, null);
+      return;
+    }
+    waiters.forEach((commandId) => {
+      dispatch.subscribed(topic, commandId);
+    });
+  };
+
   const attachStompTopicSubscription = (topic: string): void => {
     const stompClient = getStompClient();
     if (!stompClient?.connected) {
       throw new Error("STOMP is not connected");
     }
 
-    const subscription = stompClient.subscribe(topic, (message) => {
-      liveness.touchServerActivity();
-      emit(buildMessage(topic, safeParseMessageBody(message.body)));
+    subscribeTopicWithReceipt({
+      client: stompClient,
+      topic,
+      onMessage: (message) => {
+        liveness.touchServerActivity();
+        emitTracked(buildMessage(topic, safeParseMessageBody(message.body)));
+      },
+      track: (subscription) => {
+        subscriptions.set(topic, subscription);
+        activeTopics.add(topic);
+      },
+      isCurrent: (subscription) =>
+        getStompClient() === stompClient && subscriptions.get(topic) === subscription,
+      onConfirmed: () => {
+        confirmTopic(topic);
+      },
     });
-    subscriptions.set(topic, subscription);
-    activeTopics.add(topic);
   };
 
   const resubscribeActiveTopics = () => {
@@ -94,18 +155,19 @@ export function createStompSession(
     }
 
     subscriptions.clear();
+    confirmedTopics.clear();
 
     for (const topic of activeTopics) {
+      dispatch.subscriptionState(topic, "pending", null);
       try {
         attachStompTopicSubscription(topic);
       } catch (error) {
         subscriptions.delete(topic);
-        dispatch.subscriptionState(
-          topic,
-          "error",
-          null,
-          formatWorkerError(error)
-        );
+        activeTopics.delete(topic);
+        failTopicAcks(topic, error);
+        if (!pendingTopicAcks.has(topic)) {
+          dispatch.subscriptionState(topic, "error", null, formatWorkerError(error));
+        }
       }
     }
   };
@@ -151,6 +213,7 @@ export function createStompSession(
 
     connectionPhase =
       connectionPhase === "connected" ? "reconnecting" : "connecting";
+    transportGeneration += 1;
     dispatch.connectionState(connectionPhase, false);
 
     activateStompTransport(transportRefs, {
@@ -171,6 +234,7 @@ export function createStompSession(
       },
       onWebSocketReconnecting: () => {
         subscriptions.clear();
+        confirmedTopics.clear();
       },
       rejectPendingConnect,
     });
@@ -196,23 +260,27 @@ export function createStompSession(
       return;
     }
 
-    if (subscriptions.has(topic) && stompClient.connected) {
+    if (
+      confirmedTopics.has(topic) &&
+      subscriptions.has(topic) &&
+      getStompClient() === stompClient
+    ) {
       dispatch.subscribed(topic, commandId);
+      return;
+    }
+
+    const waiters = pendingTopicAcks.get(topic) ?? [];
+    waiters.push(commandId);
+    pendingTopicAcks.set(topic, waiters);
+    dispatch.subscriptionState(topic, "pending", commandId);
+    if (subscriptions.has(topic)) {
       return;
     }
 
     try {
       attachStompTopicSubscription(topic);
-      dispatch.subscriptionState(topic, "pending", commandId);
-      dispatch.subscribed(topic, commandId);
     } catch (error) {
-      dispatch.subscriptionState(
-        topic,
-        "error",
-        commandId,
-        formatWorkerError(error)
-      );
-      dispatch.commandError(commandId, error);
+      failTopicAcks(topic, error);
     }
   }
 
@@ -227,7 +295,15 @@ export function createStompSession(
       subscription.unsubscribe();
     }
     subscriptions.delete(topic);
+    confirmedTopics.delete(topic);
+    const waiters = pendingTopicAcks.get(topic) ?? [];
+    pendingTopicAcks.delete(topic);
     activeTopics.delete(topic);
+    waiters.forEach((commandId) => {
+      if (commandId) {
+        dispatch.commandError(commandId, "Subscription cancelled");
+      }
+    });
   }
 
   function publishMessage(data: TopicPayload, commandId: string | null): void {
@@ -261,6 +337,39 @@ export function createStompSession(
     }
   }
 
+  async function replaceConnection(
+    config: SocketConfig,
+    commandId: string | null
+  ): Promise<void> {
+    const version = ++replaceVersion;
+    subscriptions.clear();
+    confirmedTopics.clear();
+    pendingTopicAcks.forEach((waiters, topic) => {
+      waiters.forEach((pendingCommandId) => {
+        if (pendingCommandId) {
+          dispatch.commandError(pendingCommandId, "Subscription replaced");
+        }
+      });
+      void topic;
+    });
+    pendingTopicAcks.clear();
+    connectionPhase = "reconnecting";
+    dispatch.connectionState("reconnecting", false);
+    const previous = transportRefs.stompClient;
+    if (previous) {
+      await previous.deactivate();
+      if (transportRefs.stompClient === previous) {
+        transportRefs.stompClient = null;
+        transportRefs.transportSocket = null;
+      }
+    }
+    if (version !== replaceVersion) {
+      return;
+    }
+    connectionPhase = "idle";
+    connectWebSocket(config, commandId);
+  }
+
   async function disconnectWebSocket(commandId: string | null = null): Promise<void> {
     connectionPhase = "disconnected";
     dispatch.connectionState("disconnected", false);
@@ -270,6 +379,8 @@ export function createStompSession(
       transportRefs.transportSocket = null;
       liveness.resetServerActivity();
       subscriptions.clear();
+      confirmedTopics.clear();
+      pendingTopicAcks.clear();
       activeTopics.clear();
       pendingSubscriptions.length = 0;
       pendingPublishes.length = 0;
@@ -292,6 +403,9 @@ export function createStompSession(
       switch (type) {
         case "CONNECT":
           connectWebSocket(data as SocketConfig, commandId ?? null);
+          break;
+        case "RECONNECT":
+          void replaceConnection(data as SocketConfig, commandId ?? null);
           break;
         case "SUBSCRIBE":
           subscribeToTopic(data as TopicPayload, commandId ?? null);

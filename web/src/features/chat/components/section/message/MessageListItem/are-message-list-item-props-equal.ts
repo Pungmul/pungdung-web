@@ -58,6 +58,8 @@ export function areMessageListItemPropsEqual(
     prev.message.content === next.message.content &&
     ("state" in prev.message ? prev.message.state : undefined) ===
       ("state" in next.message ? next.message.state : undefined) &&
+    ("imageUnavailable" in prev.message ? prev.message.imageUnavailable : undefined) ===
+      ("imageUnavailable" in next.message ? next.message.imageUnavailable : undefined) &&
     prev.message.imageUrlList === next.message.imageUrlList &&
     prev.prevMessage?.id === next.prevMessage?.id &&
     prev.prevMessage?.createdAt === next.prevMessage?.createdAt &&

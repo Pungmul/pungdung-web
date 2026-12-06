@@ -1,3 +1,5 @@
+import { SOCKET_CLOSE_PENDING_REASON } from "../../stomp/constants";
+
 import type { SocketProbe } from "./socket-probe";
 import type { SocketSubscriptions } from "./socket-subscriptions";
 import type { SocketConfig, SocketConnectionStatus } from "../protocol";
@@ -31,10 +33,10 @@ export class SocketConnectionLifecycle {
         onRuntimeChange?: (mode: SocketRuntime["mode"]) => void;
       };
       invokeCommand: (
-        command: "CONNECT" | "SUBSCRIBE",
+        command: "CONNECT" | "RECONNECT" | "SUBSCRIBE",
         payload: SocketConfig | { topic: string }
       ) => Promise<unknown>;
-      postDisconnect: () => Promise<void>;
+      postDisconnect: (forceLogout?: boolean) => Promise<void>;
       rejectAllPendingRpc: (error: Error | unknown) => void;
       getPendingRpcSize: () => number;
       getConnectionStatus: () => SocketConnectionStatus;
@@ -103,7 +105,10 @@ export class SocketConnectionLifecycle {
     });
   }
 
-  private async resyncActiveSubscriptions(generation: number): Promise<void> {
+  private async resyncActiveSubscriptions(
+    generation: number,
+    failOnError = false
+  ): Promise<void> {
     const topics = this.deps.subscriptions.getActiveTopics();
 
     await Promise.all(
@@ -116,6 +121,9 @@ export class SocketConnectionLifecycle {
             this.deps.subscriptions.flushMessageBuffer(topic);
           }
         } catch (resyncError) {
+          if (failOnError) {
+            throw resyncError;
+          }
           console.error(
             `Socket subscription resync failed for ${topic}`,
             resyncError
@@ -191,6 +199,19 @@ export class SocketConnectionLifecycle {
           this.deps.probe.markProbeHealthyNow();
           return;
         } catch (error) {
+          if (error instanceof Error && error.message === SOCKET_CLOSE_PENDING_REASON) {
+            if (attempts >= MAX_CONNECT_ATTEMPTS) {
+              this.deps.updateConnectionStatus({ phase: "failed", isConnected: false, error: SOCKET_CLOSE_PENDING_REASON });
+              throw error;
+            }
+            await this.delay(CONNECT_RETRY_DELAY_MS);
+            if (generation !== this.runtimeGeneration) throw new Error("Socket runtime replaced");
+            const pendingConnect = this.connectPromise;
+            this.recreateRuntime(config);
+            this.connectPromise = pendingConnect;
+            generation = this.runtimeGeneration;
+            continue;
+          }
           if (generation !== this.runtimeGeneration) {
             throw error;
           }
@@ -260,6 +281,27 @@ export class SocketConnectionLifecycle {
     return this.connect(connectConfig, { skipConnectedProbe: true });
   }
 
+  async replaceAndConfirmSubscriptions(
+    config: SocketConfig,
+    isCurrent: () => boolean = () => true
+  ): Promise<void> {
+    this.lastConnectConfig = config;
+    if (!this.runtime) {
+      this.initRuntimeController(config);
+    }
+    this.shouldResyncSubscriptionsOnConnect = false;
+    const generation = this.runtimeGeneration;
+    await this.deps.invokeCommand("RECONNECT", config);
+    if (!isCurrent() || generation !== this.runtimeGeneration) {
+      throw new Error("Socket runtime replaced");
+    }
+    await this.resyncActiveSubscriptions(generation, true);
+    if (!isCurrent() || generation !== this.runtimeGeneration) {
+      throw new Error("Socket runtime replaced");
+    }
+    this.deps.onStateChanged();
+  }
+
   async forceReconnect(config: SocketConfig): Promise<void> {
     this.lastConnectConfig = config;
     if (this.disconnecting) {
@@ -289,18 +331,18 @@ export class SocketConnectionLifecycle {
     return this.connect(config, { skipConnectedProbe: true });
   }
 
-  async disconnect(): Promise<void> {
+  async disconnect(forceLogout = false, fallbackConfig?: SocketConfig): Promise<void> {
+    const logoutConfig = this.lastConnectConfig ?? fallbackConfig;
+    if (forceLogout && logoutConfig) this.recreateRuntime(logoutConfig);
     const generation = ++this.runtimeGeneration;
     const runtime = this.runtime;
     this.disconnecting = true;
+    let disconnectError: unknown;
     if (runtime) {
       try {
-        await this.deps.postDisconnect();
+        await this.deps.postDisconnect(forceLogout);
       } catch (error) {
-        if (generation === this.runtimeGeneration) {
-          this.disconnecting = false;
-          throw error;
-        }
+        if (generation === this.runtimeGeneration) disconnectError = error;
       }
       runtime.dispose();
     }
@@ -317,5 +359,6 @@ export class SocketConnectionLifecycle {
     this.deps.probe.resetActivity();
     this.deps.probe.invalidateTransportProbeCache();
     this.deps.onStateChanged();
+    if (disconnectError) throw disconnectError;
   }
 }

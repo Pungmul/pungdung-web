@@ -33,7 +33,8 @@ export function useEntryReadSnapshot(
   messages: readonly (Message | PendingMessage)[],
   isRoomInfoReadyForEntrySnapshot: boolean,
   coordRef?: EntryReadSignCoordRef,
-  entryUnreadCountHint = 0
+  entryUnreadCountHint = 0,
+  snapshotCycle = 0
 ): EntryReadSnapshot {
   const snapshotRef = useRef<{
     roomId: string;
@@ -41,11 +42,12 @@ export function useEntryReadSnapshot(
     hadUnreadOnEntry: boolean;
   } | null>(null);
   const [isEntrySnapshotCaptured, setIsEntrySnapshotCaptured] = useState(false);
+  const [, setSnapshotRevision] = useState(0);
 
   useLayoutEffect(() => {
     snapshotRef.current = null;
     setIsEntrySnapshotCaptured(false);
-  }, [roomId]);
+  }, [roomId, snapshotCycle]);
 
   useLayoutEffect(() => {
     const canCaptureSnapshot =
@@ -86,6 +88,7 @@ export function useEntryReadSnapshot(
       markEntrySnapshotCaptured(coordRef, roomId);
     }
     setIsEntrySnapshotCaptured(true);
+    setSnapshotRevision((revision) => revision + 1);
   }, [
     roomId,
     isRoomInfoReadyForEntrySnapshot,
@@ -94,6 +97,7 @@ export function useEntryReadSnapshot(
     messages,
     coordRef,
     entryUnreadCountHint,
+    snapshotCycle,
   ]);
 
   const snapshot = snapshotRef.current;

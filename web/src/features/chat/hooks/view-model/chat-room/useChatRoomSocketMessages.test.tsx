@@ -37,7 +37,7 @@ describe("useChatRoomSocketMessages", () => {
     const replaceSocketBuffer = vi.fn();
     mockedUseChatRoomSocket.mockImplementation((params) => {
       appended = params.onSocketMessageAppended;
-      return { socketMessages: [], replaceSocketBuffer };
+      return { socketMessages: [], replaceSocketBuffer, isBufferFlushed: true };
     });
 
     const readSign = vi.fn();
@@ -62,7 +62,7 @@ describe("useChatRoomSocketMessages", () => {
 
     expect(onSocketEchoMessage).toHaveBeenCalledTimes(1);
     expect(gate.markReadSignHandled).toHaveBeenCalledTimes(1);
-    expect(readSign).toHaveBeenCalledWith({ upToMessageId: 15 });
+    expect(readSign).toHaveBeenCalledWith({ upToMessageId: 15, source: "socket-message-appended" });
   });
 
   it("does not call readSign when gate blocks publishing", () => {
@@ -70,7 +70,7 @@ describe("useChatRoomSocketMessages", () => {
     const replaceSocketBuffer = vi.fn();
     mockedUseChatRoomSocket.mockImplementation((params) => {
       appended = params.onSocketMessageAppended;
-      return { socketMessages: [], replaceSocketBuffer };
+      return { socketMessages: [], replaceSocketBuffer, isBufferFlushed: true };
     });
 
     const readSign = vi.fn();
@@ -101,6 +101,7 @@ describe("useChatRoomSocketMessages", () => {
     mockedUseChatRoomSocket.mockReturnValue({
       socketMessages: [],
       replaceSocketBuffer,
+      isBufferFlushed: true,
     });
 
     const { rerender } = renderHook(

@@ -23,7 +23,9 @@ export {
   useSyncChatRoomFocusOnRoomId,
 } from "./hooks/state";
 export { useChatRoomTitle, useChatRoomUserMaps } from "./hooks/view-model";
+export { activateChatCache, cancelChatCacheWrites, clearChatCache } from "./lib/indexed-db/open-chat-cache-db";
 export { chatQueries } from "./queries";
-export { useRoomReadSocket } from "./socket";
+export { chatSendQueue } from "./services/message/chat-send-queue";
+export { useChatRoomMessageSubscription, useRoomReadSocket } from "./socket";
 export { SelectFriendModalProvider } from "./store";
 export type { ChatRoomListItem, ChatRoomType } from "./types";

@@ -10,6 +10,7 @@ import { CHAT_LOG_PAGE_SIZE } from "../../../constants";
 import { chatQueries } from "../../../queries";
 import { isRoomInfoReadyForEntrySnapshot } from "../../../services/chat-room/is-room-info-ready-for-entry-snapshot.service";
 import { resolveEntryUnreadCountHint } from "../../../services/chat-room/resolve-entry-unread-count-hint.service";
+import type { Message } from "../../../types";
 import { useChatRoomMessagesIndexedDB } from "../indexed-db/useChatRoomMessagesIndexedDB";
 import { useMergedChatRoomMessagesCache } from "../indexed-db/useMergedChatRoomMessagesCache";
 
@@ -18,6 +19,8 @@ const INITIAL_RENDER_WINDOW_SIZE = CHAT_LOG_PAGE_SIZE * 2;
 export type UseChatRoomMessageSourcesParams = {
   roomId: string;
   username: string;
+  canFetchMessages?: boolean;
+  socketMessages?: Message[];
 };
 
 /**
@@ -29,6 +32,8 @@ export type UseChatRoomMessageSourcesParams = {
 export function useChatRoomMessageSources({
   roomId,
   username,
+  canFetchMessages = true,
+  socketMessages,
 }: UseChatRoomMessageSourcesParams) {
   const {
     hydrated,
@@ -67,12 +72,12 @@ export function useChatRoomMessageSources({
     ...chatQueries.roomInfinite(roomId, {
       initialPageSize: entryInitialChatLogPageSize,
     }),
-    enabled: hydrated,
+    enabled: hydrated && canFetchMessages,
   });
 
   useRefetchRoomInfiniteOnEntryPageSizeIncrease({
     roomId,
-    hydrated,
+    hydrated: hydrated && canFetchMessages,
     entryInitialChatLogPageSize,
   });
 
@@ -82,13 +87,14 @@ export function useChatRoomMessageSources({
     hydrated,
     idbMessages,
     idbOldestCursor,
-    roomData: roomQuery.data,
-    infiniteData: roomInfiniteQuery.data,
+    roomData: canFetchMessages ? roomQuery.data : undefined,
+    infiniteData: canFetchMessages ? roomInfiniteQuery.data : undefined,
+    ...(socketMessages ? { socketMessages } : {}),
   });
 
   const cachedMessages = useMemo(
-    () => mergedAllMessages.slice(-INITIAL_RENDER_WINDOW_SIZE),
-    [mergedAllMessages]
+    () => mergedAllMessages.filter((message) => message.chatRoomUUID === roomId).slice(-INITIAL_RENDER_WINDOW_SIZE),
+    [mergedAllMessages, roomId]
   );
 
   return {

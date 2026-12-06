@@ -13,11 +13,11 @@ import {
   chatQueries,
   useChatRoomDisplayOverride,
   useChatRoomForegroundReconciliation,
+  useChatRoomMessageSubscription,
   useChatRoomTitle,
   useChatRoomUserMaps,
   useExitChatRoom,
   useRoomReadSocket,
-  useSyncChatRoomFocusOnRoomId,
 } from "@/features/chat";
 import { myPageQueries } from "@/features/my-page";
 
@@ -44,23 +44,30 @@ export function ChatRoomPage({ decodedUsernamePromise }: ChatRoomPageProps) {
     decodedUsername ?? myInfo?.username ?? "";
 
   const isConnected = useSocketConnection();
+  const { isMessageTopicReady } = useChatRoomMessageSubscription({
+    roomId: typeof roomId === "string" ? roomId : "",
+    isConnected,
+  });
 
   const [activeScreen, setActiveScreen] =
     useState<ChatRoomActiveScreen>("main");
 
   const timelineMessagesRef = useRef<ReadSignTimelineMessagesRef["current"]>([]);
+  const readBlockedRef = useRef(true);
   const { readSign } = useRoomReadSocket(roomId as string, {
     timelineMessagesRef,
+    readBlockedRef,
   });
   const { exitChatRoom } = useExitChatRoom({ roomId: roomId as string });
 
-  useChatRoomForegroundReconciliation({
+  const { holdRealtime, hasAuthoritativeSnapshot, isSyncFailed, snapshotCycle } = useChatRoomForegroundReconciliation({
     roomId: roomId as string,
     readSign,
     isConnected,
     timelineMessagesRef,
+    isMessageTopicReady,
+    readBlockedRef,
   });
-  useSyncChatRoomFocusOnRoomId(roomId as string);
   useBodyScrollLock(true);
 
   const mainRef = useRef<HTMLElement>(null);
@@ -124,6 +131,11 @@ export function ChatRoomPage({ decodedUsernamePromise }: ChatRoomPageProps) {
               onExitChat={exitChatRoom}
               onOpenSettings={() => setActiveScreen("settings")}
               timelineMessagesRef={timelineMessagesRef}
+              holdRealtime={holdRealtime}
+              hasAuthoritativeSnapshot={hasAuthoritativeSnapshot}
+              isSyncFailed={isSyncFailed}
+              snapshotCycle={snapshotCycle}
+              readBlockedRef={readBlockedRef}
             />,
             settings: <ChatRoomSettingScreen
               roomId={roomId as string}
