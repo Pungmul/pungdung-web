@@ -493,7 +493,10 @@ export function createSharedStompHub(): SharedStompHub {
 
     if (isLastClient && transportRefs.stompClient) {
       connectionPhase = "disconnected";
-      await transportRefs.stompClient.deactivate();
+      const previous = transportRefs.stompClient;
+      const version = replaceVersion;
+      await previous.deactivate();
+      if (version !== replaceVersion || transportRefs.stompClient !== previous) return;
       transportRefs.stompClient = null;
       transportRefs.transportSocket = null;
       liveness.resetServerActivity();
@@ -571,6 +574,7 @@ export function createSharedStompHub(): SharedStompHub {
 
   function handleMessage(data: WorkerMessage, clientId: ClientId): void {
     const { type, data: messageData, commandId = null } = data;
+    if (!connections.has(clientId)) return;
 
     if (loggedOut && type !== "DISCONNECT") {
       if (commandId) clientDispatch.commandError(clientId, commandId, "Socket session logged out");
@@ -610,21 +614,38 @@ export function createSharedStompHub(): SharedStompHub {
       case "DISCONNECT":
         if (messageData && typeof messageData === "object" && "forceLogout" in messageData && messageData.forceLogout === true) {
           loggedOut = true;
-          void (async () => {
-            replaceVersion += 1;
-            transportGeneration += 1;
-            for (const otherClientId of [...connections.keys()]) {
-              if (otherClientId !== clientId) {
-                const otherPort = connections.get(otherClientId);
-                await disconnectClient(otherClientId);
-                otherPort?.close();
-              }
+          replaceVersion += 1;
+          transportGeneration += 1;
+          const previous = transportRefs.stompClient;
+          const previousSocket = transportRefs.transportSocket;
+          transportRefs.stompClient = null;
+          transportRefs.transportSocket = null;
+          connectionPhase = "disconnected";
+          liveness.resetServerActivity();
+          topicSubscribers.clear();
+          topicSubscriptions.clear();
+          topicSubscriptionStates.clear();
+          pendingTopicSubscribeAcks.clear();
+          pendingSubscriptions.clear();
+          pendingPublishes.clear();
+          pendingConnectCommands.clear();
+          const closePreviousSocket = () => {
+            if (previousSocket && "close" in previousSocket && typeof previousSocket.close === "function") {
+              try { previousSocket.close(); } catch { return; }
             }
-            const port = connections.get(clientId);
-            await disconnectClient(clientId, commandId ?? null);
-            port?.close();
-            loggedOut = false;
-          })();
+          };
+          try {
+            void Promise.resolve(previous?.deactivate({ force: true })).catch(closePreviousSocket);
+          } catch {
+            closePreviousSocket();
+          }
+          closePreviousSocket();
+          connections.forEach((port, id) => {
+            sendToClient(id, buildDisconnected(id === clientId ? commandId ?? null : null));
+            port.close();
+          });
+          connections.clear();
+          loggedOut = false;
         } else {
           void disconnectClient(clientId, commandId ?? null);
         }
