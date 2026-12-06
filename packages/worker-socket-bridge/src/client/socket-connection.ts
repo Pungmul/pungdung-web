@@ -1,3 +1,5 @@
+import { SOCKET_CLOSE_PENDING_REASON } from "../../stomp/constants";
+
 import type { SocketProbe } from "./socket-probe";
 import type { SocketSubscriptions } from "./socket-subscriptions";
 import type { SocketConfig, SocketConnectionStatus } from "../protocol";
@@ -197,6 +199,10 @@ export class SocketConnectionLifecycle {
           this.deps.probe.markProbeHealthyNow();
           return;
         } catch (error) {
+          if (error instanceof Error && error.message === SOCKET_CLOSE_PENDING_REASON) {
+            this.deps.updateConnectionStatus({ phase: "failed", isConnected: false, error: SOCKET_CLOSE_PENDING_REASON });
+            throw error;
+          }
           if (generation !== this.runtimeGeneration) {
             throw error;
           }

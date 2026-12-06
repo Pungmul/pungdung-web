@@ -210,4 +210,24 @@ describe("SocketConnectionLifecycle", () => {
     expect(runtime.dispose).toHaveBeenCalledOnce();
   });
 
+  it("이전 소켓이 닫히지 않았으면 다른 런타임으로 우회하지 않는다", async () => {
+    type Deps = ConstructorParameters<typeof SocketConnectionLifecycle>[0];
+    const runtime = createRuntimeStub("shared");
+    const controller = createControllerStub(runtime);
+    vi.mocked(createSocketRuntimeWithFallback).mockReturnValueOnce(controller as unknown as ReturnType<typeof createSocketRuntimeWithFallback>);
+    const updateConnectionStatus = vi.fn();
+    const lifecycle = new SocketConnectionLifecycle({
+      managerOptions: {}, invokeCommand: vi.fn().mockRejectedValue(new Error("socket-close-pending")),
+      postDisconnect: vi.fn(), rejectAllPendingRpc: vi.fn(), getPendingRpcSize: () => 0,
+      getConnectionStatus: () => ({ phase: "disconnected", isConnected: false }),
+      setConnectionStatusSilently: vi.fn(), updateConnectionStatus,
+      subscriptions: { getActiveTopics: () => [] } as unknown as Deps["subscriptions"],
+      probe: { resetActivity: vi.fn(), invalidateTransportProbeCache: vi.fn() } as unknown as Deps["probe"],
+      topicBufferClear: vi.fn(), onStateChanged: vi.fn(), onRuntimeReady: vi.fn(),
+    });
+    await expect(lifecycle.connect({ url: "https://example.com" })).rejects.toThrow("socket-close-pending");
+    expect(controller.tryNextRuntime).not.toHaveBeenCalled();
+    expect(updateConnectionStatus).toHaveBeenLastCalledWith(expect.objectContaining({ isConnected: false }));
+  });
+
 });

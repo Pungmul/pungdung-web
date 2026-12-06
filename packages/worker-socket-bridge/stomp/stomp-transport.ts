@@ -10,7 +10,7 @@ import type { ConnectionPhase, SocketConfig } from "../src/protocol";
 
 export type StompTransportRefs = {
   stompClient: Client | null;
-  transportSocket: { readyState?: number } | null;
+  transportSocket: WebSocket | null;
 };
 
 export type ActivateStompTransportOptions = {

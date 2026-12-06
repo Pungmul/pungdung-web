@@ -2,7 +2,7 @@ import type { MessagePort } from "node:worker_threads";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockState = vi.hoisted(() => ({
-  socketInstances: [] as Array<{ readyState: number; close: ReturnType<typeof vi.fn> }>,
+  socketInstances: [] as Array<{ readyState: number; close: ReturnType<typeof vi.fn>; finishClose: () => void }>,
   clientInstances: [] as Array<{
     connected: boolean;
     options: Record<string, unknown>;
@@ -14,7 +14,14 @@ const mockState = vi.hoisted(() => ({
 
 vi.mock("sockjs-client", () => ({
   default: function MockSockJS() {
-    const socket = { readyState: 0, close: vi.fn() };
+    let onClose = () => {};
+    const socket = {
+      readyState: 1,
+      close: vi.fn(),
+      addEventListener: vi.fn((_type: string, callback: () => void) => { onClose = callback; }),
+      removeEventListener: vi.fn(),
+      finishClose() { socket.readyState = 3; onClose(); },
+    };
     mockState.socketInstances.push(socket);
     return socket;
   },
@@ -138,7 +145,7 @@ describe("shared stomp hub receipts", () => {
     expect(next.messages.some((message) => message.type === "CONNECTED" || (message.type === "CONNECTION_STATE" && message.data?.phase === "connected"))).toBe(false);
   });
 
-  it("강제 종료가 지연돼도 로그아웃을 완료하고 새 연결을 유지한다", async () => {
+  it("소켓이 닫히기 전까지 새 연결을 막고 닫힌 뒤 허용한다", async () => {
     const hub = createSharedStompHub();
     const first = createPort();
     const second = createPort();
@@ -147,28 +154,24 @@ describe("shared stomp hub receipts", () => {
     hub.handleMessage({ type: "CONNECT", data: { url: "https://socket.example/ws" } }, firstId);
     const oldClient = mockState.clientInstances[0];
     (oldClient.options.webSocketFactory as () => unknown)();
-    let finish!: () => void;
-    oldClient.deactivate.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    oldClient.deactivate.mockResolvedValue(undefined);
     hub.handleMessage({ type: "DISCONNECT", commandId: "logout", data: { forceLogout: true } }, firstId);
-    await vi.waitFor(() => expect(first.messages).toContainEqual(expect.objectContaining({ type: "DISCONNECTED", commandId: "logout" })));
     expect(oldClient.deactivate).toHaveBeenCalledWith({ force: true });
-    expect(mockState.socketInstances[0].close).toHaveBeenCalledOnce();
-    expect(second.port.close).toHaveBeenCalledOnce();
-    hub.handleMessage({ type: "CONNECT", data: { url: "https://socket.example/ws" } }, firstId);
-    expect(mockState.clientInstances).toHaveLength(1);
+    expect(mockState.socketInstances[0].close).toHaveBeenCalled();
+    await Promise.resolve();
+    expect(first.messages).not.toContainEqual(expect.objectContaining({ type: "DISCONNECTED", commandId: "logout" }));
     const next = createPort();
     const nextId = hub.connectClient(next.port);
-    hub.handleMessage({ type: "CONNECT", data: { url: "https://socket.example/ws" } }, nextId);
-    const newClient = mockState.clientInstances[1];
-    expect(newClient).toBeDefined();
-    finish();
-    await Promise.resolve();
-    newClient.connected = true;
-    (newClient.options.onConnect as () => void)();
-    expect(next.messages).toContainEqual(expect.objectContaining({ type: "CONNECTION_STATE", data: expect.objectContaining({ isConnected: true }) }));
+    hub.handleMessage({ type: "CONNECT", commandId: "connect-next", data: { url: "https://socket.example/ws" } }, nextId);
+    expect(mockState.clientInstances).toHaveLength(1);
+    expect(next.messages).toContainEqual(expect.objectContaining({ type: "ERROR", commandId: "connect-next" }));
+    mockState.socketInstances[0].finishClose();
+    hub.handleMessage({ type: "CONNECT", commandId: "connect-after-close", data: { url: "https://socket.example/ws" } }, nextId);
+    expect(mockState.clientInstances).toHaveLength(2);
+    expect(first.messages).toContainEqual(expect.objectContaining({ type: "DISCONNECTED", commandId: "logout" }));
   });
 
-  it("강제 종료가 실패해도 새 연결이 가능하다", async () => {
+  it("강제 종료 요청이 실패해도 소켓이 닫히기 전에는 차단한다", async () => {
     const hub = createSharedStompHub();
     const first = createPort();
     const id = hub.connectClient(first.port);
@@ -178,12 +181,14 @@ describe("shared stomp hub receipts", () => {
     client.deactivate.mockRejectedValueOnce(new Error("close failed"));
     hub.handleMessage({ type: "DISCONNECT", data: { forceLogout: true } }, id);
     await Promise.resolve();
-    expect(mockState.socketInstances[0].close).toHaveBeenCalled();
     const next = createPort();
     const nextId = hub.connectClient(next.port);
+    hub.handleMessage({ type: "CONNECT", commandId: "next", data: { url: "https://socket.example/ws" } }, nextId);
+    expect(mockState.clientInstances).toHaveLength(1);
+    expect(next.messages).toContainEqual(expect.objectContaining({ type: "ERROR", commandId: "next" }));
+    mockState.socketInstances[0].finishClose();
     hub.handleMessage({ type: "CONNECT", data: { url: "https://socket.example/ws" } }, nextId);
     expect(mockState.clientInstances).toHaveLength(2);
-    expect(next.port.close).not.toHaveBeenCalled();
   });
 
   it("이전 일반 종료의 늦은 완료는 새 연결을 지우지 않는다", async () => {

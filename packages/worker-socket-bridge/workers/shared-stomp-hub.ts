@@ -1,7 +1,7 @@
 import { type StompSubscription } from "@stomp/stompjs";
 
 import { buildStompConnectionProbe } from "../stomp/connection-probe";
-import { SOCKET_NOT_CONNECTED_REASON } from "../stomp/constants";
+import { SOCKET_CLOSE_PENDING_REASON, SOCKET_NOT_CONNECTED_REASON } from "../stomp/constants";
 import { formatWorkerError, safeParseMessageBody } from "../stomp/message-envelope-utils";
 import { createStompLivenessTracker } from "../stomp/stomp-liveness";
 import { createHubClientResponseDispatch } from "../stomp/stomp-response-dispatch";
@@ -23,6 +23,8 @@ import type {
   WorkerMessage,
   WorkerOutboundMessage,
 } from "./shared/worker-message-types";
+
+const SOCKET_CLOSED = 3;
 
 type ClientId = number;
 
@@ -560,10 +562,6 @@ export function createSharedStompHub(): SharedStompHub {
 
   function connectClient(port: MessagePort): ClientId {
     const clientId = Date.now() + Math.random();
-    if (loggedOut) {
-      port.close();
-      return clientId;
-    }
     connections.set(clientId, port);
     port.addEventListener("message", (messageEvent: MessageEvent<WorkerMessage>) => {
       handleMessage(messageEvent.data, clientId);
@@ -576,8 +574,8 @@ export function createSharedStompHub(): SharedStompHub {
     const { type, data: messageData, commandId = null } = data;
     if (!connections.has(clientId)) return;
 
-    if (loggedOut && type !== "DISCONNECT") {
-      if (commandId) clientDispatch.commandError(clientId, commandId, "Socket session logged out");
+    if (loggedOut) {
+      if (commandId) clientDispatch.commandError(clientId, commandId, SOCKET_CLOSE_PENDING_REASON);
       return;
     }
 
@@ -629,10 +627,20 @@ export function createSharedStompHub(): SharedStompHub {
           pendingSubscriptions.clear();
           pendingPublishes.clear();
           pendingConnectCommands.clear();
-          const closePreviousSocket = () => {
-            if (previousSocket && "close" in previousSocket && typeof previousSocket.close === "function") {
-              try { previousSocket.close(); } catch { return; }
+          const finishIfClosed = () => {
+            if (previousSocket && previousSocket.readyState !== SOCKET_CLOSED) return;
+            previousSocket?.removeEventListener("close", finishIfClosed);
+            const port = connections.get(clientId);
+            if (port) {
+              sendToClient(clientId, buildDisconnected(commandId ?? null));
+              port.close();
+              connections.delete(clientId);
             }
+            loggedOut = false;
+          };
+          previousSocket?.addEventListener("close", finishIfClosed);
+          const closePreviousSocket = () => {
+            try { previousSocket?.close(); } catch { return; }
           };
           try {
             void Promise.resolve(previous?.deactivate({ force: true })).catch(closePreviousSocket);
@@ -641,11 +649,12 @@ export function createSharedStompHub(): SharedStompHub {
           }
           closePreviousSocket();
           connections.forEach((port, id) => {
-            sendToClient(id, buildDisconnected(id === clientId ? commandId ?? null : null));
+            if (id === clientId) return;
+            sendToClient(id, buildDisconnected(null));
             port.close();
+            connections.delete(id);
           });
-          connections.clear();
-          loggedOut = false;
+          finishIfClosed();
         } else {
           void disconnectClient(clientId, commandId ?? null);
         }
