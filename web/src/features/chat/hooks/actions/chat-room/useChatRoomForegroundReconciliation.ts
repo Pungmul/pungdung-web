@@ -88,7 +88,7 @@ export function useChatRoomForegroundReconciliation({
     void (async () => {
       try {
         let firstFailure = true;
-        const { page, room } = await fetchForegroundWithRetry({
+        const { page, room, rooms } = await fetchForegroundWithRetry({
           fetch: async (signal) => {
             const [rooms, room] = await Promise.all([
               loadChatRoomList(signal),
@@ -97,7 +97,7 @@ export function useChatRoomForegroundReconciliation({
             if (signal.aborted) throw new Error("reconciliation cancelled");
             const size = resolveInitialChatLogPageSize(resolveUnreadCountFromRoomList(rooms, roomId));
             const page = await loadChatLogs(roomId, undefined, size, signal);
-            return { page, room };
+            return { page, room, rooms };
           },
           signal: controller.signal,
           onFailure: (final) => {
@@ -110,19 +110,22 @@ export function useChatRoomForegroundReconciliation({
           },
         });
         if (sequence !== reconcileSequenceRef.current) return;
+        await Promise.all([
+          queryClient.cancelQueries({ queryKey: chatQueries.roomInfinite(roomId).queryKey, exact: true }, { revert: false }),
+          queryClient.cancelQueries({ queryKey: chatQueries.room(roomId).queryKey, exact: true }, { revert: false }),
+          queryClient.cancelQueries({ queryKey: chatQueries.roomList().queryKey, exact: true }, { revert: false }),
+        ]);
+        if (controller.signal.aborted || sequence !== reconcileSequenceRef.current) return;
         const gapMessages = page.messages;
         queryClient.setQueryData(chatQueries.room(roomId).queryKey, room);
         queryClient.setQueryData<InfiniteData<ChatLogCursorPage>>(
           chatQueries.roomInfinite(roomId).queryKey,
           { pages: [page], pageParams: [undefined] }
         );
-        if (gapMessages.length > 0) {
-          queryClient.setQueryData(
-            chatQueries.roomList().queryKey,
-            (prev) =>
-              applyChatRoomGapMessagesToRoomList(prev, roomId, gapMessages)
-          );
-        }
+        queryClient.setQueryData(
+          chatQueries.roomList().queryKey,
+          (prev) => applyChatRoomGapMessagesToRoomList(prev ?? rooms, roomId, gapMessages)
+        );
         setHasAuthoritativeSnapshot(true);
         setSnapshotCycle((cycle) => cycle + 1);
 

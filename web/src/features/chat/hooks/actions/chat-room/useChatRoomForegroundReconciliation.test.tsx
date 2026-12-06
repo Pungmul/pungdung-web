@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +9,7 @@ import { Toast } from "@/shared/store";
 import { useChatRoomForegroundReconciliation } from "./useChatRoomForegroundReconciliation";
 import * as chatApi from "../../../api";
 import type { ChatRoomListItem } from "../../../types";
+import { chatQueries } from "../../../queries";
 
 function createWrapper(queryClient: QueryClient) {
   return function Wrapper({ children }: PropsWithChildren) {
@@ -43,6 +44,40 @@ describe("useChatRoomForegroundReconciliation", () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     setDocumentHidden(false);
+  });
+
+  it("늦은 기존 조회가 복구 스냅샷을 덮지 않는다", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const oldResolvers: Array<(value: unknown) => void> = [];
+    const keys = [chatQueries.roomInfinite("room-1").queryKey, chatQueries.room("room-1").queryKey, chatQueries.roomList().queryKey];
+    const oldRequests = keys.map((queryKey) => client.fetchQuery({
+      queryKey,
+      queryFn: () => new Promise((resolve) => { oldResolvers.push(resolve); }),
+    }).catch(() => undefined));
+    const freshPage = { messages: [], hasMore: false, nextCursor: null };
+    vi.mocked(chatApi.loadChatLogs).mockResolvedValue(freshPage);
+    const { result } = renderHook(() => useChatRoomForegroundReconciliation({
+      roomId: "room-1", readSign: vi.fn(), isConnected: true, isMessageTopicReady: true,
+    }), { wrapper: createWrapper(client) });
+    await waitFor(() => expect(result.current.hasAuthoritativeSnapshot).toBe(true));
+    const latest = keys.map((key) => client.getQueryData(key));
+    oldResolvers.forEach((resolve) => resolve("오래된 응답"));
+    await act(async () => { await Promise.all(oldRequests); });
+    expect(keys.map((key) => client.getQueryData(key))).toEqual(latest);
+  });
+
+  it("조회 취소 중 방을 나가면 이전 복구 결과를 반영하지 않는다", async () => {
+    const client = new QueryClient();
+    const finishes: Array<() => void> = [];
+    vi.spyOn(client, "cancelQueries").mockImplementation(() => new Promise<void>((resolve) => { finishes.push(resolve); }));
+    const { unmount } = renderHook(() => useChatRoomForegroundReconciliation({
+      roomId: "room-1", readSign: vi.fn(), isConnected: true, isMessageTopicReady: true,
+    }), { wrapper: createWrapper(client) });
+    await waitFor(() => expect(finishes).toHaveLength(3));
+    unmount();
+    await act(async () => { finishes.forEach((finish) => finish()); });
+    expect(client.getQueryData(chatQueries.roomInfinite("room-1").queryKey)).toBeUndefined();
+    expect(client.getQueryData(chatQueries.room("room-1").queryKey)).toBeUndefined();
   });
 
   it("복귀 시 서버 미읽음 수에 맞추되 첫 페이지는 100개로 제한한다", async () => {
