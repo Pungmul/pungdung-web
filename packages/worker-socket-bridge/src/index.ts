@@ -30,6 +30,7 @@ export {
   resolveWorkerUrls,
   type ResolveWorkerUrlsOptions,
   SharedWorkerTransport,
+  SHARED_WORKER_GENERATION_KEY,
   type SocketRuntime,
   SocketRuntimeFallbackController,
   type SocketRuntimeFallbackControllerOptions,

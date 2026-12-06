@@ -1,7 +1,7 @@
 import { type StompSubscription } from "@stomp/stompjs";
 
 import { buildStompConnectionProbe } from "../stomp/connection-probe";
-import { SOCKET_CLOSE_PENDING_REASON, SOCKET_NOT_CONNECTED_REASON } from "../stomp/constants";
+import { SOCKET_CLOSE_PENDING_REASON, SOCKET_CLOSE_TIMEOUT_MS, SOCKET_NOT_CONNECTED_REASON } from "../stomp/constants";
 import { formatWorkerError, safeParseMessageBody } from "../stomp/message-envelope-utils";
 import { createStompLivenessTracker } from "../stomp/stomp-liveness";
 import { createHubClientResponseDispatch } from "../stomp/stomp-response-dispatch";
@@ -34,7 +34,7 @@ export type SharedStompHub = {
   disconnectClient(clientId: ClientId): Promise<void>;
 };
 
-export function createSharedStompHub(): SharedStompHub {
+export function createSharedStompHub(terminateWorker: () => void = () => {}): SharedStompHub {
   let connectionPhase: ConnectionPhase = "idle";
   let transportGeneration = 0;
   let replaceVersion = 0;
@@ -627,8 +627,10 @@ export function createSharedStompHub(): SharedStompHub {
           pendingSubscriptions.clear();
           pendingPublishes.clear();
           pendingConnectCommands.clear();
+          let closeTimer: ReturnType<typeof setTimeout> | undefined;
           const finishIfClosed = () => {
             if (previousSocket && previousSocket.readyState !== SOCKET_CLOSED) return;
+            if (closeTimer) clearTimeout(closeTimer);
             previousSocket?.removeEventListener("close", finishIfClosed);
             const port = connections.get(clientId);
             if (port) {
@@ -655,6 +657,21 @@ export function createSharedStompHub(): SharedStompHub {
             connections.delete(id);
           });
           finishIfClosed();
+          if (loggedOut) {
+            closeTimer = setTimeout(() => {
+              previousSocket?.removeEventListener("close", finishIfClosed);
+              const replacementWorkerName = crypto.randomUUID();
+              connections.forEach((port, id) => {
+                sendToClient(id, {
+                  ...buildDisconnected(id === clientId ? commandId ?? null : null),
+                  data: { replacementWorkerName },
+                });
+                port.close();
+                connections.delete(id);
+              });
+              terminateWorker();
+            }, SOCKET_CLOSE_TIMEOUT_MS);
+          }
         } else {
           void disconnectClient(clientId, commandId ?? null);
         }

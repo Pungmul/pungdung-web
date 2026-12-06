@@ -1,4 +1,4 @@
-import { SOCKET_CLOSE_PENDING_REASON } from "../../stomp/constants";
+import { SOCKET_CLOSE_PENDING_REASON, SOCKET_CLOSE_TIMEOUT_MS } from "../../stomp/constants";
 
 import type { SocketProbe } from "./socket-probe";
 import type { SocketSubscriptions } from "./socket-subscriptions";
@@ -200,8 +200,17 @@ export class SocketConnectionLifecycle {
           return;
         } catch (error) {
           if (error instanceof Error && error.message === SOCKET_CLOSE_PENDING_REASON) {
-            this.deps.updateConnectionStatus({ phase: "failed", isConnected: false, error: SOCKET_CLOSE_PENDING_REASON });
-            throw error;
+            if (attempts >= MAX_CONNECT_ATTEMPTS) {
+              this.deps.updateConnectionStatus({ phase: "failed", isConnected: false, error: SOCKET_CLOSE_PENDING_REASON });
+              throw error;
+            }
+            await this.delay(SOCKET_CLOSE_TIMEOUT_MS + CONNECT_RETRY_DELAY_MS);
+            if (generation !== this.runtimeGeneration) throw new Error("Socket runtime replaced");
+            const pendingConnect = this.connectPromise;
+            this.recreateRuntime(config);
+            this.connectPromise = pendingConnect;
+            generation = this.runtimeGeneration;
+            continue;
           }
           if (generation !== this.runtimeGeneration) {
             throw error;

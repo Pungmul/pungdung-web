@@ -67,6 +67,44 @@ describe("shared stomp hub receipts", () => {
     mockState.socketInstances.length = 0;
   });
 
+  it("terminates the worker if the logout socket does not close", () => {
+    vi.useFakeTimers();
+    try {
+      const terminate = vi.fn();
+      const hub = createSharedStompHub(terminate);
+      const client = createPort();
+      const id = hub.connectClient(client.port);
+      hub.handleMessage({ type: "CONNECT", data: { url: "https://socket.example/ws" } }, id);
+      (mockState.clientInstances[0]!.options.webSocketFactory as () => unknown)();
+      hub.handleMessage({ type: "DISCONNECT", commandId: "logout", data: { forceLogout: true } }, id);
+      vi.advanceTimersByTime(2_999);
+      expect(terminate).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(terminate).toHaveBeenCalledOnce();
+      expect(client.messages).toContainEqual(expect.objectContaining({ type: "DISCONNECTED", commandId: "logout" }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the worker when the socket closes before the timeout", () => {
+    vi.useFakeTimers();
+    try {
+      const terminate = vi.fn();
+      const hub = createSharedStompHub(terminate);
+      const client = createPort();
+      const id = hub.connectClient(client.port);
+      hub.handleMessage({ type: "CONNECT", data: { url: "https://socket.example/ws" } }, id);
+      (mockState.clientInstances[0]!.options.webSocketFactory as () => unknown)();
+      hub.handleMessage({ type: "DISCONNECT", data: { forceLogout: true } }, id);
+      mockState.socketInstances[0]!.finishClose();
+      vi.advanceTimersByTime(3_000);
+      expect(terminate).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps one broker subscription and confirms every listener after the current receipt", () => {
     const hub = createSharedStompHub();
     const first = createPort();

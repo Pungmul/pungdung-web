@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 
 import { useQueryClient } from "@tanstack/react-query";
 
+import { SHARED_WORKER_GENERATION_KEY } from "@pungdung/worker-socket-bridge";
+
 import { useLoginStore } from "../../store";
 
 export const LOGOUT_EVENT_KEY = "pungdung:session-logout";
@@ -21,7 +23,9 @@ export function useLogoutActions(beforeLogout?: () => Promise<void>, afterLogout
       await queryClient.cancelQueries();
       queryClient.clear();
       useLoginStore.getState().setLogout();
+      const workerGeneration = localStorage.getItem(SHARED_WORKER_GENERATION_KEY);
       localStorage.clear();
+      if (workerGeneration) localStorage.setItem(SHARED_WORKER_GENERATION_KEY, workerGeneration);
       sessionStorage.clear();
     } catch (error) {
       console.error("로그아웃 상태 초기화 실패:", error);

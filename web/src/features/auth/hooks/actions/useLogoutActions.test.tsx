@@ -21,6 +21,7 @@ it("클라이언트 정리, 쿼리와 로그인 상태 초기화 후 로그아�
   client.setQueryData(["private"], "cached");
   useLoginStore.getState().setLogin("email");
   localStorage.setItem("private", "cached");
+  localStorage.setItem("pungdung:socket-worker-generation", "previous");
   sessionStorage.setItem("private", "cached");
   const cleanup = vi.fn().mockResolvedValue(undefined);
   const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
@@ -31,6 +32,7 @@ it("클라이언트 정리, 쿼리와 로그인 상태 초기화 후 로그아�
   expect(client.getQueryData(["private"])).toBeUndefined();
   expect(useLoginStore.getState().isLoggedIn).toBe(false);
   expect(localStorage.getItem("private")).toBeNull();
+  expect(localStorage.getItem("pungdung:socket-worker-generation")).toBe("previous");
   expect(sessionStorage.getItem("private")).toBeNull();
   expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", { method: "POST", credentials: "include" });
   expect(push).toHaveBeenCalledWith("/login");

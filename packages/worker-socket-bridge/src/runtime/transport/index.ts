@@ -1,5 +1,5 @@
 export { DedicatedWorkerTransport } from "./dedicated-worker-transport";
-export { SharedWorkerTransport } from "./shared-worker-transport";
+export { SHARED_WORKER_GENERATION_KEY, SharedWorkerTransport } from "./shared-worker-transport";
 export {
   isDedicatedWorkerSupported,
   isSharedWorkerSupported,
