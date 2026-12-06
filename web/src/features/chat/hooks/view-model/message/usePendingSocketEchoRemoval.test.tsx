@@ -60,7 +60,7 @@ describe("usePendingSocketEchoRemoval", () => {
     expect(result.current.pendingMessages).toHaveLength(1);
 
     act(() => {
-      result.current.removePendingOnSocketEcho(textMessage());
+      result.current.removePendingOnSocketEcho(textMessage({ clientId: result.current.pendingMessages[0]?.clientId }));
     });
     expect(result.current.pendingMessages).toHaveLength(0);
   });

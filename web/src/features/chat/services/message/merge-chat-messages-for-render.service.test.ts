@@ -145,6 +145,7 @@ describe("mergeChatMessagesForRender", () => {
       textMessage(11, "2026-05-17T10:00:01.000Z", {
         senderUsername: "me",
         content: "same-content",
+        clientId: "client-shadowed",
       }),
     ];
 
@@ -154,8 +155,7 @@ describe("mergeChatMessagesForRender", () => {
       clientId: "client-shadowed",
       createdAt: "2026-05-17T10:00:00.500Z",
     });
-    const { clientId: _removedClientId, ...shadowedPending } =
-      shadowedWithClientId;
+    const shadowedPending = shadowedWithClientId;
 
     const remainingPending = pendingTextMessage({
       id: "pending-keep",

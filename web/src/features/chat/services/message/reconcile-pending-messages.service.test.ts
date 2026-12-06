@@ -35,14 +35,14 @@ const confirmedText = (
 });
 
 describe("removePendingMessagesShadowedByConfirmed", () => {
-  it("같은 sender/room/type/content의 confirmed가 있으면 pending을 렌더 대상에서 제외한다", () => {
+  it("clientId가 없는 내역은 내용이 같아도 pending을 유지한다", () => {
     const pending = pendingText();
     const result = removePendingMessagesShadowedByConfirmed(
       [pending],
       [confirmedText()]
     );
 
-    expect(result).toEqual([]);
+    expect(result).toEqual([pending]);
   });
 
   it("failed pending은 confirmed와 내용이 같아도 유지한다", () => {
@@ -74,7 +74,7 @@ describe("removePendingMessagesShadowedByConfirmed", () => {
     expect(result).toEqual([pending]);
   });
 
-  it("같은 내용을 연속 전송한 경우 confirmed 한 건은 pending 한 건만 숨긴다", () => {
+  it("clientId가 없는 같은 내용의 내역은 연속 전송을 숨기지 않는다", () => {
     const first = pendingText({ id: "p1" });
     const second = pendingText({ id: "p2" });
     const result = removePendingMessagesShadowedByConfirmed(
@@ -82,6 +82,6 @@ describe("removePendingMessagesShadowedByConfirmed", () => {
       [confirmedText()]
     );
 
-    expect(result).toEqual([second]);
+    expect(result).toEqual([first, second]);
   });
 });
