@@ -20,7 +20,8 @@ vi.mock("../../lib/indexed-db/open-chat-cache-db", () => ({
   },
 }));
 vi.mock("./pending-image-storage", () => ({
-  savePendingQueue: (value: { key: string }) => mocks.save(value),
+  savePendingQueue: (value: { key: string }, removed: string[]) => mocks.save(value, removed),
+  loadPendingQueue: async (key: string) => mocks.records.get(key),
 }));
 vi.mock("@/core/config/report-app-error/report-chat-message-match-delay", () => ({ reportChatMessageMatchDelay: mocks.reportDelay }));
 vi.mock("@/shared/store", () => ({ Toast: { show: vi.fn() } }));
@@ -37,9 +38,34 @@ describe("chatSendQueue", () => {
     mocks.sendImage.mockReset();
     mocks.reportDelay.mockReset();
     mocks.save.mockReset();
-    mocks.save.mockImplementation(async (value: { key: string }) => { mocks.records.set(value.key, value); });
+    mocks.save.mockImplementation(async (value: { key: string; items: { message: { id: string | number } }[] }, removed: string[] = []) => {
+      const old = mocks.records.get(value.key) as typeof value | undefined;
+      const items = new Map((old?.items ?? []).map((item) => [String(item.message.id), item]));
+      for (const item of value.items) items.set(String(item.message.id), item);
+      for (const id of removed) items.delete(id);
+      mocks.records.set(value.key, { ...value, items: [...items.values()] });
+    });
   });
   afterEach(() => vi.useRealTimers());
+
+  it("두 탭에서 각각 실패한 메시지를 저장해도 모두 복원한다", async () => {
+    const username = "two-tabs-user";
+    const roomId = "two-tabs-room";
+    await chatSendQueue.enter(username, roomId);
+    vi.resetModules();
+    const second = (await import("./chat-send-queue")).chatSendQueue;
+    await second.enter(username, roomId);
+    chatSendQueue.setReady(username, roomId, false, true);
+    second.setReady(username, roomId, false, true);
+    chatSendQueue.text(username, roomId, "first tab");
+    await settle();
+    second.text(username, roomId, "second tab");
+    await settle();
+    vi.resetModules();
+    const reopened = (await import("./chat-send-queue")).chatSendQueue;
+    await reopened.enter(username, roomId);
+    expect(reopened.snapshot(username, roomId).map((item) => item.content).sort()).toEqual(["first tab", "second tab"]);
+  });
 
   it("열린 방의 실패 사진 묶음을 새로고침 후 복원하고 삭제를 저장한다", async () => {
     const username = "reload-image-user";
