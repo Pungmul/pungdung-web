@@ -71,3 +71,16 @@ it("로그아웃 API가 성공한 뒤 storage 이벤트를 남기고 캐시를 �
   expect(after).toHaveBeenCalledOnce();
   fetchMock.mockRestore();
 });
+
+it("소켓 종료가 끝나지 않아도 캐시 정리와 로그인 이동을 완료한다", async () => {
+  const client = new QueryClient();
+  const cleanup = vi.fn(() => new Promise<void>(() => {}));
+  const clear = vi.fn().mockResolvedValue(undefined);
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const { result } = renderHook(() => useLogoutActions(cleanup, clear), { wrapper });
+  await act(() => result.current.logout());
+  expect(clear).toHaveBeenCalledOnce();
+  expect(push).toHaveBeenCalledWith("/login");
+  fetchMock.mockRestore();
+});

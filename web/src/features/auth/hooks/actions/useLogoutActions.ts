@@ -14,7 +14,7 @@ export function useLogoutActions(beforeLogout?: () => Promise<void>, afterLogout
   const queryClient = useQueryClient();
 
   const logout = useCallback(async () => {
-    const cleanup = beforeLogout?.().catch((error: unknown) => {
+    void beforeLogout?.().catch((error: unknown) => {
       console.error("로그아웃 정리 실패:", error);
     });
     try {
@@ -35,7 +35,7 @@ export function useLogoutActions(beforeLogout?: () => Promise<void>, afterLogout
       } catch (error) {
         console.error("로그아웃 전파 실패:", error);
       }
-      const results = await Promise.allSettled([cleanup, afterLogout?.()]);
+      const results = await Promise.allSettled([afterLogout?.()]);
       for (const result of results) {
         if (result.status === "rejected") console.error("로그아웃 요청 실패:", result.reason);
       }
