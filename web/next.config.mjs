@@ -3,6 +3,7 @@ import { withSentryConfig } from "@sentry/nextjs";
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: [
+    "@pungdung/bridge-contract",
     "@pungdung/worker-socket-bridge",
     "@pungdung/design-tokens",
   ],
