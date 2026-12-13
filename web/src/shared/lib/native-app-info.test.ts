@@ -7,11 +7,12 @@ const bridge = vi.hoisted(() => ({
   openUrl: vi.fn(),
   replaceUrl: vi.fn(),
   goBack: vi.fn(),
+  syncAuthSnapshot: vi.fn(),
 }));
 
 vi.mock("@webview-bridge/web", () => ({ linkBridge: () => bridge }));
 
-import { getNativeAppInfo, goBackInNative, openNativeUrl, replaceNativeUrl } from "./native-app-info";
+import { getNativeAppInfo, goBackInNative, openNativeUrl, replaceNativeUrl, syncNativeSession } from "./native-app-info";
 
 describe("네이티브 앱 정보 조회", () => {
   afterEach(() => {
@@ -34,6 +35,18 @@ describe("네이티브 앱 정보 조회", () => {
     bridge.isNativeMethodAvailable.mockReturnValue(true);
     bridge.getAppInfo.mockResolvedValue(info);
     expect(await getNativeAppInfo()).toEqual({ status: "available", info });
+  });
+
+  it("로그인 상태 동기화를 지원하는 앱에만 현재 화면의 결과를 보낸다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    const snapshot = { status: "authenticated", username: "tester", verifiedAt: 1 } as const;
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    bridge.getAppInfo.mockResolvedValueOnce({ bridgeVersion: 1 });
+    await syncNativeSession(1, snapshot);
+    expect(bridge.syncAuthSnapshot).not.toHaveBeenCalled();
+    bridge.getAppInfo.mockResolvedValueOnce({ bridgeVersion: 2 });
+    await syncNativeSession(2, snapshot);
+    expect(bridge.syncAuthSnapshot).toHaveBeenCalledWith(2, snapshot);
   });
 
   it("이전 앱에 조회 기능이 없으면 지원하지 않는 상태를 반환한다", async () => {
@@ -87,6 +100,13 @@ describe("네이티브 화면 이동", () => {
     bridge.goBack.mockResolvedValue(undefined);
     expect(await goBackInNative()).toBe("done");
     expect(bridge.goBack).toHaveBeenCalledOnce();
+  });
+
+  it("네이티브 스택이 비었으면 웹에 뒤로 가기를 맡긴다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    bridge.goBack.mockResolvedValueOnce(false);
+    expect(await goBackInNative()).toBe("unavailable");
   });
 
   it("화면 교체를 지원하면 네이티브에 요청한다", async () => {

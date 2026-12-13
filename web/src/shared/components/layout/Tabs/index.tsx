@@ -10,7 +10,6 @@ import { useView } from "@/shared/lib/view/view-store-provider";
 
 import { BottomTabs } from "./BottomTabs";
 import { Sidebar } from "./Sidebar";
-import { useWebViewCookieBridge } from "../../../hooks/";
 
 const MOBILE_TAB_EXACT_PATHS = [
   "/home",
@@ -33,10 +32,8 @@ export default function Tabs({
   const pathname = usePathname();
   const { data: myPageInfo, isLoading } = useQuery({
     ...myPageQueries.info(),
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && view !== "webview",
   });
-
-  useWebViewCookieBridge();
 
   if (view === "webview") {
     return null;

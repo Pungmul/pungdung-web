@@ -4,6 +4,7 @@ import { bridge, createWebView } from "@webview-bridge/react-native";
 import { BRIDGE_CONTRACT_VERSION, type AppBridgeState } from "@pungdung/bridge-contract";
 import { router } from "expo-router";
 
+import { session } from "./session";
 import { isChatRoomTarget, resolveWebTarget, tabRouteForTarget } from "./navigation/web-target";
 
 const appBridge = bridge<AppBridgeState>({
@@ -23,8 +24,20 @@ const appBridge = bridge<AppBridgeState>({
     await navigateToUrl(href, "replace");
   },
   async goBack() {
-    if (router.canGoBack()) router.back();
+    if (!router.canGoBack()) return false;
+    router.back();
+    return true;
   },
+  async syncAuthSnapshot(activation, snapshot) {
+    if (!session.sync(activation, snapshot)) return;
+    if (router.canDismiss()) router.dismissAll();
+    router.replace({ pathname: "/", params: { target: snapshot.status === "authenticated" ? "/home" : "/login" } });
+  },
+}).use(({ url }, next) => {
+  if (!url || !resolveWebTarget(url) || !/^https?:\/\//i.test(url)) {
+    throw new Error("앱 웹 주소에서만 브리지를 사용할 수 있습니다.");
+  }
+  return next();
 });
 
 async function navigateToUrl(href: string, action: "push" | "replace") {

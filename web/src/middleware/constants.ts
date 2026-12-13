@@ -18,7 +18,6 @@ export const BYPASS_PATH_PREFIXES = [
 export const AUTH_PAGE_PREFIXES = [
   "/login",
   "/sign-up",
-  "/api/auth/cookie",
   "/api/auth/kakao/login",
 ] as const;
 
