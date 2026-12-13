@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { Suspense } from "@suspensive/react";
@@ -8,6 +7,7 @@ import { Suspense } from "@suspensive/react";
 import { ChatTabBadge } from "@/features/chat";
 
 import { ChatIconFilled } from "@/shared/components/Icons";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 type ChatMenuButtonProps = {
   linkClassName: string;
@@ -62,7 +62,7 @@ export function ChatMenuButton({
   const isActive = pathname.startsWith("/chats");
 
   return (
-    <Link href="/chats/r/inbox" className={linkClassName} prefetch>
+    <WebViewLink href="/chats/r/inbox" className={linkClassName} prefetch>
       {isAuthenticated ? (
         <Suspense
           clientOnly
@@ -88,6 +88,6 @@ export function ChatMenuButton({
         />
       )}
       <span className={labelClassName(isActive)}>채팅</span>
-    </Link>
+    </WebViewLink>
   );
 }

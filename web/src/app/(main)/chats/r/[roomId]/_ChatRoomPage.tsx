@@ -23,6 +23,7 @@ import { myPageQueries } from "@/features/my-page";
 
 import { Conditional } from "@/shared";
 import { useBodyScrollLock, useViewportHeightVar } from "@/shared/hooks";
+import { goBackInNative } from "@/shared/lib/native-app-info";
 
 import { ChatRoomMainScreen } from "./_ChatRoomMainScreen";
 import { ChatRoomSettingScreen } from "./_ChatRoomSettingScreen";
@@ -127,7 +128,11 @@ export function ChatRoomPage({ decodedUsernamePromise }: ChatRoomPageProps) {
               userImageMap={userImageMap}
               userNameMap={userNameMap}
               isGroupRoom={chatRoomData?.chatRoomInfo.group ?? false}
-              onBack={() => router.push("/chats/r/inbox")}
+              onBack={() => {
+                void goBackInNative().then((result) => {
+                  if (result === "unavailable") router.push("/chats/r/inbox");
+                });
+              }}
               onExitChat={exitChatRoom}
               onOpenSettings={() => setActiveScreen("settings")}
               timelineMessagesRef={timelineMessagesRef}

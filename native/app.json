@@ -6,11 +6,19 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "scheme": "pungdung",
+    "plugins": ["expo-router"],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "associatedDomains": ["applinks:app.pungdung.kr"]
     },
     "android": {
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [{
+        "action": "VIEW",
+        "autoVerify": true,
+        "data": [{ "scheme": "https", "host": "app.pungdung.kr" }],
+        "category": ["BROWSABLE", "DEFAULT"]
+      }]
     }
   }
 }

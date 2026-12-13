@@ -20,6 +20,7 @@ import {
 } from "@/features/chat";
 
 import { Button, Spinner } from "@/shared";
+import { goBackInNative } from "@/shared/lib/native-app-info";
 
 function ChatRoomSuspenseFallback() {
   const params = useParams();
@@ -50,7 +51,11 @@ function ChatRoomSuspenseFallback() {
         roomType={roomFromList.type}
         group={roomFromList.group}
         memberCount={roomFromList.chatRoomMemberIds.length}
-        onBack={() => router.push("/chats/r/inbox")}
+        onBack={() => {
+          void goBackInNative().then((result) => {
+            if (result === "unavailable") router.push("/chats/r/inbox");
+          });
+        }}
         onOpenDrawer={() => { }}
       />
       <div className="flex flex-1 justify-center items-center min-h-0">

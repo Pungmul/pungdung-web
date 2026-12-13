@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
-
 import { FireIcon } from "@heroicons/react/24/outline";
+
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 import type { HotPostBannerPost } from "../../types";
 
@@ -35,9 +35,9 @@ export function HotPostBanner({ hotPost }: HotPostBannerProps) {
   return (
     <div className="w-full px-[16px] h-[64px] flex items-center gap-2 flex-row bg-grey-100 md:bg-transparent">
       {hotPost ? (
-        <Link href={`/board/d/${hotPost.postId}`} className="w-full">
+        <WebViewLink href={`/board/d/${hotPost.postId}`} className="w-full">
           {content}
-        </Link>
+        </WebViewLink>
       ) : (
         content
       )}

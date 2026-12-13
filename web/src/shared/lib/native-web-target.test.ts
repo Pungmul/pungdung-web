@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  isChatRoomTarget,
+  normalizeIncomingLink,
+  resolveWebTarget,
+  tabRouteForTarget,
+} from "../../../../native/src/navigation/web-target";
+import { redirectSystemPath } from "../../../../native/src/app/+native-intent";
+
+describe("네이티브 웹 경로 분류", () => {
+  it("탭 주소는 추가 화면 없이 해당 탭으로 연결한다", () => {
+    expect(tabRouteForTarget("/board/main")).toBe("/board");
+    expect(tabRouteForTarget("/chats/r/inbox?filter=all")).toBe("/chat");
+    expect(tabRouteForTarget("/home")).toBe("/");
+  });
+
+  it("게시글 상세는 탭이 아닌 상세 경로로 분류한다", () => {
+    expect(tabRouteForTarget("/board/d/123")).toBeNull();
+  });
+
+  it("채팅방 주소만 채팅 목록 아래에 열 경로로 분류한다", () => {
+    expect(isChatRoomTarget("/chats/r/room-123?from=alarm")).toBe(true);
+    expect(isChatRoomTarget("/chats/r/inbox")).toBe(false);
+    expect(isChatRoomTarget("/chats/r/inbox/")).toBe(false);
+    expect(tabRouteForTarget("/chats/r/inbox/")).toBe("/chat");
+    expect(isChatRoomTarget("/board/d/123")).toBe(false);
+  });
+
+  it("앱 링크의 경로와 검색값 및 해시를 보존한다", () => {
+    expect(normalizeIncomingLink("https://app.pungdung.kr/board/d/123?from=share#comment"))
+      .toBe("/board/d/123?from=share#comment");
+    expect(normalizeIncomingLink("pungdung://board/d/123?from=share"))
+      .toBe("/board/d/123?from=share");
+  });
+
+  it("세 개의 슬래시로 들어온 앱 링크도 내부 경로로 변환한다", () => {
+    expect(normalizeIncomingLink("pungdung:///chats/r/room")).toBe("/chats/r/room");
+    expect(resolveWebTarget("https://app.pungdung.kr//other.example")).toBeNull();
+  });
+
+  it("외부 상세 링크를 상세 화면 경로로 변환한다", () => {
+    expect(redirectSystemPath({ path: "https://app.pungdung.kr/board/d/123?from=share", initial: true }))
+      .toBe("/screen?target=%2Fboard%2Fd%2F123%3Ffrom%3Dshare");
+  });
+
+  it("외부 탭 링크를 상세 스택이 아닌 해당 탭 경로로 변환한다", () => {
+    expect(redirectSystemPath({ path: "https://app.pungdung.kr/board/main", initial: true }))
+      .toBe("/board?target=%2Fboard%2Fmain");
+  });
+
+  it("외부 채팅방 링크를 채팅 탭의 방 화면으로 변환한다", () => {
+    expect(redirectSystemPath({ path: "https://app.pungdung.kr/chats/r/room-123?from=alarm", initial: true }))
+      .toBe("/chat/room?target=%2Fchats%2Fr%2Froom-123%3Ffrom%3Dalarm");
+  });
+
+  it("다른 도메인과 허용되지 않은 스킴은 웹 화면에 열지 않는다", () => {
+    expect(resolveWebTarget("https://other.example/board/d/123")).toBeNull();
+    expect(resolveWebTarget("javascript:alert(1)")).toBeNull();
+    expect(normalizeIncomingLink("https://other.example/board/d/123")).toBeNull();
+  });
+});

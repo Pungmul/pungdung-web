@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { throttle } from "lodash";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 
+import { goBackInNative } from "@/shared/lib/native-app-info";
 import { useView } from "@/shared/lib/view/view-store-provider";
 
 export function Header({
@@ -76,9 +77,9 @@ export function Header({
             onLeftClick();
           } else {
             if (view === "webview") {
-              window.ReactNativeWebView?.postMessage(
-                JSON.stringify({ action: "pop" })
-              );
+              void goBackInNative().then((result) => {
+                if (result === "unavailable") router.back();
+              });
             } else router.back();
           }
         }}

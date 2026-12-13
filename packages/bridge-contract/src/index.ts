@@ -14,6 +14,9 @@ export type AppInfo = {
 
 export type AppBridgeState = {
   getAppInfo: () => Promise<AppInfo>;
+  openUrl: (href: string) => Promise<void>;
+  replaceUrl: (href: string) => Promise<void>;
+  goBack: () => Promise<void>;
 };
 
 export type AppBridge = {

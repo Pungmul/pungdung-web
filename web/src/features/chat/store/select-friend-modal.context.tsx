@@ -10,6 +10,8 @@ import { useRouter } from "next/navigation";
 
 import { useStore } from "zustand/react";
 
+import { openNativeUrl } from "@/shared/lib/native-app-info";
+
 import {
   createSelectFriendModalStore,
   type SelectFriendModalState,
@@ -57,7 +59,8 @@ export const SelectFriendModal = () => {
     const roomUUID = await createChatRoomFromFriendEmails(friendEmails);
     if (roomUUID) {
       closeModal();
-      router.push(`/chats/r/${roomUUID}`);
+      const href = `/chats/r/${roomUUID}`;
+      if (await openNativeUrl(href) === "unavailable") router.push(href);
     }
   };
 

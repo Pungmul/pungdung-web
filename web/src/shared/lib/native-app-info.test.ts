@@ -4,11 +4,14 @@ const bridge = vi.hoisted(() => ({
   isWebViewBridgeAvailable: true,
   isNativeMethodAvailable: vi.fn(),
   getAppInfo: vi.fn(),
+  openUrl: vi.fn(),
+  replaceUrl: vi.fn(),
+  goBack: vi.fn(),
 }));
 
 vi.mock("@webview-bridge/web", () => ({ linkBridge: () => bridge }));
 
-import { getNativeAppInfo } from "./native-app-info";
+import { getNativeAppInfo, goBackInNative, openNativeUrl, replaceNativeUrl } from "./native-app-info";
 
 describe("네이티브 앱 정보 조회", () => {
   afterEach(() => {
@@ -55,5 +58,48 @@ describe("네이티브 앱 정보 조회", () => {
     bridge.isNativeMethodAvailable.mockReturnValue(true);
     bridge.getAppInfo.mockRejectedValue(new Error("bridge timeout"));
     expect(await getNativeAppInfo()).toEqual({ status: "failed" });
+  });
+});
+
+describe("네이티브 화면 이동", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(window, "ReactNativeWebView");
+    bridge.isWebViewBridgeAvailable = true;
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  it("앱에서 URL을 열 때 네이티브 브리지를 호출한다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    bridge.openUrl.mockResolvedValue(undefined);
+    expect(await openNativeUrl("/board/d/123")).toBe("done");
+    expect(bridge.openUrl).toHaveBeenCalledWith("/board/d/123");
+  });
+
+  it("앱 외부에서는 웹 이동을 사용하도록 지원하지 않는 상태를 반환한다", async () => {
+    expect(await openNativeUrl("/board/d/123")).toBe("unavailable");
+  });
+
+  it("뒤로 가기 브리지를 지원하면 네이티브에 요청한다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    bridge.goBack.mockResolvedValue(undefined);
+    expect(await goBackInNative()).toBe("done");
+    expect(bridge.goBack).toHaveBeenCalledOnce();
+  });
+
+  it("화면 교체를 지원하면 네이티브에 요청한다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    bridge.replaceUrl.mockResolvedValue(undefined);
+    expect(await replaceNativeUrl("/board/d/123")).toBe("done");
+    expect(bridge.replaceUrl).toHaveBeenCalledWith("/board/d/123");
+  });
+
+  it("이전 앱이 화면 교체를 지원하지 않으면 웹 이동을 사용한다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    bridge.isNativeMethodAvailable.mockReturnValue(false);
+    expect(await replaceNativeUrl("/board/d/123")).toBe("unavailable");
   });
 });

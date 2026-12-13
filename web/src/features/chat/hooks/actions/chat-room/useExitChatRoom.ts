@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Alert } from "@/shared";
+import { replaceNativeUrl } from "@/shared/lib/native-app-info";
 
 import { chatMutationOptions, chatQueries } from "../../../queries";
 import { removeChatRoomFromList } from "../../../services";
@@ -39,7 +40,6 @@ export const useExitChatRoom = ({
       confirmColor: "var(--color-red-500)",
       onConfirm: async () => {
         try {
-          router.replace(redirectPath);
           await exitChatMutation.mutateAsync(roomId);
 
           queryClient.removeQueries({
@@ -55,6 +55,7 @@ export const useExitChatRoom = ({
             (old: ChatRoomListItem[] | undefined) =>
               old ? removeChatRoomFromList(old, roomId) : []
           );
+          if (await replaceNativeUrl(redirectPath) === "unavailable") router.replace(redirectPath);
         } catch {
           Alert.alert({
             title: "채팅방 나가기 실패",

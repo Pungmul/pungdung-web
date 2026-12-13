@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useFormContext } from "react-hook-form";
 
 import { BottomFixedButton, Spinner } from "@/shared";
+import { goBackInNative } from "@/shared/lib/native-app-info";
 import { useView } from "@/shared/lib/view/view-store-provider";
 
 import { LIGHTNING_BUILD_MESSAGE } from "../../../constants";
@@ -67,9 +68,9 @@ export function LightningBuildCompleteStep() {
   const exitAfterSuccess = useCallback(() => {
     allowLeave();
     if (view === "webview") {
-      window.ReactNativeWebView?.postMessage(
-        JSON.stringify({ action: "pop" })
-      );
+      void goBackInNative().then((result) => {
+        if (result === "unavailable") router.back();
+      });
       return;
     }
     router.back();

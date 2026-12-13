@@ -10,6 +10,7 @@ import {
 } from "framer-motion";
 
 import { BottomFixedButton, Header } from "@/shared";
+import { openNativeUrl } from "@/shared/lib/native-app-info";
 
 import {
   GESTURE_THRESHOLD,
@@ -58,7 +59,10 @@ export function ParticipationDetailOverlay({
 
   const handleMoveToChat = useCallback(() => {
     if (!chatRoomUUID) return;
-    router.push(`/chats/r/${chatRoomUUID}`);
+    const href = `/chats/r/${chatRoomUUID}`;
+    void openNativeUrl(href).then((result) => {
+      if (result === "unavailable") router.push(href);
+    });
   }, [router, chatRoomUUID]);
 
   const handleDragEnd = (

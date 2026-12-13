@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 
@@ -15,6 +15,7 @@ import {
 import { User } from "@/features/user";
 
 import { Button, Modal, Spinner, Toast } from "@/shared";
+import { replaceNativeUrl } from "@/shared/lib/native-app-info";
 
 import { createMultiChatRoom } from "../../../api";
 import { chatMutationOptions, chatQueries } from "../../../queries";
@@ -79,7 +80,6 @@ export default function InviteUserModal({
 
           const { roomUUID } = await createMultiChatRoom({ receiverNameList });
 
-          setSelectedUsers([]);
           handleClose();
           Toast.show({
             message: "그룹 채팅방이 생성되었습니다.",
@@ -94,7 +94,8 @@ export default function InviteUserModal({
           await queryClient.invalidateQueries({
             queryKey: chatQueries.roomList().queryKey,
           });
-          router.replace(`/chats/r/${roomUUID}`);
+          const href = `/chats/r/${roomUUID}`;
+          if (await replaceNativeUrl(href) === "unavailable") router.replace(href);
         } catch (e) {
           Toast.show({
             message:
@@ -117,7 +118,6 @@ export default function InviteUserModal({
       },
       {
         onSuccess: async (_, { roomId: targetRoomId }) => {
-          setSelectedUsers([]);
           handleClose();
           Toast.show({
             message: "사용자 초대에 성공했습니다.",
@@ -150,17 +150,10 @@ export default function InviteUserModal({
     router,
   ]);
 
-  // 모달이 닫힐 때 선택 초기화
-  useEffect(() => {
-    if (!isOpen) {
-      setSelectedUsers([]);
-    }
-  }, [isOpen]);
-
   const acceptedFriends = friends?.acceptedFriendList || [];
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="친구 초대">
+    <Modal isOpen={isOpen} onClose={handleClose} title="친구 초대">
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
           <div className="text-sm text-gray-500">초대할 친구를 선택하세요</div>

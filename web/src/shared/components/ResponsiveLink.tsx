@@ -4,6 +4,7 @@ import { CSSProperties } from "react";
 import Link, { LinkProps } from "next/link";
 import { useRouter } from "next/navigation";
 
+import { openNativeUrl, replaceNativeUrl } from "@/shared/lib/native-app-info";
 import { useView } from "@/shared/lib/view/view-store-provider";
 
 interface CustomLinkProps extends LinkProps {
@@ -11,18 +12,27 @@ interface CustomLinkProps extends LinkProps {
   draggable?: boolean;
   children: React.ReactNode;
   style?: CSSProperties;
+  onPointerDown?: React.PointerEventHandler<HTMLElement>;
+  onFocus?: React.FocusEventHandler<HTMLElement>;
 }
 
 function resolveHrefForBridge(href: LinkProps["href"]): string {
   if (typeof href === "string") {
     return href;
   }
-  const pathname = href.pathname ?? "";
-  const search =
-    typeof href.search === "string"
-      ? href.search
-      : "";
-  return `${pathname}${search}`;
+  const params = new URLSearchParams();
+  if (typeof href.query === "object" && href.query) {
+    for (const [key, value] of Object.entries(href.query)) {
+      for (const part of Array.isArray(value) ? value : [value]) {
+        if (part != null) params.append(key, String(part));
+      }
+    }
+  }
+  const search = href.search || (typeof href.query === "string" ? href.query : params.toString());
+  const hash = href.hash || "";
+  const path = href.href || href.pathname || "";
+  return path + (search ? "?" + search.replace(/^\?/, "") : "") +
+    (hash ? "#" + hash.replace(/^#/, "") : "");
 }
 
 export const WebViewLink: React.FC<CustomLinkProps> = ({
@@ -31,8 +41,11 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
   children,
   style,
   prefetch = false,
+  replace = false,
   onMouseEnter,
   onTouchStart,
+  onPointerDown,
+  onFocus,
   ...props
 }) => {
   const view = useView();
@@ -46,18 +59,13 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
 
   if (view === "webview") {
     const handleClick = () => {
-      const bridge =
-        typeof window !== "undefined" ? window.ReactNativeWebView : undefined;
-      if (bridge?.postMessage) {
-        bridge.postMessage(
-          JSON.stringify({
-            action: "push",
-            href: resolvedHref,
-          })
-        );
-        return;
-      }
-      router.push(resolvedHref);
+      const navigate = replace ? replaceNativeUrl : openNativeUrl;
+      void navigate(resolvedHref).then((result) => {
+        if (result === "unavailable") {
+          if (replace) router.replace(resolvedHref);
+          else router.push(resolvedHref);
+        }
+      });
     };
 
     return (
@@ -66,6 +74,8 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
         tabIndex={0}
         className={[className, "cursor-pointer"].filter(Boolean).join(" ")}
         onClick={handleClick}
+        onPointerDown={onPointerDown}
+        onFocus={onFocus}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
@@ -84,6 +94,7 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
     <Link
       href={href}
       prefetch={prefetch}
+      replace={replace}
       className={className}
       style={style}
       draggable={draggable}
@@ -95,6 +106,8 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
         prefetchOnIntent();
         onTouchStart?.(e);
       }}
+      onPointerDown={onPointerDown}
+      onFocus={onFocus}
       {...linkRest}
     >
       {children}

@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { openNativeUrl } from "@/shared/lib/native-app-info";
 import { Toast } from "@/shared/store";
 
 import { createPersonalChatRoom } from "../../../api";
@@ -23,7 +24,8 @@ export function useOpenPersonalChatNavigation() {
       try {
         const res = await createPersonalChatRoom({ receiverName });
         options?.onBeforeNavigate?.();
-        router.push(`/chats/r/${res.roomUUID}`);
+        const href = `/chats/r/${res.roomUUID}`;
+        if (await openNativeUrl(href) === "unavailable") router.push(href);
       } catch (e) {
         Toast.show({
           message:
