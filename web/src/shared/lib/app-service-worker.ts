@@ -1,3 +1,5 @@
+import { getRuntimeEnvironment } from "./view/isWebViewUserAgent";
+
 export const APP_SERVICE_WORKER_PATH = "/pungdung-sw.js";
 
 function isAppServiceWorker(registration: ServiceWorkerRegistration) {
@@ -25,7 +27,7 @@ export async function getAppServiceWorkerRegistration(): Promise<ServiceWorkerRe
 }
 
 export async function registerAppServiceWorker(): Promise<ServiceWorkerRegistration | null> {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+  if (getRuntimeEnvironment() === "webview" || typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
     return null;
   }
   const existing = await getAppServiceWorkerRegistration();

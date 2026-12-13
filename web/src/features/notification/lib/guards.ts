@@ -3,7 +3,9 @@
  * SSR/미지원 환경에서 안전하게 사용할 수 있습니다.
  */
 
-const isBrowser = () => typeof window !== "undefined";
+import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
+
+const isBrowser = () => typeof window !== "undefined" && getRuntimeEnvironment() !== "webview";
 
 /** Notification API 지원 여부 (알림 UI 표시용) */
 export const supportsNotification = () =>

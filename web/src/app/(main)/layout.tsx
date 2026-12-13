@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 import { Suspense } from "@suspensive/react";
 
@@ -18,6 +18,7 @@ import {
   ToastHost,
 } from "@/shared/components";
 import ReactQueryProviders from "@/shared/lib/useReactQuery";
+import { isWebViewUserAgent } from "@/shared/lib/view/isWebViewUserAgent";
 
 import { AuthenticatedSocketProvider } from "./_AuthenticatedSocketProvider";
 
@@ -26,6 +27,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const inApp = isWebViewUserAgent((await headers()).get("user-agent") ?? "");
   const cookieStore = await cookies();
   const hasAccessToken = hasValidAccessToken(
     cookieStore.get("accessToken")?.value,
@@ -35,7 +37,7 @@ export default async function RootLayout({
     <div id="main-contents" className="relative flex">
       {hasAccessToken && (
         <>
-          <FCMClient />
+          {!inApp && <FCMClient />}
           <NotificationContainer />
           <ChatNotificationSocket />
           <NotificationToast />
@@ -60,7 +62,7 @@ export default async function RootLayout({
 
   return (
     <ReactQueryProviders>
-      <PWAInstallPrompt />
+      {!inApp && <PWAInstallPrompt />}
       {hasAccessToken ? (
         <AuthenticatedSocketProvider>{shell}</AuthenticatedSocketProvider>
       ) : (

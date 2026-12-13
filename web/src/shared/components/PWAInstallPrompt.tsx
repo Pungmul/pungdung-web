@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { ArrowUpOnSquareIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { AnimatePresence, motion, useMotionValue } from "framer-motion";
 
+import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
 import { useView } from "@/shared/lib/view/view-store-provider";
 
 import { Button } from "./buttons";
@@ -17,9 +18,14 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-function isStandalone(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia("(display-mode: standalone)").matches;
+function subscribeDisplayMode(notify: () => void) {
+  const display = window.matchMedia("(display-mode: standalone)");
+  display.addEventListener("change", notify);
+  return () => display.removeEventListener("change", notify);
+}
+
+function canShowIOSPrompt() {
+  return getRuntimeEnvironment() === "browser" && detectIOS() && !shouldHidePrompt();
 }
 
 function detectIOS(): boolean {
@@ -49,17 +55,19 @@ function hidePromptForOneDay(): void {
 export default function PWAInstallPrompt() {
   const view = useView();
   const dragY = useMotionValue(0);
-  const [isIOS, setIsIOS] = useState(false);
+  const environment = useSyncExternalStore(subscribeDisplayMode, getRuntimeEnvironment, () => "unknown");
+  const isIOS = useSyncExternalStore(subscribeDisplayMode, canShowIOSPrompt, () => false);
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
-  const [open, setOpen] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const open = !dismissed && (isIOS || deferredPrompt !== null);
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (e: Event) => {
       if (shouldHidePrompt()) return;
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      setOpen(true);
+      setDismissed(false);
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
@@ -71,42 +79,21 @@ export default function PWAInstallPrompt() {
     };
   }, []);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (shouldHidePrompt()) return;
-    const ios = detectIOS();
-    setIsIOS(ios);
-    if (ios && !isStandalone()) setOpen(true);
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mql = window.matchMedia("(display-mode: standalone)");
-    const handleDisplayModeChange = () => {
-      if (isStandalone()) setOpen(false);
-    };
-    if (isStandalone()) setOpen(false);
-    mql.addEventListener("change", handleDisplayModeChange);
-    return () => {
-      mql.removeEventListener("change", handleDisplayModeChange);
-    };
-  }, []);
-
   const handleInstallClick = useCallback(async () => {
     if (!deferredPrompt) return;
     deferredPrompt.prompt();
     await deferredPrompt.userChoice;
     setDeferredPrompt(null);
-    setOpen(false);
+    setDismissed(true);
   }, [deferredPrompt]);
 
   const handleClose = useCallback(() => {
     hidePromptForOneDay();
-    setOpen(false);
+    setDismissed(true);
     setDeferredPrompt(null);
   }, []);
 
-  if (isStandalone()) return null;
+  if (environment !== "browser") return null;
   if (view !== "mobile") return null;
 
   return (
