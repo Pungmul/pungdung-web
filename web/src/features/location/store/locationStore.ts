@@ -1,9 +1,8 @@
 import { create } from "zustand";
 
-import { throttle } from "lodash";
-
 import { hasGrantedGeolocationPermission } from "../lib";
 
+import { readPosition, watchLocation } from "../lib/location-provider";
 import type { LocationSource, LocationType } from "../types";
 
 let gpsRequest: Promise<LocationType> | null = null;
@@ -19,37 +18,15 @@ export type LocationView = {
   locationLabel: string | null;
 };
 
-function requestBrowserGpsPosition(): Promise<LocationType> {
-  return new Promise((resolve, reject) => {
-    const { geolocation } = navigator;
-
-    if (!geolocation) {
-      reject(new Error("Geolocation is not supported by this browser."));
-      return;
-    }
-
-    geolocation.getCurrentPosition(
-      (position) => {
-        resolve({
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-        });
-      },
-      (error) => {
-        reject(error);
-      },
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
-    );
-  });
-}
+let stopWatch: (() => void) | undefined;
+type LocationError = Pick<GeolocationPositionError, "code" | "message">;
 
 interface LocationState {
   currentLocation: LocationType | null;
   locationSource: LocationSource | null;
   locationLabel: string | null;
   isWatching: boolean;
-  watchId: number | null;
-  error: GeolocationPositionError | null;
+  error: LocationError | null;
 
   setResolvedLocation: (
     location: LocationType,
@@ -58,10 +35,10 @@ interface LocationState {
   ) => void;
   getLocationView: () => LocationView;
   setLocationView: (view: LocationView) => void;
-  setError: (error: GeolocationPositionError | null) => void;
+  setError: (error: LocationError | null) => void;
   startWatching: () => void;
   stopWatching: () => void;
-  requestGpsPosition: () => Promise<LocationType>;
+  requestGpsPosition: (requestPermission?: boolean) => Promise<LocationType>;
   getCurrentPosition: () => Promise<LocationType | null>;
 }
 
@@ -70,7 +47,6 @@ export const locationStore = create<LocationState>((set, get) => ({
   locationSource: null,
   locationLabel: null,
   isWatching: false,
-  watchId: null,
   error: null,
 
   setResolvedLocation: (location, source, label) => {
@@ -100,9 +76,9 @@ export const locationStore = create<LocationState>((set, get) => ({
     set({ error });
   },
 
-  requestGpsPosition: () => {
+  requestGpsPosition: (requestPermission = true) => {
     if (!gpsRequest) {
-      gpsRequest = requestBrowserGpsPosition()
+      gpsRequest = readPosition(requestPermission)
         .then((newLocation) => {
           gpsResolvedAt = Date.now();
           get().setResolvedLocation(newLocation, "gps", null);
@@ -110,7 +86,7 @@ export const locationStore = create<LocationState>((set, get) => ({
         })
         .catch((error: unknown) => {
           if (error && typeof error === "object" && "code" in error) {
-            get().setError(error as GeolocationPositionError);
+            get().setError(error as LocationError);
           }
           throw error;
         })
@@ -132,53 +108,19 @@ export const locationStore = create<LocationState>((set, get) => ({
       return null;
     }
 
-    return get().requestGpsPosition();
+    return get().requestGpsPosition(false);
   },
 
   startWatching: () => {
-    const { geolocation } = navigator;
-    if (!geolocation || get().isWatching) {
-      return;
-    }
-
-    void (async () => {
-      if (!(await hasGrantedGeolocationPermission()) || get().isWatching) {
-        return;
-      }
-
-      const { geolocation: geolocationApi } = navigator;
-      if (!geolocationApi || get().isWatching) {
-        return;
-      }
-
-      const throttledSetLocation = throttle((position: GeolocationPosition) => {
-        get().setResolvedLocation(
-          {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-          },
-          "gps",
-          null
-        );
-      }, 1000 * 10);
-
-      const watchId = geolocationApi.watchPosition(
-        throttledSetLocation,
-        (error) => {
-          get().setError(error);
-        },
-        { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
-      );
-
-      set({ isWatching: true, watchId, error: null });
-    })();
+    stopWatch ??= watchLocation(
+      (value) => get().setResolvedLocation(value, "gps", null),
+      (error) => get().setError(error),
+      (isWatching) => set(isWatching ? { isWatching, error: null } : { isWatching })
+    );
   },
 
   stopWatching: () => {
-    const { watchId } = get();
-    if (watchId !== null) {
-      navigator.geolocation.clearWatch(watchId);
-      set({ isWatching: false, watchId: null });
-    }
+    stopWatch?.();
+    stopWatch = undefined;
   },
 }));

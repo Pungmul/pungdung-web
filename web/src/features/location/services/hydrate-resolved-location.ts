@@ -49,7 +49,7 @@ async function hydrateResolvedLocationOnce(
   if (hasRecentGpsPosition()) return true;
   const initialLocation = locationStore.getState().currentLocation;
   try {
-    await locationStore.getState().requestGpsPosition();
+    await locationStore.getState().requestGpsPosition(false);
     return true;
   } catch {
     // GPS 실패 시 서버 좌표, 없으면 학교/서울역

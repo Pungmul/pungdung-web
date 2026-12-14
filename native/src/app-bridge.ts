@@ -4,18 +4,23 @@ import { bridge, createWebView } from "@webview-bridge/react-native";
 import { BRIDGE_CONTRACT_VERSION, type AppBridgeState } from "@pungdung/bridge-contract";
 import { router } from "expo-router";
 
+import { locationManager, supportsLocation } from "./location-module";
 import { session } from "./session";
 import { isChatRoomTarget, resolveWebTarget, tabRouteForTarget } from "./navigation/web-target";
 
 const appBridge = bridge<AppBridgeState>({
+  ...locationManager.methods,
   async getAppInfo() {
     return {
       appVersion: Application.nativeApplicationVersion,
       buildNumber: Application.nativeBuildVersion,
       platform: Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "other",
       bridgeVersion: BRIDGE_CONTRACT_VERSION,
-      capabilities: { chatStorage: false, location: false, notifications: false },
+      capabilities: { appSettings: Platform.OS === "ios" || Platform.OS === "android", chatStorage: false, location: supportsLocation, notifications: false },
     };
+  },
+  async openAppSettings() {
+    await Linking.openSettings();
   },
   async openUrl(href) {
     await navigateToUrl(href, "push");

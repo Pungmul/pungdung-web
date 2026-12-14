@@ -1,12 +1,13 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import { router, useFocusEffect } from "expo-router";
 import type { BridgeWebView as WebViewHandle } from "@webview-bridge/react-native";
-import { APP_ACTIVE_EVENT, APP_USER_AGENT, LEAVE_GUARD_OFF, LEAVE_GUARD_ON } from "@pungdung/bridge-contract";
+import { APP_ACTIVE_EVENT, APP_USER_AGENT, LEAVE_GUARD_OFF, LEAVE_GUARD_ON, LOCATION_EVENT } from "@pungdung/bridge-contract";
 import { AppState, BackHandler, Linking, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { WebViewNavigation } from "react-native-webview";
 
 import { useScreenLeaveGuard } from "../navigation/useScreenLeaveGuard";
+import { locationManager } from "../location-module";
 import { session } from "../session";
 import { BridgeWebView } from "../app-bridge";
 import { resolveWebTarget, WEB_BASE_URL } from "../navigation/web-target";
@@ -28,6 +29,11 @@ function SessionWebView({ target }: { target: string }) {
   const activate = useCallback((resume: boolean) => {
     const id = session.activate();
     active.current = id;
+    locationManager.activate(id, (update) => {
+      web.current?.injectJavaScript(
+        `window.dispatchEvent(new CustomEvent("${LOCATION_EVENT}", {detail: ${JSON.stringify(update)}})); true;`
+      );
+    });
     session.setPath(id, currentPath.current);
     web.current?.injectJavaScript(
       `window.__pungdungActivation = ${id};
@@ -37,13 +43,15 @@ function SessionWebView({ target }: { target: string }) {
 
   useFocusEffect(useCallback(() => {
     const deactivate = () => {
+      locationManager.deactivate(active.current);
       if (active.current !== null) session.deactivate(active.current);
       active.current = null;
     };
     activate(true);
     const lifecycle = AppState.addEventListener("change", (state) => {
-      if (state === "active") activate(true);
-      else deactivate();
+      // iOS 권한 창의 일시적인 inactive 전환은 같은 화면의 요청을 유지한다.
+      if (state === "background") deactivate();
+      if (state === "active" && active.current === null) activate(true);
     });
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       if (router.canGoBack() || !canGoBack.current) return false;
@@ -88,7 +96,12 @@ function SessionWebView({ target }: { target: string }) {
         source={{ uri: new URL(safeTarget, WEB_BASE_URL).toString() }}
         style={styles.webview}
         applicationNameForUserAgent={APP_USER_AGENT}
-        onLoadStart={() => setGuard(false)}
+        onLoadStart={() => {
+          locationManager.deactivate(active.current);
+          setGuard(false);
+        }}
+        onContentProcessDidTerminate={() => locationManager.deactivate(active.current)}
+        onRenderProcessGone={() => locationManager.deactivate(active.current)}
         onMessage={({ nativeEvent: { url, data } }) => {
           if (data !== LEAVE_GUARD_ON && data !== LEAVE_GUARD_OFF) return;
           if (/^https?:\/\//i.test(url) && resolveWebTarget(url)) setGuard(data === LEAVE_GUARD_ON);

@@ -28,14 +28,16 @@ export type AppInfo = {
   platform: "ios" | "android" | "other";
   bridgeVersion: number;
   capabilities: {
+    appSettings?: boolean;
     chatStorage: boolean;
     location: boolean;
     notifications: boolean;
   };
 };
 
-export type AppBridgeState = {
+export type AppBridgeState = LocationBridge & {
   getAppInfo: () => Promise<AppInfo>;
+  openAppSettings: () => Promise<void>;
   openUrl: (href: string) => Promise<void>;
   replaceUrl: (href: string) => Promise<void>;
   goBack: () => Promise<boolean | void>;
@@ -46,4 +48,24 @@ export type AppBridge = {
   getState: () => AppBridgeState;
   setState: (state: Partial<AppBridgeState>) => void;
   subscribe: (listener: (state: AppBridgeState, previous: AppBridgeState) => void) => () => void;
+};
+
+export const LOCATION_EVENT = "pungdung:location";
+export type LocationPermission = {
+  status: "granted" | "denied" | "undetermined";
+  canAskAgain: boolean;
+  servicesEnabled: boolean;
+};
+export type LocationFailure = "denied" | "disabled" | "unavailable" | "timeout";
+export type LocationResult =
+  | { ok: true; position: { latitude: number; longitude: number } }
+  | { ok: false; reason: LocationFailure };
+export type LocationUpdate = { activation: number; watchId: number; result: LocationResult };
+
+export type LocationBridge = {
+  getLocationPermission: () => Promise<LocationPermission>;
+  requestLocationPermission: (activation: number) => Promise<LocationPermission>;
+  getCurrentLocation: (activation: number) => Promise<LocationResult>;
+  startLocationWatch: (activation: number, watchId: number) => Promise<boolean>;
+  stopLocationWatch: (activation: number, watchId: number) => Promise<void>;
 };

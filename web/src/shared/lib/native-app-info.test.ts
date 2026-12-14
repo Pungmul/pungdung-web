@@ -4,6 +4,7 @@ const bridge = vi.hoisted(() => ({
   isWebViewBridgeAvailable: true,
   isNativeMethodAvailable: vi.fn(),
   getAppInfo: vi.fn(),
+  openAppSettings: vi.fn(),
   openUrl: vi.fn(),
   replaceUrl: vi.fn(),
   goBack: vi.fn(),
@@ -12,7 +13,7 @@ const bridge = vi.hoisted(() => ({
 
 vi.mock("@webview-bridge/web", () => ({ linkBridge: () => bridge }));
 
-import { getNativeAppInfo, goBackInNative, openNativeUrl, replaceNativeUrl, syncNativeSession } from "./native-app-info";
+import { getNativeAppInfo, getNativeLocationBridge, goBackInNative, openNativeAppSettings, openNativeUrl, replaceNativeUrl, syncNativeSession } from "./native-app-info";
 
 describe("네이티브 앱 정보 조회", () => {
   afterEach(() => {
@@ -20,6 +21,55 @@ describe("네이티브 앱 정보 조회", () => {
     bridge.isWebViewBridgeAvailable = true;
     vi.useRealTimers();
     vi.clearAllMocks();
+  });
+
+  it("앱 설정은 위치 기능과 독립적으로 인자 없이 호출한다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    bridge.getAppInfo.mockResolvedValue({ capabilities: { appSettings: true, location: false } });
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    expect(await openNativeAppSettings()).toBe("done");
+    expect(bridge.openAppSettings).toHaveBeenCalledWith();
+    bridge.openAppSettings.mockRejectedValueOnce(new Error("열기 실패"));
+    expect(await openNativeAppSettings()).toBe("failed");
+  });
+
+  it("지원 표시나 설정 메서드가 없으면 호출하지 않는다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    bridge.getAppInfo.mockResolvedValueOnce({ capabilities: {} });
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    expect(await openNativeAppSettings()).toBe("unavailable");
+    bridge.getAppInfo.mockResolvedValueOnce({ capabilities: { appSettings: true } });
+    bridge.isNativeMethodAvailable.mockImplementation((name) => name !== "openAppSettings");
+    expect(await openNativeAppSettings()).toBe("unavailable");
+    expect(bridge.openAppSettings).not.toHaveBeenCalled();
+  });
+
+  it("위치 메서드를 반환할 때 브리지 프록시의 then을 호출하지 않는다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    bridge.getAppInfo.mockResolvedValue({ capabilities: { location: true } });
+    const then = vi.fn((resolve: (value: null) => void) => resolve(null));
+    Object.defineProperty(bridge, "then", { configurable: true, value: then });
+    try {
+      expect(await getNativeLocationBridge()).not.toBeNull();
+      expect(then).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(bridge, "then");
+    }
+  });
+
+  it("위치 기능을 지원하지 않는 구버전은 웹 위치 API를 사용한다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    bridge.getAppInfo.mockResolvedValue({ capabilities: { location: false } });
+    expect(await getNativeLocationBridge()).toBeNull();
+  });
+
+  it("앱이 위치 지원을 표시해도 구독 해제 메서드가 없으면 호출을 차단한다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    bridge.getAppInfo.mockResolvedValue({ capabilities: { location: true } });
+    bridge.isNativeMethodAvailable.mockImplementation((name) => name !== "stopLocationWatch");
+    await expect(getNativeLocationBridge()).rejects.toThrow("계약");
   });
 
   it("앱 외부에서는 지원하지 않는 상태를 반환한다", async () => {

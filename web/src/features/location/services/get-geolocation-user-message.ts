@@ -21,6 +21,10 @@ function isLikelyGeolocationPositionError(error: unknown): boolean {
 export function getGeolocationUserMessage(error: unknown): string | null {
   if (!isLikelyGeolocationPositionError(error)) return null;
 
+  if (error && typeof error === "object" && "reason" in error) {
+    if (error.reason === "disabled") return "기기의 위치 서비스를 켜 주세요.";
+    if (error.reason === "denied") return "기기 설정에서 풍덩의 위치 권한을 허용해 주세요.";
+  }
   const code = (error as { code: number }).code;
 
   switch (code) {

@@ -87,3 +87,45 @@ export async function syncNativeSession(activation: number, snapshot: AuthSnapsh
   if (!appBridge?.isNativeMethodAvailable("syncAuthSnapshot")) return;
   await appBridge.syncAuthSnapshot(activation, snapshot);
 }
+
+export async function openNativeAppSettings(): Promise<"done" | "unavailable" | "failed"> {
+  const result = await getNativeAppInfo();
+  if (result.status !== "available") return result.status;
+  if (!result.info.capabilities.appSettings || !appBridge?.isNativeMethodAvailable("openAppSettings")) {
+    return "unavailable";
+  }
+  try {
+    await appBridge.openAppSettings();
+    return "done";
+  } catch {
+    return "failed";
+  }
+}
+
+let locationBridge: ReturnType<typeof linkBridge<AppBridge>> | undefined;
+
+export async function getNativeLocationBridge() {
+  const result = await getNativeAppInfo();
+  if (result.status !== "available") throw new Error("앱 위치 기능을 확인할 수 없습니다.");
+  if (!result.info.capabilities.location) return null;
+  // OS 권한 응답은 화면 이동 브리지의 2초 제한보다 오래 걸릴 수 있다.
+  locationBridge ??= linkBridge<AppBridge>({ timeout: 60000, throwOnError: true });
+  const bridge = locationBridge;
+  const methods = [
+    "getLocationPermission", "requestLocationPermission", "getCurrentLocation",
+    "startLocationWatch", "stopLocationWatch",
+  ] as const;
+  if (!methods.every((method) => bridge.isNativeMethodAvailable(method))) {
+    throw new Error("앱 위치 브리지 계약이 일치하지 않습니다.");
+  }
+  // 프록시를 그대로 반환하면 Promise가 then을 네이티브 메서드로 호출한다.
+  return {
+    platform: result.info.platform,
+    supportsAppSettings: !!result.info.capabilities.appSettings && bridge.isNativeMethodAvailable("openAppSettings"),
+    getLocationPermission: bridge.getLocationPermission,
+    requestLocationPermission: bridge.requestLocationPermission,
+    getCurrentLocation: bridge.getCurrentLocation,
+    startLocationWatch: bridge.startLocationWatch,
+    stopLocationWatch: bridge.stopLocationWatch,
+  };
+}

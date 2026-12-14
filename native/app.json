@@ -6,7 +6,15 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "scheme": "pungdung",
-    "plugins": ["expo-router"],
+    "plugins": [
+      "expo-router",
+      ["expo-location", {
+        "locationWhenInUsePermission": "주변 번개 모임을 찾고 현재 위치를 공유할 때 위치를 사용합니다.",
+        "locationAlwaysAndWhenInUsePermission": false,
+        "locationAlwaysPermission": false,
+        "motionUsagePermission": false
+      }]
+    ],
     "ios": {
       "supportsTablet": true,
       "associatedDomains": ["applinks:app.pungdung.kr"]
