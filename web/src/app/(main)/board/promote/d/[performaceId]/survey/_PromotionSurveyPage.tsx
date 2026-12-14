@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
 
 import { useMutation, useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
 
@@ -17,13 +16,14 @@ import {
 } from "@/features/promotion";
 
 import { AlertDialog, Header, Space } from "@/shared";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 export function PromotionSurveyRoutePage({
   performaceId,
 }: {
   performaceId: string;
 }) {
-  const router = useRouter();
+  const router = useScreenRouter();
   const queryClient = useQueryClient();
   const [{ data: promotionDetail }, { data: appliedList }] = useSuspenseQueries({
     queries: [

@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-
 import { QueryErrorResetBoundary } from "@tanstack/react-query";
 import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 
@@ -23,6 +21,7 @@ import {
 } from "@/features/my-page";
 
 import { SkeletonView, Space } from "@/shared";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 import { myPageQueries } from "@/features/my-page/queries";
 
@@ -101,21 +100,21 @@ function MyPageLayout({
           </li>
           {showChangePasswordMenu ? (
             <li>
-              <Link
+              <WebViewLink
                 href="/my-page/change-password"
                 className="block text-[16px] text-grey-600 font-semibold p-[8px] hover:text-grey-800"
               >
                 비밀번호 변경
-              </Link>
+              </WebViewLink>
             </li>
           ) : null}
           <li>
-            <Link
+            <WebViewLink
               href="/my-page/login-setting"
               className="block text-[16px] text-grey-600 font-semibold p-[8px] hover:text-grey-800"
             >
               로그인 설정
-            </Link>
+            </WebViewLink>
           </li>
           <li>
             <MyInvitationCodeMenuItem />
@@ -130,20 +129,20 @@ function MyPageLayout({
         <Space h={16} />
         <ul className="flex flex-col gap-[4px] list-none">
           <li>
-            <Link
+            <WebViewLink
               href="/my-page/dark-mode-setting"
               className="block text-[16px] text-grey-600 font-semibold p-[8px] hover:text-grey-800"
             >
               다크 모드
-            </Link>
+            </WebViewLink>
           </li>
           <li>
-            <Link
+            <WebViewLink
               href="/my-page/notification-setting"
               className="block text-[16px] text-grey-600 font-semibold p-[8px] hover:text-grey-800"
             >
               알림 설정
-            </Link>
+            </WebViewLink>
           </li>
         </ul>
       </section>

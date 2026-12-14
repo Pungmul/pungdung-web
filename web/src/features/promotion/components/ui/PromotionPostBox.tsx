@@ -1,8 +1,9 @@
 import Image from "next/image";
-import Link from "next/link";
 
 import dayjs from "dayjs";
 import { UsersIcon } from "@heroicons/react/24/solid";
+
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 import { PromotionPosterFrame } from "./PromotionPosterFrame";
 import { addressToString } from "../../lib";
@@ -12,7 +13,7 @@ import { Promotion } from "../../types";
 export function PromotionPostBox({ promotion }: { promotion: Promotion }) {
   return (
     <li className="relative w-full bg-background p-[12px] cursor-pointer group">
-      <Link
+      <WebViewLink
         href={`/board/promote/d/${promotion.publicKey}`}
         className="w-full flex flex-col gap-[12px]"
       >
@@ -61,7 +62,7 @@ export function PromotionPostBox({ promotion }: { promotion: Promotion }) {
           </span>
           {promotion.limitNum ? `${promotion.limitNum}` : "제한 없음"}
         </div>
-      </Link>
+      </WebViewLink>
     </li>
   );
 }

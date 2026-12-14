@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { BoardHeaderDesktopInfo } from "./BoardHeaderDesktopInfo";
 import type { BoardHeaderSearchKeyword } from "../../../hooks/view-model";
@@ -21,7 +21,7 @@ export function BoardHeaderDesktop({
   keyword,
   searchable = true,
 }: BoardHeaderDesktopProps) {
-  const router = useRouter();
+  const router = useScreenRouter();
 
   const navigateToSearch = () => {
     router.push(

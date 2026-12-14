@@ -42,6 +42,7 @@ function room(overrides: Partial<ChatRoomListItem> = {}): ChatRoomListItem {
 describe("CHAT-055 | 채팅방 목록 - 로컬 이름/프로필 반영", () => {
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it("변경한 로컬 이름과 프로필 이미지가 목록에 표시됨", () => {
@@ -61,6 +62,7 @@ describe("CHAT-055 | 채팅방 목록 - 로컬 이름/프로필 반영", () => {
   });
 
   it("앱에서 채팅방을 누르면 웹 라우터와 중복 이동하지 않고 브리지로 연다", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Mobile PungdungApp" });
     openNativeUrl.mockResolvedValueOnce("done");
     renderRoom(room(), "webview");
     fireEvent.click(screen.getByRole("link"));

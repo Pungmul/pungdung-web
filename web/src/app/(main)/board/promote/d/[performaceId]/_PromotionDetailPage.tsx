@@ -2,7 +2,6 @@
 
 import { useEffect } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 
@@ -17,6 +16,7 @@ import {
 } from "@/features/promotion";
 
 import { Header, Spinner } from "@/shared";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 const Viewer = dynamic(
   () =>
@@ -42,7 +42,7 @@ export function PromotionDetailPage({
   performaceId: string;
   isGuest: boolean;
 }) {
-  const router = useRouter();
+  const router = useScreenRouter();
   const { requestLogin } = useLoginRequiredConfirmAction();
   const { data: promotionDetail } = useSuspenseQuery({
     ...promotionQueries.detail(performaceId),

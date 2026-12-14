@@ -1,7 +1,7 @@
 "use client";
 
 import React, { memo, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -10,6 +10,7 @@ import { EllipsisVerticalIcon } from "@heroicons/react/24/outline";
 import { useLoginRequiredConfirmAction } from "@/features/auth";
 
 import { useClickOutside } from "@/shared/hooks";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 import { alertStore } from "@/shared/store";
 
 import { useDeletePostAction } from "../../hooks/actions";
@@ -24,7 +25,7 @@ function PostMenuImpl({
   isGuest?: boolean;
 }) {
   // 현재 상세 글 id·수정 화면 이동용 라우팅
-  const router = useRouter();
+  const router = useScreenRouter();
   const { postId: postIdParam } = useParams<{ postId: string }>();
 
   // 케밥 메뉴: 열림 상태 + 바깥 클릭 시 닫기

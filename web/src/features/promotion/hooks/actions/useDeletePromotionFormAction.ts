@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback } from "react";
-import { useRouter } from "next/navigation";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 import { Alert, Toast } from "@/shared/store";
 
 import { promotionMutationOptions, promotionQueries } from "../../queries";
@@ -21,7 +21,7 @@ export type RequestDeletePromotionFormParams = {
 };
 
 export function useDeletePromotionFormAction() {
-  const router = useRouter();
+  const router = useScreenRouter();
   const queryClient = useQueryClient();
   const { mutateAsync, isPending } = useMutation({
     ...promotionMutationOptions.deleteForm(),

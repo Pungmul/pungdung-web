@@ -1,7 +1,8 @@
 import Image from "next/image";
-import Link from "next/link";
 
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
+
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 type ChatPromotionInfoPanelViewProps = {
   href: string;
@@ -46,13 +47,13 @@ export function ChatPromotionInfoPanelView({
           </div>
         </div>
       </div>
-      <Link
+      <WebViewLink
         href={href}
         aria-label={`${title} 상세`}
         className="flex size-11 shrink-0 items-center justify-center"
       >
         <ChevronRightIcon className="size-5 text-grey-400" aria-hidden />
-      </Link>
+      </WebViewLink>
     </section>
   );
 }

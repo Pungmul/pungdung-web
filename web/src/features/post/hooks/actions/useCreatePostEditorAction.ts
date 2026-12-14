@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useRouter } from "next/navigation";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { boardQueries } from "@/features/board";
+
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import type { CreatePostParams } from "../../api/client";
 import { postMutationOptions, postQueries } from "../../queries";
@@ -25,7 +26,7 @@ export function useCreatePostEditorAction({
   reset: () => void;
   onBeforeLeave?: () => void;
 }) {
-  const router = useRouter();
+  const router = useScreenRouter();
   const queryClient = useQueryClient();
 
   const [submitUploadUi, setSubmitUploadUi] = useState<PostEditorSubmitUploadUi>(

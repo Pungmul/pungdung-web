@@ -1,18 +1,17 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { boardQueries } from "@/features/board";
 
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 import { Toast } from "@/shared/store";
 import { alertStore } from "@/shared/store";
 
 import { postMutationOptions, postQueries } from "../../queries";
 
 export function useDeletePostAction() {
-  const router = useRouter();
+  const router = useScreenRouter();
   const queryClient = useQueryClient();
   const Alert = alertStore();
 

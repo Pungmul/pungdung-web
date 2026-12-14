@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 export default function BoardPageError() {
   return (
@@ -26,13 +26,13 @@ export default function BoardPageError() {
         </h2>
         <p className="text-grey-600">잠시 후 다시 시도해 주세요.</p>
       </div>
-      <Link
+      <WebViewLink
         href="/board/main"
         replace
         className="rounded-lg border border-grey-300 px-6 py-2 text-grey-700 transition-colors hover:bg-grey-100"
       >
         게시판 목록으로
-      </Link>
+      </WebViewLink>
     </div>
   );
 }

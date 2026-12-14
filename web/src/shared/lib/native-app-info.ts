@@ -1,6 +1,6 @@
 "use client";
 
-import { type AppBridge, type AppInfo, type AuthSnapshot, BRIDGE_CONTRACT_VERSION } from "@pungdung/bridge-contract";
+import { type AppBridge, type AppInfo, AUTH_SNAPSHOT_VERSION, type AuthSnapshot } from "@pungdung/bridge-contract";
 import { linkBridge } from "@webview-bridge/web";
 
 export type AppInfoResult =
@@ -83,7 +83,7 @@ export async function replaceNativeUrl(href: string): Promise<"done" | "unavaila
 
 export async function syncNativeSession(activation: number, snapshot: AuthSnapshot) {
   const result = await getNativeAppInfo();
-  if (result.status !== "available" || result.info.bridgeVersion < BRIDGE_CONTRACT_VERSION) return;
+  if (result.status !== "available" || result.info.bridgeVersion < AUTH_SNAPSHOT_VERSION) return;
   if (!appBridge?.isNativeMethodAvailable("syncAuthSnapshot")) return;
   await appBridge.syncAuthSnapshot(activation, snapshot);
 }

@@ -1,10 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 
 import { Header } from "@/shared";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import {
   type BoardHeaderSearchKeyword,
@@ -32,7 +31,7 @@ export function BoardHeaderMobile({
   keyword,
   searchable = true,
 }: BoardHeaderMobileProps) {
-  const router = useRouter();
+  const router = useScreenRouter();
 
   const { isSearching, openMobileSearch, closeMobileSearchPanel } =
     useBoardHeaderMobileSearchPanel();

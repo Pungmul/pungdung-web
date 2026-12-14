@@ -1,9 +1,10 @@
 "use client";
 import Image from "next/image";
-import Link from "next/link";
 
 import dayjs from "dayjs";
 import { PhotoIcon } from "@heroicons/react/24/outline";
+
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 import { PromotionPosterFrame } from "./PromotionPosterFrame";
 import { addressToString } from "../../lib";
@@ -13,7 +14,7 @@ import { PromotionFormListItem } from "../../types";
 export function MyPromotionPostBox({ form }: { form: PromotionFormListItem }) {
   return (
     <li className="relative w-full bg-background p-[12px] cursor-pointer group">
-      <Link
+      <WebViewLink
         href={
           form.status === "DRAFT"
             ? `/board/promote/f?formId=${form.id}`
@@ -62,7 +63,7 @@ export function MyPromotionPostBox({ form }: { form: PromotionFormListItem }) {
             </div>
           </div>
         </div>
-      </Link>
+      </WebViewLink>
     </li>
   );
 }

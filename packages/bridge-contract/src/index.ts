@@ -1,4 +1,7 @@
 export const BRIDGE_CONTRACT_VERSION = 2;
+export const AUTH_SNAPSHOT_VERSION = 2;
+export const LEAVE_GUARD_ON = JSON.stringify({ type: "pungdung:guard-on" });
+export const LEAVE_GUARD_OFF = JSON.stringify({ type: "pungdung:guard-off" });
 export const APP_USER_AGENT = "PungdungApp";
 export const APP_ACTIVE_EVENT = "pungdung:app-active";
 

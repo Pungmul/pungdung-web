@@ -7,7 +7,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
@@ -17,6 +16,7 @@ import { Editor as DraftJsEditor, EditorState } from "draft-js";
 
 import { Header, Spinner } from "@/shared/components";
 import { useConfirmPageLeave } from "@/shared/hooks";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { useUpdatePostEditorAction } from "../../hooks/actions";
 import { useResetPostEditorFormFromDetail } from "../../hooks/form";
@@ -41,7 +41,7 @@ import "draft-js/dist/Draft.css";
 
 export function ModifyEditor({ documentId }: { documentId: number }) {
   // 헤더 뒤로가기
-  const router = useRouter();
+  const router = useScreenRouter();
   const goBack = useCallback(() => {
     router.back();
   }, [router]);

@@ -1,14 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { authMutationOptions, authQueries } from "../../queries";
 import type { ChangePasswordFormData } from "../../types/schemas";
 
 export function useChangePasswordAction() {
-  const router = useRouter();
+  const router = useScreenRouter();
   const queryClient = useQueryClient();
   const {
     mutate: changePassword,

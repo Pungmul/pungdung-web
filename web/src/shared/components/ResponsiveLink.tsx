@@ -4,8 +4,8 @@ import { CSSProperties } from "react";
 import Link, { LinkProps } from "next/link";
 import { useRouter } from "next/navigation";
 
-import { openNativeUrl, replaceNativeUrl } from "@/shared/lib/native-app-info";
-import { useView } from "@/shared/lib/view/view-store-provider";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
+import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
 
 interface CustomLinkProps extends LinkProps {
   className?: string;
@@ -42,53 +42,21 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
   style,
   prefetch = false,
   replace = false,
+  onClick,
   onMouseEnter,
   onTouchStart,
   onPointerDown,
   onFocus,
   ...props
 }) => {
-  const view = useView();
+  const screen = useScreenRouter();
   const router = useRouter();
   const { draggable = false, ...linkRest } = props;
 
   const resolvedHref = resolveHrefForBridge(href);
   const prefetchOnIntent = () => {
-    void router.prefetch(resolvedHref);
+    if (getRuntimeEnvironment() !== "webview") void router.prefetch(resolvedHref);
   };
-
-  if (view === "webview") {
-    const handleClick = () => {
-      const navigate = replace ? replaceNativeUrl : openNativeUrl;
-      void navigate(resolvedHref).then((result) => {
-        if (result === "unavailable") {
-          if (replace) router.replace(resolvedHref);
-          else router.push(resolvedHref);
-        }
-      });
-    };
-
-    return (
-      <div
-        role="link"
-        tabIndex={0}
-        className={[className, "cursor-pointer"].filter(Boolean).join(" ")}
-        onClick={handleClick}
-        onPointerDown={onPointerDown}
-        onFocus={onFocus}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            handleClick();
-          }
-        }}
-        draggable={draggable}
-        style={style}
-      >
-        {children}
-      </div>
-    );
-  }
 
   return (
     <Link
@@ -98,6 +66,14 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
       className={className}
       style={style}
       draggable={draggable}
+      onClick={(event) => {
+        onClick?.(event);
+        if (event.defaultPrevented || getRuntimeEnvironment() !== "webview" ||
+            event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        const navigate = replace ? screen.replace : screen.push;
+        navigate(resolvedHref, props.scroll === undefined ? undefined : { scroll: props.scroll });
+      }}
       onMouseEnter={(e) => {
         prefetchOnIntent();
         onMouseEnter?.(e);

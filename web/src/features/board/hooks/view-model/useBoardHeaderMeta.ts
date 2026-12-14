@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { useBoardHeaderInfo } from "./useBoardHeaderInfo";
 import type { BoardHeaderDisplay } from "../../types";
@@ -10,11 +10,11 @@ export function useBoardHeaderMeta(
   boardID: string,
   initialBoardInfo?: BoardHeaderDisplay
 ) {
-  const router = useRouter();
+  const router = useScreenRouter();
   const boardInfo = useBoardHeaderInfo(boardID, initialBoardInfo);
 
   const goToBoardMain = () => {
-    router.replace("/board/main", { scroll: false });
+    router.back(() => router.replace("/board/main", { scroll: false }));
   };
 
   return { boardInfo, goToBoardMain };

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
 
 import { reportAppError } from "@/core/config/report-app-error";
+
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 // (main) 세그먼트 최후 방어
 // layout 셸(Tabs/Sidebar)은 유지
@@ -39,12 +40,12 @@ export default function MainSegmentError({ error, reset }: { error: Error & { di
       </div>
 
       <div className="flex items-center gap-2">
-        <Link
+        <WebViewLink
           href="/"
           className="rounded-lg border border-grey-300 px-6 py-2 text-grey-700 transition-colors hover:bg-grey-100"
         >
           홈으로
-        </Link>
+        </WebViewLink>
         <button
           type="button"
           onClick={reset}

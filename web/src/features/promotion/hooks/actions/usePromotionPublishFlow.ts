@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useRouter } from "next/navigation";
 
 import { Alert, Toast } from "@/shared";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { usePublishPromotionForm } from "./usePublishPromotionForm";
 import { useSavePromotionFormDraft } from "./useSavePromotionFormDraft";
@@ -33,7 +33,7 @@ export function usePromotionPublishFlow({
   onBeforeLeave?: () => void;
   onVersionConflict?: () => Promise<void> | void;
 }) {
-  const router = useRouter();
+  const router = useScreenRouter();
   const [isPublishing, setIsPublishing] = useState(false);
   const { mutateAsync: saveAsync } = useSavePromotionFormDraft();
   const { mutateAsync: publishAsync } = usePublishPromotionForm();

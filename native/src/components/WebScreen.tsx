@@ -1,11 +1,12 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import { router, useFocusEffect } from "expo-router";
 import type { BridgeWebView as WebViewHandle } from "@webview-bridge/react-native";
-import { APP_ACTIVE_EVENT, APP_USER_AGENT } from "@pungdung/bridge-contract";
+import { APP_ACTIVE_EVENT, APP_USER_AGENT, LEAVE_GUARD_OFF, LEAVE_GUARD_ON } from "@pungdung/bridge-contract";
 import { AppState, BackHandler, Linking, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { WebViewNavigation } from "react-native-webview";
 
+import { useScreenLeaveGuard } from "../navigation/useScreenLeaveGuard";
 import { session } from "../session";
 import { BridgeWebView } from "../app-bridge";
 import { resolveWebTarget, WEB_BASE_URL } from "../navigation/web-target";
@@ -16,6 +17,7 @@ export function WebScreen({ target }: { target: string }) {
 }
 
 function SessionWebView({ target }: { target: string }) {
+  const setGuard = useScreenLeaveGuard();
   const web = useRef<WebViewHandle>(null);
   const active = useRef<number | null>(null);
   const canGoBack = useRef(false);
@@ -86,6 +88,11 @@ function SessionWebView({ target }: { target: string }) {
         source={{ uri: new URL(safeTarget, WEB_BASE_URL).toString() }}
         style={styles.webview}
         applicationNameForUserAgent={APP_USER_AGENT}
+        onLoadStart={() => setGuard(false)}
+        onMessage={({ nativeEvent: { url, data } }) => {
+          if (data !== LEAVE_GUARD_ON && data !== LEAVE_GUARD_OFF) return;
+          if (/^https?:\/\//i.test(url) && resolveWebTarget(url)) setGuard(data === LEAVE_GUARD_ON);
+        }}
         sharedCookiesEnabled
         onShouldStartLoadWithRequest={shouldStart}
       />

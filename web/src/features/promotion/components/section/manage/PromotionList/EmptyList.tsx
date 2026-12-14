@@ -1,12 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-
 import { useMutation } from "@tanstack/react-query";
 
 import { getQueryClient } from "@/core";
 
 import { ChipButton, ListEmptyView } from "@/shared/components";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { promotionMutationOptions } from "../../../../queries/promotion.mutation";
 import { promotionQueries } from "../../../../queries/promotion.query";
@@ -23,7 +22,7 @@ export function EmptyList({ isGuest }: { isGuest: boolean }) {
 }
 
 function CreatePromotionChip() {
-  const router = useRouter();
+  const router = useScreenRouter();
   const queryClient = getQueryClient();
   const { mutate: createPromotion, isPending } = useMutation({
     ...promotionMutationOptions.createPromotion(),
