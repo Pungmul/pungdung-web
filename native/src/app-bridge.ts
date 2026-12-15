@@ -7,8 +7,10 @@ import { router } from "expo-router";
 import { locationManager, supportsLocation } from "./location-module";
 import { themeStore } from "./theme";
 import { nativeToasts } from "./toast";
+import { detailPath } from "./navigation/stack-window";
+import { boardLayouts } from "./navigation/board-layouts";
 import { session } from "./session";
-import { isChatRoomTarget, resolveWebTarget, tabRouteForTarget } from "./navigation/web-target";
+import { isChatRoomTarget, resolveWebTarget, shouldPushBoardList, tabRouteForTarget } from "./navigation/web-target";
 
 const appBridge = bridge<AppBridgeState>({
   ...locationManager.methods,
@@ -19,8 +21,11 @@ const appBridge = bridge<AppBridgeState>({
       buildNumber: Application.nativeBuildVersion,
       platform: Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "other",
       bridgeVersion: BRIDGE_CONTRACT_VERSION,
-      capabilities: { toast: true, theme: true, appSettings: Platform.OS === "ios" || Platform.OS === "android", chatStorage: false, location: supportsLocation, notifications: false },
+      capabilities: { boardLayouts: true, toast: true, theme: true, appSettings: Platform.OS === "ios" || Platform.OS === "android", chatStorage: false, location: supportsLocation, notifications: false },
     };
+  },
+  async prepareBoardLayouts(activation, layouts) {
+    if (session.isActive(activation)) boardLayouts.prepare(layouts);
   },
   async updateToast(activation, command) {
     if (session.isActive(activation)) nativeToasts.update(command);
@@ -52,6 +57,7 @@ const appBridge = bridge<AppBridgeState>({
 
 async function syncAppSnapshot(activation: number, snapshot: AppSnapshot) {
   if (!session.sync(activation, snapshot)) return;
+  boardLayouts.clear();
   nativeToasts.hide();
   if (router.canDismiss()) router.dismissAll();
   router.replace({ pathname: "/", params: { target: snapshot.auth.status === "authenticated" ? "/home" : "/login" } });
@@ -73,13 +79,17 @@ async function navigateToUrl(href: string, action: "push" | "replace") {
     router.navigate({ pathname: tabRoute, params: { target } });
     return;
   }
+  if (action === "push" && shouldPushBoardList(session.getActivePath(), target)) {
+    router.push({ pathname: "/board/list", params: { target } });
+    return;
+  }
   if (isChatRoomTarget(target)) {
     const route = { pathname: "/chat/room" as const, params: { target } };
     if (action === "replace") router.replace(route);
     else router.push(route, { withAnchor: true });
     return;
   }
-  const route = { pathname: "/screen" as const, params: { target } };
+  const route = { pathname: detailPath(session.getActiveRoute()), params: { target } };
   if (action === "replace") router.replace(route);
   else router.push(route);
 }

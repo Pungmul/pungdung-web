@@ -1,7 +1,5 @@
-import { Stack } from "expo-router";
+import { WebStack } from "../../../components/WebStack";
 
 export const unstable_settings = { anchor: "index" };
 
-export default function ChatLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
-}
+export default WebStack;

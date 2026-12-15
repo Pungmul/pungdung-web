@@ -2,6 +2,8 @@ import { isAppSnapshot, UNKNOWN_SESSION, type AppSnapshot } from "@pungdung/brid
 
 export function createSessionStore() {
   let activation = 0;
+  let activeRoute: string | undefined;
+  let activePath: string | null = null;
   let lastAccount: string | null = null;
   let state: { snapshot: AppSnapshot; generation: number; hideTabs: boolean } = {
     snapshot: UNKNOWN_SESSION, generation: 0, hideTabs: true,
@@ -20,14 +22,22 @@ export function createSessionStore() {
     },
     getSnapshot: () => state,
     isActive: (id: number) => id > 0 && id === activation,
-    activate() {
+    getActivePath: () => activePath,
+    getActiveRoute: () => activeRoute,
+    activate(route?: string) {
+      activeRoute = route;
+      activePath = null;
       return ++activation;
     },
     deactivate(id: number) {
-      if (id === activation) activation++;
+      if (id !== activation) return;
+      activePath = null;
+      activeRoute = undefined;
+      activation++;
     },
     setPath(id: number, path: string) {
       if (id !== activation) return;
+      activePath = path;
       const hideTabs = /^\/(login|logout|sign-up|reset-password|kakao)(\/|$)/.test(path);
       if (state.hideTabs !== hideTabs) publish({ hideTabs });
     },
@@ -37,7 +47,11 @@ export function createSessionStore() {
       const reset = auth.status !== "unknown" && lastAccount !== null &&
         lastAccount !== auth.username;
       if (auth.status !== "unknown") lastAccount = auth.username;
-      if (reset) activation++;
+      if (reset) {
+        activePath = null;
+        activeRoute = undefined;
+        activation++;
+      }
       const samePhoto = !reset && state.snapshot.profile?.profileImageUrl === profile?.profileImageUrl;
       publish({
         snapshot: { auth, profile: samePhoto ? state.snapshot.profile : profile },

@@ -25,6 +25,18 @@ function login(username: string) {
 }
 
 describe("탭 사전 로딩", () => {
+  it("같은 계정에서 다음 탭이 그대로면 복귀할 때 사전 로딩 값을 재사용한다", () => {
+    login("첫 계정");
+    const { result, rerender } = renderHook(useTabPreload);
+    const initial = result.current;
+    rerender();
+    expect(result.current).toBe(initial);
+
+    act(() => initial.finish("/chat"));
+    expect(result.current.next).toBe("/board");
+    expect(result.current.finish).toBe(initial.finish);
+  });
+
   it("로그인 확인 뒤 한 탭씩 준비하고 먼저 방문한 탭과 중복 완료를 건너뛴다", () => {
     const { result } = renderHook(useTabPreload);
     expect(result.current.next).toBeUndefined();

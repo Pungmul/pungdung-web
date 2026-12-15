@@ -1,4 +1,4 @@
-import { createContext, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
 import { session } from "../session";
 import type { TabRoute } from "./web-target";
@@ -12,15 +12,15 @@ export function useTabPreload() {
   const loaded = progress.generation === generation ? progress.loaded : [];
   const next = authenticated ? order.find(route => !loaded.includes(route)) : undefined;
 
-  function finish(route: TabRoute) {
+  const finish = useCallback((route: TabRoute) => {
     if (route === "/" || generation !== session.getSnapshot().generation) return;
     setProgress(previous => {
       const completed = previous.generation === generation ? previous.loaded : [];
       return completed.includes(route) ? previous : { generation, loaded: [...completed, route] };
     });
-  }
+  }, [generation]);
 
-  return { generation, next, finish };
+  return useMemo(() => ({ generation, next, finish }), [generation, next, finish]);
 }
 
 export const TabPreloadContext = createContext<ReturnType<typeof useTabPreload>>({

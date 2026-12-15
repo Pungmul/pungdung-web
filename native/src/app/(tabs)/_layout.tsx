@@ -8,10 +8,9 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { ProfileTabIcon, TabIcon } from "../../components/TabIcon";
 import { TabPreloadContext, useTabPreload } from "../../navigation/tab-preload";
+import { TabBarHeightContext, getTabBarLayout } from "../../navigation/tab-bar";
 import { session } from "../../session";
 
-const TAB_BAR_HEIGHT = 56;
-const BOTTOM_INSET_REDUCTION = 8;
 const TAB_CONTENT_OFFSET = 4;
 const SHADOW_HEIGHT = 8;
 
@@ -47,7 +46,6 @@ const triggers = tabs.map(({ name }) => ({
 export default function TabLayout() {
   const preload = useTabPreload();
   const { bottom } = useSafeAreaInsets();
-  const bottomInset = Math.max(0, bottom - BOTTOM_INSET_REDUCTION);
   const colors = useTheme().dark ? darkThemeColors : lightThemeColors;
   const hideTabs = useSyncExternalStore(session.subscribe, () => session.getSnapshot().hideTabs);
   const profile = useSyncExternalStore(session.subscribe, () => session.getSnapshot().snapshot.profile);
@@ -56,8 +54,9 @@ export default function TabLayout() {
     triggers, backBehavior: "none", activityEnabled: false,
   });
   const activeTab = state.routes[state.index];
-  const chatStack = activeTab?.name === "chat" ? activeTab.state : undefined;
-  const inChatRoom = chatStack?.routes[chatStack.index ?? 0]?.name === "room";
+  const stack = activeTab?.state;
+  const screen = stack?.routes[stack.index ?? 0]?.name;
+  const { barHeight, bottomInset, inDetail } = getTabBarLayout(bottom, activeTab?.name, screen);
   const next = triggers.find(trigger => trigger.href === preload.next)?.name;
   useEffect(() => {
     if (next && !state.routes.some(route => route.name === next)) navigation.preload(next);
@@ -66,30 +65,40 @@ export default function TabLayout() {
   return (
     <NavigationContent>
       <TabPreloadContext.Provider value={preload}>
-        {/* iOS에서 display: none으로 숨기면 WebView가 다시 로드된다. */}
-        <TabSlot
-          detachInactiveScreens={false}
-          style={{ flex: 1 }}
-          renderFn={(descriptor, { isFocused }) => (
-            <View
-              style={[StyleSheet.absoluteFill, { opacity: isFocused ? 1 : 0 }]}
-              pointerEvents={isFocused ? "auto" : "none"}
-              accessibilityElementsHidden={!isFocused}
-              importantForAccessibility={isFocused ? "auto" : "no-hide-descendants"}
-            >
-              {descriptor.render()}
-            </View>
-          )}
-        />
+        {/* 상세 화면에서도 탭 루트의 높이를 유지해 숨은 WebView까지 다시 배치하지 않는다. */}
+        <TabBarHeightContext.Provider value={hideTabs ? 0 : barHeight}>
+          {/* iOS에서 display: none으로 숨기면 WebView가 다시 로드된다. */}
+          <TabSlot
+            detachInactiveScreens={false}
+            style={{ flex: 1 }}
+            renderFn={(descriptor, { isFocused }) => (
+              <View
+                style={[StyleSheet.absoluteFill, { opacity: isFocused ? 1 : 0 }]}
+                pointerEvents={isFocused ? "auto" : "none"}
+                accessibilityElementsHidden={!isFocused}
+                importantForAccessibility={isFocused ? "auto" : "no-hide-descendants"}
+              >
+                {descriptor.render()}
+              </View>
+            )}
+          />
+        </TabBarHeightContext.Provider>
       </TabPreloadContext.Provider>
-      {!hideTabs && !inChatRoom && (
-        <View style={{
-          flexDirection: "row",
-          height: TAB_BAR_HEIGHT + bottomInset,
-          paddingTop: TAB_CONTENT_OFFSET,
-          paddingBottom: Math.max(0, bottomInset - TAB_CONTENT_OFFSET),
-          backgroundColor: colors.background,
-        }}>
+      {!hideTabs && (
+        <View
+          pointerEvents={inDetail ? "none" : "auto"}
+          accessibilityElementsHidden={inDetail}
+          importantForAccessibility={inDetail ? "no-hide-descendants" : "auto"}
+          style={{
+            position: "absolute", bottom: 0, left: 0, right: 0,
+            opacity: inDetail ? 0 : 1,
+            flexDirection: "row",
+            height: barHeight,
+            paddingTop: TAB_CONTENT_OFFSET,
+            paddingBottom: Math.max(0, bottomInset - TAB_CONTENT_OFFSET),
+            backgroundColor: colors.background,
+          }}
+        >
           <TabBarShadow />
           {tabs.map(({ name, title }) => {
             const focused = activeTab?.name === name;

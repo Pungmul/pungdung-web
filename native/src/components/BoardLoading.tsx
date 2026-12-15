@@ -1,39 +1,51 @@
 import { darkThemeColors, lightThemeColors } from "@pungdung/design-tokens";
+import { isLoaded } from "expo-font";
 import { router, useTheme } from "expo-router";
-import { useEffect } from "react";
-import { Animated, Easing, Pressable, useAnimatedValue, StyleSheet, View } from "react-native";
-import Svg, { Path } from "react-native-svg";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Platform, Text, useWindowDimensions, Animated, Easing, Pressable, useAnimatedValue, StyleSheet, View } from "react-native";
+import Svg, { Path, Rect } from "react-native-svg";
 
-function HotPostBannerSkeleton() {
-  const { grey } = useTheme().dark ? darkThemeColors : lightThemeColors;
+import { boardLayouts } from "../navigation/board-layouts";
+
+const FADE_DURATION_MS = 150;
+
+export function BoardLoading({ ready, target }: { ready: boolean; target: string }) {
+  const [hidden, setHidden] = useState(false);
   const opacity = useAnimatedValue(1);
-
   useEffect(() => {
-    const timing = (toValue: number) => Animated.timing(opacity, {
-      toValue, duration: 1000, easing: Easing.bezier(0.4, 0, 0.6, 1), useNativeDriver: true,
+    if (!ready) return;
+    const fade = Animated.timing(opacity, {
+      toValue: 0, duration: FADE_DURATION_MS, easing: Easing.out(Easing.quad), useNativeDriver: true,
     });
-    const pulse = Animated.loop(Animated.sequence([timing(0.5), timing(1)]));
-    pulse.start();
-    return () => pulse.stop();
-  }, [opacity]);
+    fade.start(({ finished }) => {
+      if (finished) setHidden(true);
+    });
+    return () => fade.stop();
+  }, [opacity, ready]);
 
+  if (hidden) return null;
   return (
-    <View style={{ height: 64, paddingHorizontal: 16, justifyContent: "center", backgroundColor: grey[100] }}>
-      <View style={{ backgroundColor: "#fef2f2", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 }}>
-        <Animated.View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: grey[200], opacity }} />
-      </View>
-    </View>
+    <Animated.View pointerEvents={ready ? "none" : "auto"} style={[StyleSheet.absoluteFill, { opacity }]}>
+      <BoardSkeleton target={target} />
+    </Animated.View>
   );
 }
 
-export function BoardLoading() {
+function BoardSkeleton({ target }: { target: string }) {
   const { colors, dark } = useTheme();
   const { grey } = dark ? darkThemeColors : lightThemeColors;
-  const placeholder = { backgroundColor: grey[300], borderRadius: 4 };
+  const { width } = useWindowDimensions();
+  const fontsReady = isLoaded("BoardNeo400") && isLoaded("BoardNeo600");
+  const layout = fontsReady ? boardLayouts.get(target, width, dark) : undefined;
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
       <View style={{ height: 50, justifyContent: "center" }}>
+        {layout && (
+          <Text numberOfLines={1} style={[styles.title, { color: grey[800] }]}>
+            {layout.title}
+          </Text>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="게시판 닫기"
@@ -41,22 +53,56 @@ export function BoardLoading() {
           style={{ position: "absolute", left: 12, width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
         >
           <Svg width={24} height={24} viewBox="0 0 24 24">
-            <Path d="M5 5l14 14M5 19L19 5" fill="none" stroke={colors.text} strokeWidth={2} />
+            <Path d="M5 5l14 14M5 19L19 5" fill="none" stroke={grey[800]} strokeWidth={2} strokeLinecap="round" />
           </Svg>
         </Pressable>
       </View>
-      <View accessible accessibilityLabel="게시판 불러오는 중">
-        <HotPostBannerSkeleton />
-        {Array.from({ length: 6 }, (_, index) => (
-          <View key={index} style={{ gap: 8, paddingVertical: 24, paddingHorizontal: 32 }}>
-            <View style={[placeholder, { height: 20 }]} />
-            <View style={[placeholder, { width: 48, height: 12 }]} />
-            <View style={[placeholder, { height: 8 }]} />
-            <View style={[placeholder, { height: 8 }]} />
-            <View style={[placeholder, { width: 128, height: 8 }]} />
-          </View>
-        ))}
+      {layout && layout.tabs.length > 0 && (
+        <View style={{ flexDirection: "row", height: 48, paddingHorizontal: width >= 768 ? 20 : 12, overflow: "hidden", borderBottomWidth: 1, borderBottomColor: grey[200] }}>
+          {layout.tabs.map(tab => {
+            const active = layout.selected === tab;
+            return (
+              <View key={tab.id} style={{ minWidth: width >= 768 ? 96 : 72, justifyContent: "center" }}>
+                <Text style={[styles.tab, width >= 768 && styles.wideTab, { color: active ? grey[800] : grey[500] }]}>
+                  {tab.label}
+                </Text>
+                {active && <View style={[styles.underline, { backgroundColor: grey[800] }]} />}
+              </View>
+            );
+          })}
+        </View>
+      )}
+      <View accessible accessibilityLabel="게시판 불러오는 중" style={{ flex: 1, justifyContent: "center", overflow: "hidden" }}>
+        {layout?.rects.length ? (
+          <Svg width="100%" height="100%">
+            {layout.rects.map(({ x, y, width, height, radius, color }, index) => (
+              <Rect key={index} x={x} y={y} width={width} height={height} rx={radius} fill={color} />
+            ))}
+          </Svg>
+        ) : <ActivityIndicator />}
       </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  title: {
+    paddingHorizontal: 60,
+    textAlign: "center",
+    fontFamily: "BoardNeo400",
+    fontSize: 20,
+    lineHeight: 30,
+    includeFontPadding: false,
+    // iOS Text와 WebKit의 한글 기준선 차이를 맞춘다.
+    top: Platform.OS === "ios" ? -0.5 : 0,
+  },
+  tab: {
+    fontFamily: "BoardNeo600",
+    textAlign: "center",
+    fontSize: 15,
+    lineHeight: 23,
+    includeFontPadding: false,
+  },
+  wideTab: { fontSize: 18, lineHeight: 27 },
+  underline: { position: "absolute", bottom: 0, left: 0, right: 0, height: 2 },
+});

@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 
+import { boardTabLabel } from "../../services";
 import type { BoardChildCategory } from "../../types";
 
 interface BoardChildCategoryTabsProps {
@@ -28,10 +29,6 @@ export function BoardChildCategoryTabs({
         >
           {categories.map((category) => {
             const isSelected = category.id === selectedCategory.id;
-            const hasDuplicateName = categories.some(
-              (other) => other.id !== category.id && other.name === category.name
-            );
-
             return (
               <motion.button
                 key={category.id}
@@ -47,9 +44,7 @@ export function BoardChildCategoryTabs({
                 className="relative min-w-[72px] md:min-w-24 shrink-0 border-0 bg-transparent py-3 text-center text-[15px] font-semibold md:text-[18px]"
                 onClick={() => onCategoryChange(category)}
               >
-                {hasDuplicateName && category.description
-                  ? category.description
-                  : category.name}
+                {boardTabLabel(category, categories)}
                 <motion.span
                   className="absolute bottom-0 left-0 right-0 h-0.5 bg-grey-800"
                   initial={{ opacity: 0 }}

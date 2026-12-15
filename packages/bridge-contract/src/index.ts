@@ -1,4 +1,8 @@
-export const BRIDGE_CONTRACT_VERSION = 4;
+import type { BoardLayouts } from "./board-layout";
+
+export * from "./board-layout";
+
+export const BRIDGE_CONTRACT_VERSION = 5;
 export const TOAST_VERSION = 4;
 export const MAX_TOAST_COUNT = 5;
 export type ToastItem = {
@@ -88,6 +92,7 @@ export type AppInfo = {
     appSettings?: boolean;
     theme?: boolean;
     toast?: boolean;
+    boardLayouts?: boolean;
     chatStorage: boolean;
     location: boolean;
     notifications: boolean;
@@ -96,6 +101,7 @@ export type AppInfo = {
 
 export type AppBridgeState = LocationBridge & {
   getAppInfo: () => Promise<AppInfo>;
+  prepareBoardLayouts: (activation: number, layouts: BoardLayouts) => Promise<void>;
   updateToast: (activation: number, command: ToastCommand) => Promise<void>;
   setThemePreference: (preference: ThemePreference, mode: "initialize" | "change") => Promise<boolean>;
   openAppSettings: () => Promise<void>;

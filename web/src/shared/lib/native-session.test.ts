@@ -9,6 +9,30 @@ const account = (username: string, profileImageUrl: string | null = null) => ({
 } satisfies AppSnapshot);
 
 describe("네이티브 세션 사본", () => {
+  it("현재 활성 화면의 경로만 유지하고 이탈하거나 계정을 바꾸면 비운다", () => {
+    const store = createSessionStore();
+    const board = store.activate("list");
+    expect(store.getActiveRoute()).toBe("list");
+    store.setPath(board, "/board/main");
+    expect(store.getActivePath()).toBe("/board/main");
+    const home = store.activate("index");
+    expect(store.getActivePath()).toBeNull();
+    store.setPath(home, "/home");
+    store.setPath(board, "/board/main");
+    store.deactivate(board);
+    expect(store.getActiveRoute()).toBe("index");
+    expect(store.getActivePath()).toBe("/home");
+    store.deactivate(home);
+    expect(store.getActiveRoute()).toBeUndefined();
+    expect(store.getActivePath()).toBeNull();
+    const next = store.activate("detail");
+    store.setPath(next, "/board/main");
+    store.sync(next, account("이전"));
+    store.sync(next, account("현재"));
+    expect(store.getActiveRoute()).toBeUndefined();
+    expect(store.getActivePath()).toBeNull();
+  });
+
   it("탭을 바꾼 뒤 이전 화면의 늦은 응답을 무시한다", () => {
     const store = createSessionStore();
     const old = store.activate();

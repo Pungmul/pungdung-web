@@ -42,6 +42,10 @@ export function isBoardListTarget(target: string) {
   return /^\/board\/(?:\d+|hot-post|my-post|my-comment|promote\/l|promote\/upcoming)$/.test(targetPathname(target));
 }
 
+export function shouldPushBoardList(source: string | null, target: string) {
+  return source !== null && tabRouteForTarget(source) === "/board" && isBoardListTarget(target);
+}
+
 export function isChatRoomTarget(target: string) {
   const pathname = targetPathname(target);
   return pathname !== "/chats/r/inbox" && /^\/chats\/r\/[^/]+$/.test(pathname);

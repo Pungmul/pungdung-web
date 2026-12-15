@@ -6,6 +6,8 @@ import {
   type AppInfo,
   type AppSnapshot,
   AUTH_SNAPSHOT_VERSION,
+  BOARD_LAYOUT_VERSION,
+  type BoardLayouts,
   type ThemePreference,
   TOAST_VERSION,
   type ToastCommand,
@@ -168,4 +170,12 @@ export async function setNativeThemePreference(
   } catch {
     return "failed";
   }
+}
+
+export async function getBoardLayoutSender() {
+  const result = await getNativeAppInfo();
+  const bridge = appBridge;
+  if (result.status !== "available" || result.info.bridgeVersion < BOARD_LAYOUT_VERSION ||
+      !result.info.capabilities.boardLayouts || !bridge?.isNativeMethodAvailable("prepareBoardLayouts")) return null;
+  return (activation: number, layouts: BoardLayouts) => bridge.prepareBoardLayouts(activation, layouts);
 }

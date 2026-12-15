@@ -6,6 +6,7 @@ import {
   isChatRoomTarget,
   normalizeIncomingLink,
   resolveWebTarget,
+  shouldPushBoardList,
   tabRouteForTarget,
 } from "../../../../native/src/navigation/web-target";
 
@@ -23,6 +24,20 @@ describe("네이티브 웹 경로 분류", () => {
     expect(isBoardListTarget("/board/main")).toBe(false);
     expect(isBoardListTarget("/board/d/12")).toBe(false);
     expect(isBoardListTarget("/board/12/search")).toBe(false);
+  });
+
+  it("게시판 탭에서 여는 목록만 게시판 스택에 쌓는다", () => {
+    expect(shouldPushBoardList("/board/main", "/board/2?tab=4")).toBe(true);
+    expect(shouldPushBoardList("/board/main/", "/board/promote/l?tab=promotion-list")).toBe(true);
+    expect(shouldPushBoardList("/board/main", "/board/d/123")).toBe(false);
+    expect(shouldPushBoardList("/board/main", "/board/2/search")).toBe(false);
+    expect(shouldPushBoardList("/home", "/board/2")).toBe(false);
+    expect(shouldPushBoardList(null, "/board/2")).toBe(false);
+  });
+
+  it("외부 게시판 링크는 루트 스택에 열고 분류를 보존한다", () => {
+    expect(redirectSystemPath({ path: "pungdung:///board/2?tab=4", initial: true }))
+      .toBe("/screen?target=%2Fboard%2F2%3Ftab%3D4");
   });
 
   it("게시글 상세는 탭이 아닌 상세 경로로 분류한다", () => {

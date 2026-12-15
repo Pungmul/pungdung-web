@@ -43,9 +43,11 @@ export default async function RootLayout({
           <NotificationToast />
         </>
       )}
-      <Suspense clientOnly fallback={null}>
-        <HeaderProgressBar />
-      </Suspense>
+      {!inApp && (
+        <Suspense clientOnly fallback={null}>
+          <HeaderProgressBar />
+        </Suspense>
+      )}
       <Suspense clientOnly fallback={null}>
         <OfflineNotice />
       </Suspense>

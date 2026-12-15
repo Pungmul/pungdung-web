@@ -1,8 +1,10 @@
 import { resolveEffectiveTheme } from "@pungdung/bridge-contract";
-import { Stack, ThemeProvider } from "expo-router";
+import { ThemeProvider } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useSyncExternalStore } from "react";
 import { useColorScheme } from "react-native";
 
+import { WebStack } from "../components/WebStack";
 import { ToastHost } from "../components/ToastHost";
 import { navigationThemes, themeStore } from "../theme";
 
@@ -16,7 +18,8 @@ export default function RootLayout() {
   const effective = resolveEffectiveTheme(preference ?? "system", scheme === "dark");
   return (
     <ThemeProvider value={navigationThemes[effective]}>
-      <Stack screenOptions={{ headerShown: false, statusBarStyle: effective === "dark" ? "light" : "dark" }} />
+      <StatusBar style={effective === "dark" ? "light" : "dark"} />
+      <WebStack />
       <ToastHost />
     </ThemeProvider>
   );
