@@ -4,7 +4,6 @@ import { FreeMode, Navigation } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
 
 import { useNearLightningQuery } from "@/features/home";
-import { useUserLocation } from "@/features/location";
 
 import { ThunderIconFilled } from "@/shared/components/Icons";
 import { WebViewLink } from "@/shared/components/ResponsiveLink";
@@ -12,8 +11,6 @@ import { WebViewLink } from "@/shared/components/ResponsiveLink";
 import { NearLightningCard } from "../../../ui/nearby/NearLightningCard";
 
 export function NearLightningContent() {
-  useUserLocation();
-
   const { data: nearLightning } = useNearLightningQuery();
 
   return (

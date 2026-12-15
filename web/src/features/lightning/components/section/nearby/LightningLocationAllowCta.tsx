@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 
-import { LocationAllowCta, syncResolvedLocationToServer } from "@/features/location";
+import { LocationAllowCta, locationQueryKeys, syncResolvedLocationToServer } from "@/features/location";
 
 import { lightningQueries } from "../../../queries";
 
@@ -15,7 +15,7 @@ export function LightningLocationAllowCta() {
     <LocationAllowCta
       onAllowed={async () => {
         await syncResolvedLocationToServer();
-        await queryClient.invalidateQueries(lightningQueries.userLocation());
+        await queryClient.invalidateQueries({ queryKey: locationQueryKeys.user() });
         await queryClient.invalidateQueries(lightningQueries.all());
         await queryClient.invalidateQueries({ queryKey: nearLightningQueryKey });
       }}

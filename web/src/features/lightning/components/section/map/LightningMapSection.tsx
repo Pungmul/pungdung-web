@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import type { ReactNode, RefObject } from "react";
 import type { SwiperRef } from "swiper/react";
@@ -34,7 +34,6 @@ type LightningMapSectionProps = {
 export function LightningMapSection(props: LightningMapSectionProps) {
   const view = useView();
   const [isMapReady, setIsMapReady] = useState(false);
-  const didInitialBottomSheetPanRef = useRef(false);
   const {
     bottomSheetRef,
     children,
@@ -61,7 +60,7 @@ export function LightningMapSection(props: LightningMapSectionProps) {
   useLightningMapBottomSheetSync({ bottomSheetRef, mapRef, isMapReady });
   useMapPanToCurrentLocationRef({
     mapPanToCurrentRef,
-    panToCurrentLocation,
+    panToCurrentLocation: isMapReady && isLocationLoaded ? panToCurrentLocation : null,
   });
   useMapMoveToLightningIndexRef({
     mapMoveToLightningIndexRef,
@@ -73,35 +72,12 @@ export function LightningMapSection(props: LightningMapSectionProps) {
     onMarkerClick: moveToLightningId,
   });
 
-  useEffect(() => {
-    if (didInitialBottomSheetPanRef.current) return;
-    if (!isMapReady || !isLocationLoaded) return;
-    if (view !== "mobile") return;
-    if (!bottomSheetRef.current) return;
-
-    const timer = window.setTimeout(() => {
-      mapPanToCurrentRef.current?.();
-      didInitialBottomSheetPanRef.current = true;
-    }, 340);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [
-    bottomSheetRef,
-    isLocationLoaded,
-    isMapReady,
-    mapPanToCurrentRef,
-    view,
-  ]);
-
   return (
     <section className="flex-grow w-full h-full relative md:-left-[8px]">
       <MapContainer
         key={`lightning-map-${view}`}
         mapRef={mapRef}
-        className="w-[calc(100%+8px)] h-full"
-        initialLocation={currentLocation}
+        className="w-full md:w-[calc(100%+8px)] h-full"
         setIsMapReady={setIsMapReady}
       >
         {!(isLocationLoaded && isMapReady) && (

@@ -6,9 +6,10 @@ export const createGPSMarker = ({
   locationPoint: LocationType;
 }) => {
   const imageSrc = "/icons/gpsMarker.png";
-  const imageSize = new window.kakao.maps.Size(24, 24);
+  const size = 24;
+  const imageSize = new window.kakao.maps.Size(size, size);
   const markerImage = new window.kakao.maps.MarkerImage(imageSrc, imageSize, {
-    offset: new window.kakao.maps.Point(16, 16),
+    offset: new window.kakao.maps.Point(size / 2, size / 2),
   });
 
   const GPSMarker = new window.kakao.maps.Marker({

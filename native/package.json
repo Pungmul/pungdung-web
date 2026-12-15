@@ -33,6 +33,7 @@
     "react-native-webview": "14.0.1"
   },
   "devDependencies": {
+    "@expo/plist": "0.10.2",
     "@types/react": "19.2.17",
     "eslint": "9.39.2",
     "eslint-config-expo": "~58.0.4",

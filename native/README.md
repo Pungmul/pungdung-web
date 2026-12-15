@@ -10,6 +10,8 @@ Expo Router가 탭과 상세 스택을 관리한다. 홈의 첫 요청은 `/logi
 
 개발 빌드의 기본 주소는 `http://localhost:3000`, 운영 빌드는 `https://app.pungdung.kr`이다. `EXPO_PUBLIC_WEB_URL`로 바꿀 수 있다. Android 에뮬레이터는 `http://10.0.2.2:3000`, 실기기는 접근 가능한 개발 주소를 사용하고 해당 출처의 소켓 연결 허용 여부도 확인한다.
 
+iOS Debug 빌드는 로컬 HTTP 페이지에서 카카오맵을 표시하기 위해 [Expo 설정 플러그인](plugins/withKakaoMapDebugHttp.js)으로 지도 리소스에만 HTTP 예외를 추가한다. Release는 원본 `Info.plist`를 사용한다. 예외 목록을 변경한 뒤에는 iOS prebuild와 앱 재빌드가 필요하다.
+
 ## 웹과 앱의 역할
 
 - 앱은 User-Agent에 `PungdungApp`을 붙인다. 웹은 앱에서 서비스 워커, 웹 FCM, 설치 안내를 시작하지 않는다. 네이티브 푸시와 SQLite는 후속 작업이다.

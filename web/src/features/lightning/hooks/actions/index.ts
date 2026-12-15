@@ -5,4 +5,3 @@ export { useLightningJoinAction } from "./useLightningJoinAction";
 export { useLightningParticipantProfileClick } from "./useLightningParticipantProfileClick";
 export { useLightningSocketReconnectRecovery } from "./useLightningSocketReconnectRecovery";
 export { useSyncUserLocation } from "./useSyncUserLocation";
-export { useUpdateUserLocation } from "./useUpdateUserLocation";

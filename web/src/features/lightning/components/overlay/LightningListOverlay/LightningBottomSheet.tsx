@@ -31,7 +31,7 @@ type LightningBottomSheetProps = {
   targetOptions: readonly ("전체" | "우리학교")[];
   mapPanToCurrentRef: RefObject<(() => void) | null>;
   setTarget: (target: "전체" | "우리학교") => void;
-  children: (controls: { expandSheet: () => void }) => ReactNode;
+  children: ReactNode;
 };
 
 type BottomSheetLevels = {
@@ -40,15 +40,13 @@ type BottomSheetLevels = {
   high: number;
 };
 
-function createBottomSheetLevels() {
-  return {
-    low: LOW_LEVEL_VISIBLE_HEIGHT,
-    medium: MEDIUM_LEVEL_VISIBLE_HEIGHT,
-    high: HIGH_LEVEL_VISIBLE_HEIGHT,
-  };
-}
+const sheetLevels: BottomSheetLevels = {
+  low: LOW_LEVEL_VISIBLE_HEIGHT,
+  medium: MEDIUM_LEVEL_VISIBLE_HEIGHT,
+  high: HIGH_LEVEL_VISIBLE_HEIGHT,
+};
 
-export function setUpLevel(level: number, levels = createBottomSheetLevels()) {
+export function setUpLevel(level: number, levels = sheetLevels) {
   if (level === levels.low) {
     return levels.medium;
   }
@@ -85,14 +83,19 @@ export function LightningBottomSheet({
   >([]);
   const [container, containerAnimate] = useAnimate<HTMLDivElement>();
   const sheetRef = useRef<HTMLDivElement>(null);
-  const levelsRef = useRef(createBottomSheetLevels());
-  const sheetHeightRef = useRef(HIGH_LEVEL_VISIBLE_HEIGHT);
-  const [level, setLevel] = useState(() => levelsRef.current.medium);
-  const levelRef = useRef(level);
+  const [sheetHeight, setSheetHeight] = useState(HIGH_LEVEL_VISIBLE_HEIGHT);
+  const levelRef = useRef(sheetLevels.medium);
+  const entering = useRef(true);
   const dragControls = useDragControls();
 
+  const completeEntry = () => {
+    if (!entering.current) return;
+    entering.current = false;
+    mapPanToCurrentRef.current?.();
+  };
+
   const getTranslateY = (visibleHeight: number) =>
-    Math.max(sheetHeightRef.current - visibleHeight, 0);
+    -Math.min(sheetHeight, visibleHeight);
 
   const snapToLevel = (
     newLevel: number,
@@ -107,11 +110,12 @@ export function LightningBottomSheet({
       { duration, ease: "easeOut" }
     );
     levelRef.current = newLevel;
-    setLevel(newLevel);
 
-    if (notifyMap && oldLevel !== newLevel) {
+    if (entering.current) {
+      completeEntry();
+    } else if (notifyMap && oldLevel !== newLevel) {
       levelChangeListener.current.forEach((callback) =>
-        callback(oldLevel, newLevel)
+        callback(Math.min(oldLevel, sheetHeight), Math.min(newLevel, sheetHeight))
       );
     }
   };
@@ -121,14 +125,12 @@ export function LightningBottomSheet({
   };
 
   const reconcileLevelFromPosition = () => {
-    const translateY = getElementTranslateY(container.current);
-    const visibleHeight = Math.max(
-      sheetHeightRef.current - translateY,
-      0
-    );
+    // 진입 중인 시트의 중간 위치를 카드가 새 단계로 확정하지 않도록 한다.
+    if (entering.current) return levelRef.current;
+    const visibleHeight = Math.max(-getElementTranslateY(container.current), 0);
     const resolvedLevel = resolveNearestBottomSheetLevel(
       visibleHeight,
-      levelsRef.current
+      sheetLevels
     );
 
     if (resolvedLevel !== levelRef.current) {
@@ -139,23 +141,23 @@ export function LightningBottomSheet({
   };
 
   const expandSheet = () => {
-    const levels = createBottomSheetLevels();
-    levelsRef.current = levels;
-    moveToLevel(levels.high);
+    moveToLevel(sheetLevels.high);
   };
 
   useLayoutEffect(() => {
     const sheet = sheetRef.current;
     if (!sheet) return;
 
+    let previousHeight = HIGH_LEVEL_VISIBLE_HEIGHT;
     const updateSheetHeight = () => {
       const nextSheetHeight = sheet.offsetHeight;
-      sheetHeightRef.current = nextSheetHeight;
-      containerAnimate(
-        container.current,
-        { y: Math.max(nextSheetHeight - levelRef.current, 0) },
-        { duration: 0 }
-      );
+      setSheetHeight(nextSheetHeight);
+      const previous = Math.min(previousHeight, levelRef.current);
+      const next = Math.min(nextSheetHeight, levelRef.current);
+      previousHeight = nextSheetHeight;
+      if (previous === next || entering.current) return;
+      levelChangeListener.current.forEach((callback) => callback(previous, next));
+      containerAnimate(container.current, { y: -next }, { duration: 0 });
     };
 
     updateSheetHeight();
@@ -171,10 +173,15 @@ export function LightningBottomSheet({
   }, [container, containerAnimate]);
 
   useImperativeHandle(bottomSheetRef, () => ({
-    getLevel: () => levelRef.current,
+    expand: expandSheet,
+    getLevel: () => Math.min(levelRef.current, sheetHeight),
     reconcileLevelFromPosition,
+    isEntering: () => entering.current,
     onLevelChange: (callback: (oldLevel: number, newLevel: number) => void) => {
       levelChangeListener.current.push(callback);
+      return () => {
+        levelChangeListener.current = levelChangeListener.current.filter((listener) => listener !== callback);
+      };
     },
   }));
 
@@ -186,8 +193,7 @@ export function LightningBottomSheet({
       Math.abs(info.offset.y) > GESTURE_THRESHOLD ||
       Math.abs(info.velocity.y) > GESTURE_VELOCITY_THRESHOLD
     ) {
-      const levels = createBottomSheetLevels();
-      levelsRef.current = levels;
+      const levels = sheetLevels;
 
       if (Math.abs(info.offset.y) > 300 || Math.abs(info.velocity.y) > 500) {
         const newLevel = info.offset.y > 0 ? levels.low : levels.high;
@@ -200,12 +206,7 @@ export function LightningBottomSheet({
         moveToLevel(newLevel);
       }
     } else {
-      // 원위치로 돌아가기
-      containerAnimate(
-        container.current,
-        { y: getTranslateY(levelRef.current) },
-        { duration: 0.3, ease: "easeOut" }
-      );
+      snapToLevel(levelRef.current);
     }
   };
 
@@ -217,14 +218,15 @@ export function LightningBottomSheet({
       dragDirectionLock
       dragElastic={0}
       dragConstraints={{
-        top: getTranslateY(levelsRef.current.high),
-        bottom: getTranslateY(levelsRef.current.low),
+        top: getTranslateY(sheetLevels.high),
+        bottom: getTranslateY(sheetLevels.low),
       }}
-      initial={{ y: getTranslateY(levelsRef.current.low) }}
-      animate={{ y: getTranslateY(level) }}
-      onDragEnd={handleDragEnd}
+      initial={{ y: getTranslateY(sheetLevels.low) }}
+      animate={{ y: getTranslateY(sheetLevels.medium) }}
       transition={{ duration: 0.3, ease: "easeOut" }}
-      className="absolute inset-x-0 bottom-0 z-10 w-dvw"
+      onAnimationComplete={completeEntry}
+      onDragEnd={handleDragEnd}
+      className="absolute inset-x-0 top-full z-10 w-dvw"
       ref={container}
     >
       <div className="absolute bottom-full left-0 flex w-full flex-row items-center justify-end px-[16px] py-[8px]">
@@ -272,7 +274,7 @@ export function LightningBottomSheet({
           </div>
         </div>
         <div className="min-h-0 overflow-y-auto py-[8px]">
-          {children({ expandSheet })}
+          {children}
         </div>
         <div className="px-[24px] pb-[12px]">
           <LocationReferenceHint />

@@ -22,6 +22,7 @@ function SessionWebView({ target }: { target: string }) {
   const web = useRef<WebViewHandle>(null);
   const active = useRef<number | null>(null);
   const canGoBack = useRef(false);
+  const documentLoading = useRef(true);
   const safeTarget = resolveWebTarget(target) ?? "/home";
 
   const currentPath = useRef(safeTarget);
@@ -90,13 +91,17 @@ function SessionWebView({ target }: { target: string }) {
           canGoBack.current = back;
           if (active.current !== null) session.setPath(active.current, currentPath.current);
         }}
-        onLoadEnd={() => {
+        onLoad={() => {
+          // iOS는 같은 문서의 pushState, replaceState에도 로드 완료를 알린다.
+          if (!documentLoading.current) return;
+          documentLoading.current = false;
           if (active.current !== null) activate(false);
         }}
         source={{ uri: new URL(safeTarget, WEB_BASE_URL).toString() }}
         style={styles.webview}
         applicationNameForUserAgent={APP_USER_AGENT}
         onLoadStart={() => {
+          documentLoading.current = true;
           locationManager.deactivate(active.current);
           setGuard(false);
         }}

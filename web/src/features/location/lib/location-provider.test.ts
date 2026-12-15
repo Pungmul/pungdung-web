@@ -37,6 +37,43 @@ describe("위치 제공자 선택", () => {
     expect(browser).not.toHaveBeenCalled();
   });
 
+  it("웹이 먼저 열리면 화면 활성화를 기다렸다가 한 번만 조회한다", async () => {
+    delete window.__pungdungActivation;
+    const pending = readPosition(false);
+    await Promise.resolve();
+    expect(bridge.getCurrentLocation).not.toHaveBeenCalled();
+    window.__pungdungActivation = 2;
+    window.dispatchEvent(new Event(APP_ACTIVE_EVENT));
+    window.dispatchEvent(new Event(APP_ACTIVE_EVENT));
+    expect(await pending).toEqual(position);
+    expect(bridge.getCurrentLocation).toHaveBeenCalledExactlyOnceWith(2);
+    expect(bridge.requestLocationPermission).not.toHaveBeenCalled();
+  });
+
+  it("활성화가 끝내 오지 않으면 대기를 종료하고 뒤늦게 조회하지 않는다", async () => {
+    vi.useFakeTimers();
+    try {
+      delete window.__pungdungActivation;
+      const failure = expect(readPosition(false)).rejects.toMatchObject({ reason: "unavailable" });
+      await vi.advanceTimersByTimeAsync(2000);
+      await failure;
+      window.__pungdungActivation = 2;
+      window.dispatchEvent(new Event(APP_ACTIVE_EVENT));
+      expect(bridge.getCurrentLocation).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("권한 응답을 기다리다 화면이 바뀌면 새 화면 번호로 좌표를 요청하지 않는다", async () => {
+    bridge.requestLocationPermission.mockImplementationOnce(async () => {
+      window.__pungdungActivation = 2;
+      return { servicesEnabled: true, status: "granted" };
+    });
+    await expect(readPosition(true)).rejects.toMatchObject({ reason: "unavailable" });
+    expect(bridge.getCurrentLocation).not.toHaveBeenCalled();
+  });
+
   it("앱에서 거절하면 웹 권한을 다시 묻지 않는다", async () => {
     bridge.requestLocationPermission.mockResolvedValue({ servicesEnabled: true, status: "denied" });
     await expect(readPosition(true)).rejects.toMatchObject({ code: 1, reason: "denied" });

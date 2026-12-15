@@ -1,1 +1,0 @@
-export { usePatchLocation } from './usePatchLocation';

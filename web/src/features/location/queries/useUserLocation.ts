@@ -1,13 +1,14 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { fetchUserLocation } from "../api/client";
 import { locationQueryKeys } from "../constant/queryKeys";
 
 export const useUserLocation = () => {
-  return useSuspenseQuery({
+  return useQuery({
     queryKey: locationQueryKeys.user(),
     queryFn: fetchUserLocation,
-    staleTime: 1000 * 30,
-    gcTime: 1000 * 30,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 };

@@ -16,6 +16,26 @@ export function locationError(reason: LocationFailure) {
   return { code, message: reason, reason };
 }
 
+// 웹이 먼저 준비되면 RN의 첫 화면 활성화 이벤트까지 단건 조회를 보류한다.
+function waitForActivation(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      window.removeEventListener(APP_ACTIVE_EVENT, onActive);
+      reject(locationError("unavailable"));
+    }, 2000);
+
+    function onActive() {
+      const id = window.__pungdungActivation;
+      if (!id) return;
+      window.clearTimeout(timer);
+      window.removeEventListener(APP_ACTIVE_EVENT, onActive);
+      resolve(id);
+    }
+
+    window.addEventListener(APP_ACTIVE_EVENT, onActive);
+  });
+}
+
 export async function readPosition(requestPermission: boolean): Promise<LocationType> {
   const bridge = await locationBridge();
   if (!bridge) {
@@ -28,18 +48,16 @@ export async function readPosition(requestPermission: boolean): Promise<Location
       );
     });
   }
-  const activation = window.__pungdungActivation;
-  if (!activation) throw locationError("unavailable");
+  const activation = window.__pungdungActivation ?? await waitForActivation();
   if (requestPermission) {
     const state = await bridge.requestLocationPermission(activation);
     if (!state.servicesEnabled) throw locationError("disabled");
     if (state.status !== "granted") throw locationError("denied");
   }
-  const active = window.__pungdungActivation;
-  if (!active) throw locationError("unavailable");
-  const result = await bridge.getCurrentLocation(active);
+  if (activation !== window.__pungdungActivation) throw locationError("unavailable");
+  const result = await bridge.getCurrentLocation(activation);
   if (!result.ok) throw locationError(result.reason);
-  if (window.__pungdungActivation !== active || !isFiniteLatLng(result.position)) {
+  if (window.__pungdungActivation !== activation || !isFiniteLatLng(result.position)) {
     throw locationError("unavailable");
   }
   return result.position;
