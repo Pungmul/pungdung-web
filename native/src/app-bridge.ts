@@ -1,7 +1,7 @@
 import * as Application from "expo-application";
 import { Linking, Platform } from "react-native";
 import { bridge, createWebView } from "@webview-bridge/react-native";
-import { BRIDGE_CONTRACT_VERSION, type AppBridgeState } from "@pungdung/bridge-contract";
+import { BRIDGE_CONTRACT_VERSION, type AppBridgeState, type AppSnapshot } from "@pungdung/bridge-contract";
 import { router } from "expo-router";
 
 import { locationManager, supportsLocation } from "./location-module";
@@ -35,10 +35,9 @@ const appBridge = bridge<AppBridgeState>({
     router.back();
     return true;
   },
-  async syncAuthSnapshot(activation, snapshot) {
-    if (!session.sync(activation, snapshot)) return;
-    if (router.canDismiss()) router.dismissAll();
-    router.replace({ pathname: "/", params: { target: snapshot.status === "authenticated" ? "/home" : "/login" } });
+  syncAppSnapshot,
+  async syncAuthSnapshot(activation, auth) {
+    await syncAppSnapshot(activation, { auth, profile: auth.status === "authenticated" ? { profileImageUrl: null } : null });
   },
 }).use(({ url }, next) => {
   if (!url || !resolveWebTarget(url) || !/^https?:\/\//i.test(url)) {
@@ -46,6 +45,12 @@ const appBridge = bridge<AppBridgeState>({
   }
   return next();
 });
+
+async function syncAppSnapshot(activation: number, snapshot: AppSnapshot) {
+  if (!session.sync(activation, snapshot)) return;
+  if (router.canDismiss()) router.dismissAll();
+  router.replace({ pathname: "/", params: { target: snapshot.auth.status === "authenticated" ? "/home" : "/login" } });
+}
 
 async function navigateToUrl(href: string, action: "push" | "replace") {
   const target = resolveWebTarget(href);

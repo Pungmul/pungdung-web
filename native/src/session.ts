@@ -1,9 +1,9 @@
-import { isAuthSnapshot, UNKNOWN_SESSION, type AuthSnapshot } from "@pungdung/bridge-contract";
+import { isAppSnapshot, UNKNOWN_SESSION, type AppSnapshot } from "@pungdung/bridge-contract";
 
 export function createSessionStore() {
   let activation = 0;
   let lastAccount: string | null = null;
-  let state: { snapshot: AuthSnapshot; generation: number; hideTabs: boolean } = {
+  let state: { snapshot: AppSnapshot; generation: number; hideTabs: boolean } = {
     snapshot: UNKNOWN_SESSION, generation: 0, hideTabs: true,
   };
   const listeners = new Set<() => void>();
@@ -30,13 +30,18 @@ export function createSessionStore() {
       const hideTabs = /^\/(login|logout|sign-up|reset-password|kakao)(\/|$)/.test(path);
       if (state.hideTabs !== hideTabs) publish({ hideTabs });
     },
-    sync(id: number, snapshot: AuthSnapshot) {
-      if (id !== activation || !isAuthSnapshot(snapshot)) return false;
-      const reset = snapshot.status !== "unknown" && lastAccount !== null &&
-        lastAccount !== snapshot.username;
-      if (snapshot.status !== "unknown") lastAccount = snapshot.username;
+    sync(id: number, snapshot: AppSnapshot) {
+      if (id !== activation || !isAppSnapshot(snapshot)) return false;
+      const { auth, profile } = snapshot;
+      const reset = auth.status !== "unknown" && lastAccount !== null &&
+        lastAccount !== auth.username;
+      if (auth.status !== "unknown") lastAccount = auth.username;
       if (reset) activation++;
-      publish({ snapshot, generation: state.generation + Number(reset) });
+      const samePhoto = !reset && state.snapshot.profile?.profileImageUrl === profile?.profileImageUrl;
+      publish({
+        snapshot: { auth, profile: samePhoto ? state.snapshot.profile : profile },
+        generation: state.generation + Number(reset),
+      });
       return reset;
     },
   };

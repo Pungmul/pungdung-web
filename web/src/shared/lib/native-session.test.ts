@@ -1,10 +1,12 @@
+import { type AppSnapshot, isAppSnapshot, UNKNOWN_SESSION } from "@pungdung/bridge-contract";
 import { describe, expect, it } from "vitest";
-import { UNKNOWN_SESSION, type AuthSnapshot } from "@pungdung/bridge-contract";
+
 import { createSessionStore } from "../../../../native/src/session";
 
-const account = (username: string): AuthSnapshot => ({
-  status: "authenticated", username, verifiedAt: 10,
-});
+const account = (username: string, profileImageUrl: string | null = null) => ({
+  auth: { status: "authenticated", username, verifiedAt: 10 },
+  profile: { profileImageUrl },
+} satisfies AppSnapshot);
 
 describe("네이티브 세션 사본", () => {
   it("탭을 바꾼 뒤 이전 화면의 늦은 응답을 무시한다", () => {
@@ -28,9 +30,9 @@ describe("네이티브 세션 사본", () => {
     const store = createSessionStore();
     const id = store.activate();
     store.sync(id, account("이전"));
-    expect(store.sync(id, { status: "unauthenticated", username: null, verifiedAt: 20 })).toBe(true);
+    expect(store.sync(id, { auth: { status: "unauthenticated", username: null, verifiedAt: 20 }, profile: null })).toBe(true);
     store.sync(id, account("이전"));
-    expect(store.getSnapshot().snapshot.status).toBe("unauthenticated");
+    expect(store.getSnapshot().snapshot.auth.status).toBe("unauthenticated");
   });
 
   it("인증 화면에서 탭을 숨기고 홈에서 다시 표시한다", () => {
@@ -44,4 +46,52 @@ describe("네이티브 세션 사본", () => {
     store.setPath(id, "/home");
     expect(store.getSnapshot().hideTabs).toBe(true);
   });
+
+  it("사진을 수정하거나 삭제하면 화면을 재생성하지 않고 탭의 사진만 갱신한다", () => {
+    const store = createSessionStore();
+    const id = store.activate();
+    const current = account("현재");
+    store.sync(id, account("현재", "/profiles/before.jpg"));
+    const updated = account("현재", "/profiles/after.jpg");
+    expect(store.sync(id, updated)).toBe(false);
+    expect(store.getSnapshot().snapshot).toEqual(updated);
+    store.sync(id, current);
+    expect(store.getSnapshot().snapshot.profile?.profileImageUrl).toBeNull();
+    expect(store.getSnapshot().generation).toBe(0);
+  });
+
+  it("계정 전환 후 이전 활성 화면에서 넘어온 사진을 무시한다", () => {
+    const store = createSessionStore();
+    const id = store.activate();
+    const old = account("이전", "/profiles/old.jpg");
+    store.sync(id, old);
+    store.sync(id, account("현재"));
+    store.sync(id, old);
+    expect(store.getSnapshot().snapshot).toEqual(account("현재"));
+  });
+
+  it("사진 주소가 같으면 인증 시각만 갱신하고 프로필 참조를 유지한다", () => {
+    const store = createSessionStore();
+    const id = store.activate();
+    const first = account("현재", "/profiles/me.jpg");
+    store.sync(id, first);
+    const next = account("현재", "/profiles/me.jpg");
+    next.auth.verifiedAt = 20;
+    store.sync(id, next);
+    expect(store.getSnapshot().snapshot.profile).toBe(first.profile);
+    expect(store.getSnapshot().snapshot.auth.verifiedAt).toBe(20);
+  });
+
+  it("로그아웃이나 인증 영역에 사진이 섞인 응답을 거부한다", () => {
+    const { auth, profile } = account("현재", "/profiles/me.jpg");
+    expect(isAppSnapshot({ auth: { ...auth, ...profile }, profile })).toBe(false);
+    expect(isAppSnapshot({ auth: UNKNOWN_SESSION.auth, profile })).toBe(false);
+  });
+
+  it.each(["file:///private/photo", "//other.example/photo", "data:image/png;base64,AA", "https://other.example/photo"])(
+    "허용하지 않는 사진 주소는 브리지에서 거부한다 (%s)",
+    (profileImageUrl) => {
+      expect(isAppSnapshot(account("현재", profileImageUrl))).toBe(false);
+    }
+  );
 });

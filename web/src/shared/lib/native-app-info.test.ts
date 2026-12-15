@@ -10,6 +10,7 @@ const bridge = vi.hoisted(() => ({
   replaceUrl: vi.fn(),
   goBack: vi.fn(),
   syncAuthSnapshot: vi.fn(),
+  syncAppSnapshot: vi.fn(),
 }));
 
 vi.mock("@webview-bridge/web", () => ({ linkBridge: () => bridge }));
@@ -111,14 +112,22 @@ describe("네이티브 앱 정보 조회", () => {
 
   it("로그인 상태 동기화를 지원하는 앱에만 현재 화면의 결과를 보낸다", async () => {
     Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
-    const snapshot = { status: "authenticated", username: "tester", verifiedAt: 1 } as const;
+    const snapshot = {
+      auth: { status: "authenticated", username: "tester", verifiedAt: 1 },
+      profile: { profileImageUrl: "/profiles/me.jpg" },
+    } as const;
     bridge.isNativeMethodAvailable.mockReturnValue(true);
     bridge.getAppInfo.mockResolvedValueOnce({ bridgeVersion: 1 });
     await syncNativeSession(1, snapshot);
     expect(bridge.syncAuthSnapshot).not.toHaveBeenCalled();
     bridge.getAppInfo.mockResolvedValueOnce({ bridgeVersion: 2 });
     await syncNativeSession(2, snapshot);
-    expect(bridge.syncAuthSnapshot).toHaveBeenCalledWith(2, snapshot);
+    expect(bridge.syncAuthSnapshot).toHaveBeenCalledWith(2, snapshot.auth);
+    bridge.getAppInfo.mockResolvedValueOnce({ bridgeVersion: 3 });
+    await syncNativeSession(3, snapshot);
+    expect(bridge.syncAppSnapshot).toHaveBeenCalledWith(3, snapshot);
+    expect(bridge.syncAppSnapshot).toHaveBeenCalledOnce();
+    expect(bridge.syncAuthSnapshot).toHaveBeenCalledOnce();
   });
 
   it("이전 앱에 조회 기능이 없으면 지원하지 않는 상태를 반환한다", async () => {

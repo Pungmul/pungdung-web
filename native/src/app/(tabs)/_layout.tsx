@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
-import { TabIcon } from "../../components/TabIcon";
+import { ProfileTabIcon, TabIcon } from "../../components/TabIcon";
 import { session } from "../../session";
 
 const TAB_BAR_HEIGHT = 56;
@@ -39,7 +39,9 @@ export default function TabLayout() {
   const { bottom } = useSafeAreaInsets();
   const bottomInset = Math.max(0, bottom - BOTTOM_INSET_REDUCTION);
   const colors = useTheme().dark ? darkThemeColors : lightThemeColors;
-  const { hideTabs } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const hideTabs = useSyncExternalStore(session.subscribe, () => session.getSnapshot().hideTabs);
+  const profile = useSyncExternalStore(session.subscribe, () => session.getSnapshot().snapshot.profile);
+  const profileImageUrl = profile?.profileImageUrl;
   return (
     <Tabs
       backBehavior="none"
@@ -67,7 +69,11 @@ export default function TabLayout() {
           name={name}
           options={{
             title,
-            tabBarIcon: ({ color }) => <TabIcon name={name} color={color} />,
+            tabBarIcon: ({ color, focused }) => name === "my-page" && profileImageUrl ? (
+              <ProfileTabIcon key={profileImageUrl} url={profileImageUrl} color={color} focused={focused} />
+            ) : (
+              <TabIcon name={name} color={color} />
+            ),
           }}
         />
       ))}

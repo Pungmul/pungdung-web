@@ -6,8 +6,11 @@ import {
   THUNDER_ICON_PATH,
 } from "@pungdung/design-tokens";
 import { useTheme } from "expo-router";
-import type { ColorValue } from "react-native";
+import { useState } from "react";
+import { type ColorValue, Image, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
+
+import { WEB_BASE_URL } from "../navigation/web-target";
 
 const paths = {
   index: HOME_ICON_PATH,
@@ -42,5 +45,34 @@ export function TabIcon({ name, color }: TabIconProps) {
         />
       )}
     </Svg>
+  );
+}
+
+type ProfileTabIconProps = {
+  url: string;
+  color: ColorValue;
+  focused: boolean;
+};
+
+export function ProfileTabIcon({ url, color, focused }: ProfileTabIconProps) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <View style={{ width: 24, height: 24 }}>
+      {!loaded && <TabIcon name="my-page" color={color} />}
+      <Image
+        accessible={false}
+        source={{ uri: new URL(url, WEB_BASE_URL).href }}
+        resizeMode="cover"
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(false)}
+        style={{
+          ...StyleSheet.absoluteFill,
+          borderRadius: 12,
+          borderWidth: 2,
+          borderColor: color,
+          opacity: loaded ? (focused ? 1 : 0.6) : 0,
+        }}
+      />
+    </View>
   );
 }

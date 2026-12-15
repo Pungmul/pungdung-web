@@ -1,4 +1,5 @@
-export const BRIDGE_CONTRACT_VERSION = 2;
+export const BRIDGE_CONTRACT_VERSION = 3;
+export const APP_SNAPSHOT_VERSION = 3;
 export const AUTH_SNAPSHOT_VERSION = 2;
 export const LEAVE_GUARD_ON = JSON.stringify({ type: "pungdung:guard-on" });
 export const LEAVE_GUARD_OFF = JSON.stringify({ type: "pungdung:guard-off" });
@@ -18,21 +19,54 @@ export function resolveEffectiveTheme(preference: ThemePreference, systemDark: b
   return preference === "system" ? (systemDark ? "dark" : "light") : preference;
 }
 
+// 웹의 Next Image와 동일하게 서비스 내부 경로와 프로필 버킷만 허용한다.
+export function isProfileImageUrl(value: unknown): value is string {
+  if (typeof value !== "string" || !value || value !== value.trim()) return false;
+  try {
+    if (value.startsWith("/")) {
+      return !value.startsWith("//") && new URL(value, "https://app.pungdung.kr").origin === "https://app.pungdung.kr";
+    }
+    const url = new URL(value);
+    return url.protocol === "https:" && url.host === "pungmul-s3-bucket.s3.ap-northeast-2.amazonaws.com" &&
+      !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 export type AuthSnapshot =
   | { status: "unknown"; username: null; verifiedAt: null }
   | { status: "authenticated"; username: string; verifiedAt: number }
   | { status: "unauthenticated"; username: null; verifiedAt: number };
 
-export const UNKNOWN_SESSION: AuthSnapshot = { status: "unknown", username: null, verifiedAt: null };
+export type ProfileSnapshot = { profileImageUrl: string | null };
+export type AppSnapshot = {
+  auth: AuthSnapshot;
+  profile: ProfileSnapshot | null;
+};
+
+export const UNKNOWN_SESSION: AppSnapshot = {
+  auth: { status: "unknown", username: null, verifiedAt: null },
+  profile: null,
+};
 
 export function isAuthSnapshot(value: unknown): value is AuthSnapshot {
   if (!value || typeof value !== "object" || !("status" in value) ||
-      !("username" in value) || !("verifiedAt" in value)) return false;
+      "profileImageUrl" in value || !("username" in value) || !("verifiedAt" in value)) return false;
   if (value.status === "unknown") return value.username === null && value.verifiedAt === null;
   if (typeof value.verifiedAt !== "number" || !Number.isFinite(value.verifiedAt)) return false;
   return value.status === "authenticated"
     ? typeof value.username === "string" && value.username.trim().length > 0
     : value.status === "unauthenticated" && value.username === null;
+}
+
+export function isAppSnapshot(value: unknown): value is AppSnapshot {
+  if (!value || typeof value !== "object" || !("auth" in value) ||
+      !isAuthSnapshot(value.auth) || !("profile" in value)) return false;
+  if (value.auth.status !== "authenticated") return value.profile === null;
+  const profile = value.profile;
+  return profile !== null && typeof profile === "object" && "profileImageUrl" in profile &&
+    (profile.profileImageUrl === null || isProfileImageUrl(profile.profileImageUrl));
 }
 
 export type AppInfo = {
@@ -56,6 +90,7 @@ export type AppBridgeState = LocationBridge & {
   openUrl: (href: string) => Promise<void>;
   replaceUrl: (href: string) => Promise<void>;
   goBack: () => Promise<boolean | void>;
+  syncAppSnapshot: (activation: number, snapshot: AppSnapshot) => Promise<void>;
   syncAuthSnapshot: (activation: number, snapshot: AuthSnapshot) => Promise<void>;
 };
 

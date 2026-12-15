@@ -14,7 +14,7 @@ import { BridgeWebView } from "../app-bridge";
 import { resolveWebTarget, WEB_BASE_URL } from "../navigation/web-target";
 
 export function WebScreen({ target }: { target: string }) {
-  const { generation } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const generation = useSyncExternalStore(session.subscribe, () => session.getSnapshot().generation);
   return <SessionWebView key={generation} target={target} />;
 }
 
