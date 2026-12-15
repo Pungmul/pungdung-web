@@ -1,5 +1,7 @@
 import * as React from "react";
 
+import { HOME_ICON_PATH } from "@pungdung/design-tokens";
+
 import { IconProps } from "../../types/type";
 
 function HomeIconFilled({
@@ -20,7 +22,7 @@ function HomeIconFilled({
   }, title) : null, /*#__PURE__*/React.createElement("path", {
     fillRule: "evenodd",
     clipRule: "evenodd",
-    d: "M4.94907 10.4744C4.35913 10.8388 4 11.4827 4 12.1761V25.999C4 27.1035 4.89543 27.999 6 27.999H13.3333V23.3608C13.3333 21.888 14.5272 20.6941 16 20.6941C17.4728 20.6941 18.6667 21.888 18.6667 23.3608V27.999H26C27.1046 27.999 28 27.1035 28 25.999V12.1761C28 11.4827 27.6409 10.8388 27.0509 10.4744L17.0509 4.29837C16.4068 3.90054 15.5932 3.90054 14.9491 4.29837L4.94907 10.4744Z",
+    d: HOME_ICON_PATH,
     fill: "currentColor"
   }));
 }

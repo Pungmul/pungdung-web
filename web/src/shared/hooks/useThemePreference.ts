@@ -1,10 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
+import { THEME_EVENT } from "@pungdung/bridge-contract";
+
+import { setNativeThemePreference } from "@/shared/lib/native-app-info";
 import {
   applyThemePreferenceToDocumentRoot,
   type EffectiveTheme,
+  getAppTheme,
   getDarkModeMediaQuery,
   readThemePreferenceFromClientPersistence,
   resolveEffectiveTheme,
@@ -15,59 +19,45 @@ import {
 export function useThemePreference() {
   const [preference, setPreferenceState] = useState<ThemePreference>("system");
   const [effectiveTheme, setEffectiveTheme] = useState<EffectiveTheme>("light");
-
-  const setPreference = useCallback((nextPreference: ThemePreference) => {
-    const mediaQuery = getDarkModeMediaQuery();
-    const nextEffectiveTheme = resolveEffectiveTheme(
-      nextPreference,
-      mediaQuery?.matches ?? false,
-    );
-
-    writeThemePreferenceToClientPersistence(nextPreference);
-    applyThemePreferenceToDocumentRoot(nextPreference);
-    setPreferenceState(nextPreference);
-    setEffectiveTheme(nextEffectiveTheme);
-  }, []);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const storedPreference = readThemePreferenceFromClientPersistence();
     const mediaQuery = getDarkModeMediaQuery();
-    const nextEffectiveTheme = resolveEffectiveTheme(
-      storedPreference,
-      mediaQuery?.matches ?? false,
-    );
-
-    applyThemePreferenceToDocumentRoot(storedPreference);
-    setPreferenceState(storedPreference);
-    setEffectiveTheme(nextEffectiveTheme);
-  }, []);
-
-  useEffect(() => {
-    if (preference !== "system") {
-      return;
-    }
-
-    const mediaQuery = getDarkModeMediaQuery();
-
-    if (!mediaQuery) {
-      return;
-    }
-
-    const handleSystemThemeChange = (event: MediaQueryListEvent) => {
-      setEffectiveTheme(resolveEffectiveTheme("system", event.matches));
-      applyThemePreferenceToDocumentRoot("system");
+    const sync = () => {
+      const theme = getAppTheme();
+      const next = theme?.preference ?? readThemePreferenceFromClientPersistence();
+      setPreferenceState(next);
+      setEffectiveTheme(theme?.preference
+        ? theme.effectiveTheme
+        : resolveEffectiveTheme(next, mediaQuery?.matches ?? false));
     };
-
-    mediaQuery.addEventListener("change", handleSystemThemeChange);
-
+    sync();
+    window.addEventListener(THEME_EVENT, sync);
+    mediaQuery?.addEventListener("change", sync);
     return () => {
-      mediaQuery.removeEventListener("change", handleSystemThemeChange);
+      window.removeEventListener(THEME_EVENT, sync);
+      mediaQuery?.removeEventListener("change", sync);
     };
-  }, [preference]);
+  }, []);
 
-  return {
-    preference,
-    effectiveTheme,
-    setPreference,
-  };
+  async function setPreference(next: ThemePreference) {
+    setSaveFailed(false);
+    if (getAppTheme() || "ReactNativeWebView" in window) {
+      setSaving(true);
+      const result = await setNativeThemePreference(next, "change");
+      setSaving(false);
+      if (result === "done") return;
+      if (result === "failed" || getAppTheme()) {
+        setSaveFailed(true);
+        return;
+      }
+    }
+    writeThemePreferenceToClientPersistence(next);
+    applyThemePreferenceToDocumentRoot(next);
+    setPreferenceState(next);
+    setEffectiveTheme(resolveEffectiveTheme(next, getDarkModeMediaQuery()?.matches ?? false));
+  }
+
+  return { preference, effectiveTheme, setPreference, saveFailed, saving };
 }

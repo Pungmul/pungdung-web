@@ -54,6 +54,7 @@ export default async function Layout({
   return (
     <html
       lang="ko"
+      suppressHydrationWarning={initialView === "webview"}
       className={nanumSquareNeo.variable}
       data-theme={
         initialThemePreference === "system" ? undefined : initialThemePreference

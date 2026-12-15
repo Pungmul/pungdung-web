@@ -5,6 +5,19 @@ export const LEAVE_GUARD_OFF = JSON.stringify({ type: "pungdung:guard-off" });
 export const APP_USER_AGENT = "PungdungApp";
 export const APP_ACTIVE_EVENT = "pungdung:app-active";
 
+export const THEME_EVENT = "pungdung:theme";
+export type ThemePreference = "light" | "dark" | "system";
+export type EffectiveTheme = Exclude<ThemePreference, "system">;
+export type AppTheme = { preference: ThemePreference | null; effectiveTheme: EffectiveTheme };
+
+export function isThemePreference(value: unknown): value is ThemePreference {
+  return value === "light" || value === "dark" || value === "system";
+}
+
+export function resolveEffectiveTheme(preference: ThemePreference, systemDark: boolean): EffectiveTheme {
+  return preference === "system" ? (systemDark ? "dark" : "light") : preference;
+}
+
 export type AuthSnapshot =
   | { status: "unknown"; username: null; verifiedAt: null }
   | { status: "authenticated"; username: string; verifiedAt: number }
@@ -29,6 +42,7 @@ export type AppInfo = {
   bridgeVersion: number;
   capabilities: {
     appSettings?: boolean;
+    theme?: boolean;
     chatStorage: boolean;
     location: boolean;
     notifications: boolean;
@@ -37,6 +51,7 @@ export type AppInfo = {
 
 export type AppBridgeState = LocationBridge & {
   getAppInfo: () => Promise<AppInfo>;
+  setThemePreference: (preference: ThemePreference, mode: "initialize" | "change") => Promise<boolean>;
   openAppSettings: () => Promise<void>;
   openUrl: (href: string) => Promise<void>;
   replaceUrl: (href: string) => Promise<void>;

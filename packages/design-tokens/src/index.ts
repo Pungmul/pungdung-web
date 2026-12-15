@@ -1,3 +1,5 @@
+export * from "./tab-icons";
+
 export type ColorScale = {
   100: string;
   200: string;
@@ -138,6 +140,8 @@ export const darkThemeColors: ThemeColorTokens = {
   },
 };
 
+export const tabBarShadowColor = lightThemeColors.grey[800];
+
 export const themeColors = {
   light: lightThemeColors,
   dark: darkThemeColors,
@@ -148,6 +152,7 @@ export type ThemeName = keyof typeof themeColors;
 function buildActiveCssVariables(theme: ThemeColorTokens): Record<string, string> {
   return {
     "--background": theme.background,
+    "--color-tab-bar-shadow": tabBarShadowColor,
     "--foreground": theme.foreground,
     "--color-primary": theme.primary,
     "--color-primary-light": theme.primaryLight,

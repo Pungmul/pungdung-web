@@ -1,6 +1,6 @@
 "use client";
 
-import { type AppBridge, type AppInfo, AUTH_SNAPSHOT_VERSION, type AuthSnapshot } from "@pungdung/bridge-contract";
+import { type AppBridge, type AppInfo, AUTH_SNAPSHOT_VERSION, type AuthSnapshot, type ThemePreference } from "@pungdung/bridge-contract";
 import { linkBridge } from "@webview-bridge/web";
 
 export type AppInfoResult =
@@ -128,4 +128,19 @@ export async function getNativeLocationBridge() {
     startLocationWatch: bridge.startLocationWatch,
     stopLocationWatch: bridge.stopLocationWatch,
   };
+}
+
+export async function setNativeThemePreference(
+  preference: ThemePreference,
+  mode: "initialize" | "change",
+): Promise<"done" | "unavailable" | "failed"> {
+  const result = await getNativeAppInfo();
+  if (result.status !== "available") return result.status;
+  if (!result.info.capabilities.theme) return "unavailable";
+  if (!appBridge?.isNativeMethodAvailable("setThemePreference")) return "failed";
+  try {
+    return await appBridge.setThemePreference(preference, mode) ? "done" : "failed";
+  } catch {
+    return "failed";
+  }
 }

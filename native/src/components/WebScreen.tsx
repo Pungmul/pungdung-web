@@ -1,13 +1,14 @@
-import { useCallback, useRef, useSyncExternalStore } from "react";
-import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { router, useFocusEffect, useTheme } from "expo-router";
 import type { BridgeWebView as WebViewHandle } from "@webview-bridge/react-native";
 import { APP_ACTIVE_EVENT, APP_USER_AGENT, LEAVE_GUARD_OFF, LEAVE_GUARD_ON, LOCATION_EVENT } from "@pungdung/bridge-contract";
-import { AppState, BackHandler, Linking, StyleSheet } from "react-native";
+import { AppState, BackHandler, Linking } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { WebViewNavigation } from "react-native-webview";
 
 import { useScreenLeaveGuard } from "../navigation/useScreenLeaveGuard";
 import { locationManager } from "../location-module";
+import { themeScript, themeStore } from "../theme";
 import { session } from "../session";
 import { BridgeWebView } from "../app-bridge";
 import { resolveWebTarget, WEB_BASE_URL } from "../navigation/web-target";
@@ -20,6 +21,15 @@ export function WebScreen({ target }: { target: string }) {
 function SessionWebView({ target }: { target: string }) {
   const setGuard = useScreenLeaveGuard();
   const web = useRef<WebViewHandle>(null);
+  const { dark, colors } = useTheme();
+  const preference = useSyncExternalStore(themeStore.subscribe, themeStore.getSnapshot);
+  const script = themeScript({ preference: preference ?? null, effectiveTheme: dark ? "dark" : "light" });
+  const surface = { flex: 1, backgroundColor: colors.background };
+
+  useEffect(() => {
+    web.current?.injectJavaScript(script);
+  }, [script]);
+
   const active = useRef<number | null>(null);
   const canGoBack = useRef(false);
   const documentLoading = useRef(true);
@@ -81,7 +91,7 @@ function SessionWebView({ target }: { target: string }) {
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeAreaView style={surface} edges={["top"]}>
       <BridgeWebView
         ref={web}
         onNavigationStateChange={({ url, canGoBack: back }) => {
@@ -95,10 +105,12 @@ function SessionWebView({ target }: { target: string }) {
           // iOS는 같은 문서의 pushState, replaceState에도 로드 완료를 알린다.
           if (!documentLoading.current) return;
           documentLoading.current = false;
+          web.current?.injectJavaScript(script);
           if (active.current !== null) activate(false);
         }}
         source={{ uri: new URL(safeTarget, WEB_BASE_URL).toString() }}
-        style={styles.webview}
+        style={surface}
+        injectedJavaScriptBeforeContentLoaded={script}
         applicationNameForUserAgent={APP_USER_AGENT}
         onLoadStart={() => {
           documentLoading.current = true;
@@ -117,8 +129,3 @@ function SessionWebView({ target }: { target: string }) {
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#ffffff" },
-  webview: { flex: 1 },
-});

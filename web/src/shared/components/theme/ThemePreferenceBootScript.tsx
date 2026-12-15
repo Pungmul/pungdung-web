@@ -38,6 +38,12 @@ const themePreferenceBootScript = `
   };
 
   try {
+    const native = window.__pungdungTheme;
+    if (native && isValidPreference(native.preference) &&
+        (native.effectiveTheme === "dark" || native.effectiveTheme === "light")) {
+      applyTheme(native.effectiveTheme);
+      return;
+    }
     const cookiePreference = readCookiePreference();
 
     if (cookiePreference) {

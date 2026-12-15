@@ -1,8 +1,21 @@
-import { Stack } from "expo-router";
-import { StatusBar } from "expo-status-bar";
+import { resolveEffectiveTheme } from "@pungdung/bridge-contract";
+import { Stack, ThemeProvider } from "expo-router";
+import { useSyncExternalStore } from "react";
+import { useColorScheme } from "react-native";
+
+import { navigationThemes, themeStore } from "../theme";
 
 export const unstable_settings = { anchor: "(tabs)" };
 
 export default function RootLayout() {
-  return <><StatusBar style="dark" /><Stack screenOptions={{ headerShown: false }} /></>;
+  const preference = useSyncExternalStore(themeStore.subscribe, themeStore.getSnapshot);
+  const scheme = useColorScheme();
+  if (preference === undefined) return null;
+
+  const effective = resolveEffectiveTheme(preference ?? "system", scheme === "dark");
+  return (
+    <ThemeProvider value={navigationThemes[effective]}>
+      <Stack screenOptions={{ headerShown: false, statusBarStyle: effective === "dark" ? "light" : "dark" }} />
+    </ThemeProvider>
+  );
 }

@@ -1,5 +1,7 @@
 import * as React from "react";
 
+import { BOARD_ICON } from "@pungdung/design-tokens";
+
 import { IconProps } from "../../types/type";
 
 function BoardIconFilled({
@@ -18,41 +20,26 @@ function BoardIconFilled({
   }, props), title ? /*#__PURE__*/React.createElement("title", {
     id: titleId
   }, title) : null, /*#__PURE__*/React.createElement("rect", {
-    x: "10",
-    y: "4",
-    width: "16",
-    height: "20",
-    rx: "4",
-    strokeWidth: "2.5",
+    ...BOARD_ICON.back,
     className: "fill-current stroke-current"
   }), /*#__PURE__*/React.createElement("rect", {
-    x: "6.99997",
-    y: "7",
-    width: "16",
-    height: "20",
-    rx: "4",
-    strokeWidth: "2.5",
+    ...BOARD_ICON.gap,
     className: "fill-background stroke-background"
   }), /*#__PURE__*/React.createElement("rect", {
-    x: "6",
-    y: "8",
-    width: "16",
-    height: "20",
-    rx: "4",
-    strokeWidth: "2.5",
+    ...BOARD_ICON.front,
     className: "fill-current stroke-current"
   }), /*#__PURE__*/React.createElement("path", {
-    d: "M9 18H17",
+    d: BOARD_ICON.lines[0],
     strokeWidth: "2",
     strokeLinecap: "round",
     className: "stroke-background"
   }), /*#__PURE__*/React.createElement("path", {
-    d: "M9 14H17",
+    d: BOARD_ICON.lines[1],
     strokeWidth: "2",
     strokeLinecap: "round",
     className: "stroke-background"
   }), /*#__PURE__*/React.createElement("path", {
-    d: "M9 22H12.7556",
+    d: BOARD_ICON.lines[2],
     strokeWidth: "2",
     strokeLinecap: "round",
     className: "stroke-background"

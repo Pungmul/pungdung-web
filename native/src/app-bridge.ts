@@ -5,18 +5,20 @@ import { BRIDGE_CONTRACT_VERSION, type AppBridgeState } from "@pungdung/bridge-c
 import { router } from "expo-router";
 
 import { locationManager, supportsLocation } from "./location-module";
+import { themeStore } from "./theme";
 import { session } from "./session";
 import { isChatRoomTarget, resolveWebTarget, tabRouteForTarget } from "./navigation/web-target";
 
 const appBridge = bridge<AppBridgeState>({
   ...locationManager.methods,
+  setThemePreference: themeStore.setPreference,
   async getAppInfo() {
     return {
       appVersion: Application.nativeApplicationVersion,
       buildNumber: Application.nativeBuildVersion,
       platform: Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "other",
       bridgeVersion: BRIDGE_CONTRACT_VERSION,
-      capabilities: { appSettings: Platform.OS === "ios" || Platform.OS === "android", chatStorage: false, location: supportsLocation, notifications: false },
+      capabilities: { theme: true, appSettings: Platform.OS === "ios" || Platform.OS === "android", chatStorage: false, location: supportsLocation, notifications: false },
     };
   },
   async openAppSettings() {

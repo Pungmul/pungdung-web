@@ -4,6 +4,7 @@ const bridge = vi.hoisted(() => ({
   isWebViewBridgeAvailable: true,
   isNativeMethodAvailable: vi.fn(),
   getAppInfo: vi.fn(),
+  setThemePreference: vi.fn(),
   openAppSettings: vi.fn(),
   openUrl: vi.fn(),
   replaceUrl: vi.fn(),
@@ -13,7 +14,7 @@ const bridge = vi.hoisted(() => ({
 
 vi.mock("@webview-bridge/web", () => ({ linkBridge: () => bridge }));
 
-import { getNativeAppInfo, getNativeLocationBridge, goBackInNative, openNativeAppSettings, openNativeUrl, replaceNativeUrl, syncNativeSession } from "./native-app-info";
+import { getNativeAppInfo, getNativeLocationBridge, goBackInNative, openNativeAppSettings, openNativeUrl, replaceNativeUrl, setNativeThemePreference, syncNativeSession } from "./native-app-info";
 
 describe("네이티브 앱 정보 조회", () => {
   afterEach(() => {
@@ -21,6 +22,27 @@ describe("네이티브 앱 정보 조회", () => {
     bridge.isWebViewBridgeAvailable = true;
     vi.useRealTimers();
     vi.clearAllMocks();
+  });
+
+  it("테마 기능이 없는 이전 앱과 메서드가 누락된 앱을 구분한다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    bridge.getAppInfo.mockResolvedValueOnce({ capabilities: {} });
+    expect(await setNativeThemePreference("light", "change")).toBe("unavailable");
+    bridge.getAppInfo.mockResolvedValueOnce({ capabilities: { theme: true } });
+    bridge.isNativeMethodAvailable.mockImplementation((name) => name === "getAppInfo");
+    expect(await setNativeThemePreference("light", "change")).toBe("failed");
+    expect(bridge.setThemePreference).not.toHaveBeenCalled();
+  });
+
+  it("테마 선택과 초기 이전을 구분해 앱에 전달한다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    bridge.getAppInfo.mockResolvedValue({ capabilities: { theme: true } });
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    bridge.setThemePreference.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    expect(await setNativeThemePreference("dark", "initialize")).toBe("done");
+    expect(bridge.setThemePreference).toHaveBeenCalledWith("dark", "initialize");
+    expect(await setNativeThemePreference("light", "change")).toBe("failed");
   });
 
   it("앱 설정은 위치 기능과 독립적으로 인자 없이 호출한다", async () => {
