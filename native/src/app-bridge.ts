@@ -6,6 +6,7 @@ import { router } from "expo-router";
 
 import { locationManager, supportsLocation } from "./location-module";
 import { themeStore } from "./theme";
+import { nativeToasts } from "./toast";
 import { session } from "./session";
 import { isChatRoomTarget, resolveWebTarget, tabRouteForTarget } from "./navigation/web-target";
 
@@ -18,8 +19,11 @@ const appBridge = bridge<AppBridgeState>({
       buildNumber: Application.nativeBuildVersion,
       platform: Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "other",
       bridgeVersion: BRIDGE_CONTRACT_VERSION,
-      capabilities: { theme: true, appSettings: Platform.OS === "ios" || Platform.OS === "android", chatStorage: false, location: supportsLocation, notifications: false },
+      capabilities: { toast: true, theme: true, appSettings: Platform.OS === "ios" || Platform.OS === "android", chatStorage: false, location: supportsLocation, notifications: false },
     };
+  },
+  async updateToast(activation, command) {
+    if (session.isActive(activation)) nativeToasts.update(command);
   },
   async openAppSettings() {
     await Linking.openSettings();
@@ -48,6 +52,7 @@ const appBridge = bridge<AppBridgeState>({
 
 async function syncAppSnapshot(activation: number, snapshot: AppSnapshot) {
   if (!session.sync(activation, snapshot)) return;
+  nativeToasts.hide();
   if (router.canDismiss()) router.dismissAll();
   router.replace({ pathname: "/", params: { target: snapshot.auth.status === "authenticated" ? "/home" : "/login" } });
 }

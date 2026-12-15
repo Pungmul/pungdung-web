@@ -1,18 +1,28 @@
 import { describe, expect, it } from "vitest";
 
+import { redirectSystemPath } from "../../../../native/src/app/+native-intent";
 import {
+  isBoardListTarget,
   isChatRoomTarget,
   normalizeIncomingLink,
   resolveWebTarget,
   tabRouteForTarget,
 } from "../../../../native/src/navigation/web-target";
-import { redirectSystemPath } from "../../../../native/src/app/+native-intent";
 
 describe("네이티브 웹 경로 분류", () => {
   it("탭 주소는 추가 화면 없이 해당 탭으로 연결한다", () => {
     expect(tabRouteForTarget("/board/main")).toBe("/board");
     expect(tabRouteForTarget("/chats/r/inbox?filter=all")).toBe("/chat");
     expect(tabRouteForTarget("/home")).toBe("/");
+  });
+
+  it("목록을 새 화면에 여는 게시판에만 네이티브 로딩 화면을 표시한다", () => {
+    expect(isBoardListTarget("/board/12/?tab=3")).toBe(true);
+    expect(isBoardListTarget("/board/promote/l?tab=promotion-list")).toBe(true);
+    expect(isBoardListTarget("/board/hot-post")).toBe(true);
+    expect(isBoardListTarget("/board/main")).toBe(false);
+    expect(isBoardListTarget("/board/d/12")).toBe(false);
+    expect(isBoardListTarget("/board/12/search")).toBe(false);
   });
 
   it("게시글 상세는 탭이 아닌 상세 경로로 분류한다", () => {

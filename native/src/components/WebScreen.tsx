@@ -11,14 +11,17 @@ import { locationManager } from "../location-module";
 import { themeScript, themeStore } from "../theme";
 import { session } from "../session";
 import { BridgeWebView } from "../app-bridge";
-import { resolveWebTarget, WEB_BASE_URL } from "../navigation/web-target";
+import { BoardLoading } from "./BoardLoading";
+import { isBoardListTarget, resolveWebTarget, WEB_BASE_URL } from "../navigation/web-target";
 
-export function WebScreen({ target }: { target: string }) {
+type WebScreenProps = { target: string; onLoadEnd?: () => void };
+
+export function WebScreen({ target, onLoadEnd }: WebScreenProps) {
   const generation = useSyncExternalStore(session.subscribe, () => session.getSnapshot().generation);
-  return <SessionWebView key={generation} target={target} />;
+  return <SessionWebView key={generation} target={target} onLoadEnd={onLoadEnd} />;
 }
 
-function SessionWebView({ target }: { target: string }) {
+function SessionWebView({ target, onLoadEnd }: WebScreenProps) {
   const setGuard = useScreenLeaveGuard();
   const web = useRef<WebViewHandle>(null);
   const { dark, colors } = useTheme();
@@ -94,6 +97,8 @@ function SessionWebView({ target }: { target: string }) {
     <SafeAreaView style={surface} edges={["top"]}>
       <BridgeWebView
         ref={web}
+        startInLoadingState={isBoardListTarget(safeTarget)}
+        renderLoading={() => <BoardLoading />}
         onNavigationStateChange={({ url, canGoBack: back }) => {
           const path = resolveWebTarget(url);
           if (!path) return;
@@ -101,6 +106,7 @@ function SessionWebView({ target }: { target: string }) {
           canGoBack.current = back;
           if (active.current !== null) session.setPath(active.current, currentPath.current);
         }}
+        onLoadEnd={onLoadEnd}
         onLoad={() => {
           // iOS는 같은 문서의 pushState, replaceState에도 로드 완료를 알린다.
           if (!documentLoading.current) return;

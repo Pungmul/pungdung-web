@@ -24,6 +24,15 @@ describe("화면 이동 브리지", () => {
     vi.clearAllMocks();
   });
 
+  it("채팅 목록의 방 링크를 누르면 네이티브에 한 번만 push를 요청한다", async () => {
+    native.openNativeUrl.mockResolvedValue("done");
+    render(<WebViewLink href="/chats/r/room-1">방 열기</WebViewLink>);
+    fireEvent.click(screen.getByRole("link"));
+    await waitFor(() => expect(native.openNativeUrl).toHaveBeenCalledExactlyOnceWith("/chats/r/room-1"));
+    expect(native.replaceNativeUrl).not.toHaveBeenCalled();
+    expect(web.push).not.toHaveBeenCalled();
+  });
+
   it("글쓰기에서 로그인 안내가 이동을 취소하면 앱에도 요청하지 않는다", () => {
     render(<WebViewLink href="/board/p" onClick={(event) => event.preventDefault()}>글쓰기</WebViewLink>);
     fireEvent.click(screen.getByRole("link"));

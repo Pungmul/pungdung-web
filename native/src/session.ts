@@ -19,6 +19,7 @@ export function createSessionStore() {
       return () => { listeners.delete(notify); };
     },
     getSnapshot: () => state,
+    isActive: (id: number) => id > 0 && id === activation,
     activate() {
       return ++activation;
     },

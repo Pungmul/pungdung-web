@@ -1,6 +1,15 @@
 "use client";
 
-import { APP_SNAPSHOT_VERSION, type AppBridge, type AppInfo, type AppSnapshot, AUTH_SNAPSHOT_VERSION, type ThemePreference } from "@pungdung/bridge-contract";
+import {
+  APP_SNAPSHOT_VERSION,
+  type AppBridge,
+  type AppInfo,
+  type AppSnapshot,
+  AUTH_SNAPSHOT_VERSION,
+  type ThemePreference,
+  TOAST_VERSION,
+  type ToastCommand,
+} from "@pungdung/bridge-contract";
 import { linkBridge } from "@webview-bridge/web";
 
 export type AppInfoResult =
@@ -9,6 +18,7 @@ export type AppInfoResult =
   | { status: "failed" };
 
 let appBridge: ReturnType<typeof linkBridge<AppBridge>> | undefined;
+let toastSupported: boolean | undefined;
 
 async function getReadyBridge() {
   appBridge ??= linkBridge<AppBridge>({ timeout: 2000, throwOnError: true });
@@ -33,10 +43,22 @@ export async function getNativeAppInfo(): Promise<AppInfoResult> {
     if (!bridge.isNativeMethodAvailable("getAppInfo")) {
       return { status: "unavailable" };
     }
-    return { status: "available", info: await bridge.getAppInfo() };
+    const info = await bridge.getAppInfo();
+    toastSupported = info.bridgeVersion >= TOAST_VERSION && info.capabilities?.toast === true;
+    return { status: "available", info };
   } catch {
     return { status: "failed" };
   }
+}
+
+export async function sendNativeToast(command: ToastCommand): Promise<boolean> {
+  const activation = window.__pungdungActivation;
+  // 세션 동기화에서 확인한 지원 여부를 재사용해 뒤로 가기 전에 바로 전달한다.
+  if (toastSupported === undefined) await getNativeAppInfo();
+  if (!toastSupported || !appBridge?.isNativeMethodAvailable("updateToast")) return false;
+  if (!activation || activation !== window.__pungdungActivation) return true;
+  await appBridge.updateToast(activation, command);
+  return true;
 }
 
 export async function openNativeUrl(href: string): Promise<"done" | "unavailable" | "failed"> {

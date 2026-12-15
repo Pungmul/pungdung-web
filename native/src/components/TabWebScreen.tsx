@@ -1,5 +1,7 @@
-import { useLocalSearchParams } from "expo-router";
+import { useContext, useState } from "react";
+import { useIsFocused, useLocalSearchParams } from "expo-router";
 
+import { TabPreloadContext } from "../navigation/tab-preload";
 import { resolveWebTarget, tabRouteForTarget } from "../navigation/web-target";
 import { WebScreen } from "./WebScreen";
 
@@ -7,8 +9,16 @@ export function TabWebScreen({ defaultTarget }: { defaultTarget: string }) {
   const { target } = useLocalSearchParams<{ target?: string }>();
   const resolved = typeof target === "string" ? resolveWebTarget(target) : null;
   const initial = defaultTarget === "/home" ? "/login" : defaultTarget;
-  const selected = resolved && tabRouteForTarget(resolved) === tabRouteForTarget(defaultTarget)
+  const route = tabRouteForTarget(defaultTarget);
+  const selected = resolved && tabRouteForTarget(resolved) === route
     ? resolved
     : initial;
-  return <WebScreen target={selected} />;
+  const { generation, next, finish } = useContext(TabPreloadContext);
+  const focused = useIsFocused();
+  const show = focused || route === next || route === "/";
+  const [mountedGeneration, setMountedGeneration] = useState(show ? generation : undefined);
+  if (show && mountedGeneration !== generation) setMountedGeneration(generation);
+  // 계정이 바뀌면 아직 순서가 오지 않은 이전 탭은 다시 열지 않는다.
+  if (!show && mountedGeneration !== generation) return null;
+  return <WebScreen target={selected} onLoadEnd={() => route && finish(route)} />;
 }

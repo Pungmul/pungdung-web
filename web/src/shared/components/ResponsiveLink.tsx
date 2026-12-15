@@ -61,7 +61,7 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
   return (
     <Link
       href={href}
-      prefetch={prefetch}
+      prefetch={getRuntimeEnvironment() === "webview" ? false : prefetch}
       replace={replace}
       className={className}
       style={style}

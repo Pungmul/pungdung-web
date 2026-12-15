@@ -1,4 +1,14 @@
-export const BRIDGE_CONTRACT_VERSION = 3;
+export const BRIDGE_CONTRACT_VERSION = 4;
+export const TOAST_VERSION = 4;
+export const MAX_TOAST_COUNT = 5;
+export type ToastItem = {
+  id: string;
+  message: string;
+  type: "success" | "error" | "warning" | "info";
+  duration: number;
+};
+export type ToastCommand = { action: "show"; toast: ToastItem } | { action: "hide"; id?: string };
+
 export const APP_SNAPSHOT_VERSION = 3;
 export const AUTH_SNAPSHOT_VERSION = 2;
 export const LEAVE_GUARD_ON = JSON.stringify({ type: "pungdung:guard-on" });
@@ -77,6 +87,7 @@ export type AppInfo = {
   capabilities: {
     appSettings?: boolean;
     theme?: boolean;
+    toast?: boolean;
     chatStorage: boolean;
     location: boolean;
     notifications: boolean;
@@ -85,6 +96,7 @@ export type AppInfo = {
 
 export type AppBridgeState = LocationBridge & {
   getAppInfo: () => Promise<AppInfo>;
+  updateToast: (activation: number, command: ToastCommand) => Promise<void>;
   setThemePreference: (preference: ThemePreference, mode: "initialize" | "change") => Promise<boolean>;
   openAppSettings: () => Promise<void>;
   openUrl: (href: string) => Promise<void>;
