@@ -1,3 +1,6 @@
+import { saveNativeImage } from "./native-app-info";
+import { getRuntimeEnvironment } from "./view/isWebViewUserAgent";
+
 function isSameOriginUrl(url: string): boolean {
   try {
     return new URL(url, window.location.href).origin === window.location.origin;
@@ -79,7 +82,11 @@ async function shareImageFile(blob: Blob, filename: string): Promise<boolean> {
 export async function downloadRemoteImage(params: {
   url: string;
   filename: string;
-}): Promise<void> {
+}) {
+  if (getRuntimeEnvironment() === "webview") {
+    const result = await saveNativeImage(params.url);
+    if (result !== "unavailable") return result;
+  }
   const blob = await fetchImageBlob(params.url);
   const filename = resolveFilename(params.filename, blob.type);
 
@@ -90,7 +97,7 @@ export async function downloadRemoteImage(params: {
     }
   }
 
-  await downloadBlob(blob, filename);
+  return downloadBlob(blob, filename);
 }
 
 export const downloadRemoteImageUtils = {

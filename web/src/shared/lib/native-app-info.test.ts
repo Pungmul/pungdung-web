@@ -6,6 +6,7 @@ const bridge = vi.hoisted(() => ({
   getAppInfo: vi.fn(),
   setThemePreference: vi.fn(),
   openAppSettings: vi.fn(),
+  saveImage: vi.fn(),
   openUrl: vi.fn(),
   replaceUrl: vi.fn(),
   goBack: vi.fn(),
@@ -15,14 +16,33 @@ const bridge = vi.hoisted(() => ({
 
 vi.mock("@webview-bridge/web", () => ({ linkBridge: () => bridge }));
 
-import { getNativeAppInfo, getNativeLocationBridge, goBackInNative, openNativeAppSettings, openNativeUrl, replaceNativeUrl, setNativeThemePreference, syncNativeSession } from "./native-app-info";
+import { getNativeAppInfo, getNativeLocationBridge, goBackInNative, openNativeAppSettings, openNativeUrl, replaceNativeUrl, saveNativeImage, setNativeThemePreference, syncNativeSession } from "./native-app-info";
 
 describe("네이티브 앱 정보 조회", () => {
   afterEach(() => {
     Reflect.deleteProperty(window, "ReactNativeWebView");
+    Reflect.deleteProperty(window, "__pungdungActivation");
     bridge.isWebViewBridgeAvailable = true;
     vi.useRealTimers();
     vi.clearAllMocks();
+  });
+
+  it("사진 저장은 브리지 버전, 지원 표시와 메서드를 모두 확인한다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    window.__pungdungActivation = 3;
+    bridge.getAppInfo.mockResolvedValueOnce({ bridgeVersion: 5, capabilities: { saveImage: true } })
+      .mockResolvedValueOnce({ bridgeVersion: 6, capabilities: {} })
+      .mockResolvedValue({ bridgeVersion: 6, capabilities: { saveImage: true } });
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    expect(await saveNativeImage("/photo.jpg")).toBe("unavailable");
+    expect(await saveNativeImage("/photo.jpg")).toBe("unavailable");
+    bridge.isNativeMethodAvailable.mockImplementation(name => name !== "saveImage");
+    expect(await saveNativeImage("/photo.jpg")).toBe("failed");
+    expect(bridge.saveImage).not.toHaveBeenCalled();
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    bridge.saveImage.mockResolvedValueOnce("saved");
+    expect(await saveNativeImage("/photo.jpg")).toBe("saved");
+    expect(bridge.saveImage).toHaveBeenCalledWith(3, "/photo.jpg");
   });
 
   it("테마 기능이 없는 이전 앱과 메서드가 누락된 앱을 구분한다", async () => {

@@ -4,6 +4,7 @@ import { bridge, createWebView } from "@webview-bridge/react-native";
 import { BRIDGE_CONTRACT_VERSION, type AppBridgeState, type AppSnapshot } from "@pungdung/bridge-contract";
 import { router } from "expo-router";
 
+import { saveImage, supportsImageSave } from "./media/image-library";
 import { locationManager, supportsLocation } from "./location-module";
 import { themeStore } from "./theme";
 import { nativeToasts } from "./toast";
@@ -14,6 +15,7 @@ import { isChatRoomTarget, resolveWebTarget, shouldPushBoardList, tabRouteForTar
 
 const appBridge = bridge<AppBridgeState>({
   ...locationManager.methods,
+  saveImage,
   setThemePreference: themeStore.setPreference,
   async getAppInfo() {
     return {
@@ -21,7 +23,13 @@ const appBridge = bridge<AppBridgeState>({
       buildNumber: Application.nativeBuildVersion,
       platform: Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "other",
       bridgeVersion: BRIDGE_CONTRACT_VERSION,
-      capabilities: { boardLayouts: true, toast: true, theme: true, appSettings: Platform.OS === "ios" || Platform.OS === "android", chatStorage: false, location: supportsLocation, notifications: false },
+      capabilities: {
+        boardLayouts: true, toast: true, theme: true,
+        appSettings: Platform.OS === "ios" || Platform.OS === "android",
+        saveImage: supportsImageSave,
+        location: supportsLocation,
+        chatStorage: false, notifications: false,
+      },
     };
   },
   async prepareBoardLayouts(activation, layouts) {

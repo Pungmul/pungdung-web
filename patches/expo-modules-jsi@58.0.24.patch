@@ -1,0 +1,40 @@
+--- a/apple/Sources/ExpoModulesJSI/Runtime/Values/JavaScriptObject.swift
++++ b/apple/Sources/ExpoModulesJSI/Runtime/Values/JavaScriptObject.swift
+@@ -921,6 +921,12 @@
+   }
+ }
+-
++
++// Swift 6.2 checks the captured pointer even though assumeIsolated is synchronous.
++// The slot never escapes the temporary allocation or crosses threads.
++private struct SynchronousSlot: @unchecked Sendable {
++  let address: UnsafeMutablePointer<facebook.jsi.Value>
++}
++
+ /// Calls `encode` with a slot in a temporary engine value and the runtime, then `body` with the value it
+ /// wrote. A value that `encode` doesn't write stays `undefined`. The value is destroyed when `body`
+ /// returns, which calls into the engine only for a value with an engine handle.
+@@ -934,18 +940,18 @@
+ ) rethrows {
+   try withUnsafeTemporaryAllocation(of: facebook.jsi.Value.self, capacity: 1) { buffer in
+     // The isolated closure below runs synchronously on this thread.
+-    nonisolated(unsafe) let slot = buffer.baseAddress!
+-    expo.emplaceUndefined(slot)
++    let slot = SynchronousSlot(address: buffer.baseAddress!)
++    expo.emplaceUndefined(slot.address)
+     defer {
+-      expo.destroyValues(slot, 1)
++      expo.destroyValues(slot.address, 1)
+     }
+     // The runtime can't be deallocated during a call on its JavaScript thread, so it's borrowed without
+     // a retain.
+     try runtime._withUnsafeGuaranteedRef { runtime in
+       try JavaScriptActor.assumeIsolated {
+-        try encode(JavaScriptValue.Slot(slot), runtime)
++        try encode(JavaScriptValue.Slot(slot.address), runtime)
+       }
+     }
+-    body(slot.pointee)
++    body(slot.address.pointee)
+   }
+ }

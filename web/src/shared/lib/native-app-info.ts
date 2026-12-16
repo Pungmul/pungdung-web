@@ -8,6 +8,8 @@ import {
   AUTH_SNAPSHOT_VERSION,
   BOARD_LAYOUT_VERSION,
   type BoardLayouts,
+  SAVE_IMAGE_VERSION,
+  type SaveImageResult,
   type ThemePreference,
   TOAST_VERSION,
   type ToastCommand,
@@ -129,15 +131,37 @@ export async function openNativeAppSettings(): Promise<"done" | "unavailable" | 
   }
 }
 
-let locationBridge: ReturnType<typeof linkBridge<AppBridge>> | undefined;
+let permissionBridge: ReturnType<typeof linkBridge<AppBridge>> | undefined;
+
+// OS 권한 응답은 화면 이동 브리지의 2초 제한보다 오래 걸릴 수 있다.
+function getPermissionBridge() {
+  permissionBridge ??= linkBridge<AppBridge>({ timeout: 60000, throwOnError: true });
+  return permissionBridge;
+}
+
+export async function saveNativeImage(url: string): Promise<SaveImageResult | "unavailable"> {
+  const activation = window.__pungdungActivation;
+  const result = await getNativeAppInfo();
+  if (result.status !== "available") return result.status;
+  if (result.info.bridgeVersion < SAVE_IMAGE_VERSION || !result.info.capabilities.saveImage) {
+    return "unavailable";
+  }
+  if (!activation || activation !== window.__pungdungActivation) return "inactive";
+  try {
+    const bridge = getPermissionBridge();
+    if (!bridge.isNativeMethodAvailable("saveImage")) return "failed";
+    const saved = await bridge.saveImage(activation, url);
+    return activation === window.__pungdungActivation ? saved : "inactive";
+  } catch {
+    return "failed";
+  }
+}
 
 export async function getNativeLocationBridge() {
   const result = await getNativeAppInfo();
   if (result.status !== "available") throw new Error("앱 위치 기능을 확인할 수 없습니다.");
   if (!result.info.capabilities.location) return null;
-  // OS 권한 응답은 화면 이동 브리지의 2초 제한보다 오래 걸릴 수 있다.
-  locationBridge ??= linkBridge<AppBridge>({ timeout: 60000, throwOnError: true });
-  const bridge = locationBridge;
+  const bridge = getPermissionBridge();
   const methods = [
     "getLocationPermission", "requestLocationPermission", "getCurrentLocation",
     "startLocationWatch", "stopLocationWatch",

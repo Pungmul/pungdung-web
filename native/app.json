@@ -9,6 +9,12 @@
     "plugins": [
       "expo-router",
       "./plugins/withKakaoMapDebugHttp",
+      ["expo-media-library", {
+        "photosPermission": "게시글, 홍보 포스터, 프로필, 채팅에 첨부할 사진을 선택할 때 사용합니다.",
+        "savePhotosPermission": "저장 버튼을 누른 이미지를 사진 앱에 추가합니다.",
+        "granularPermissions": [],
+        "preventAutomaticLimitedAccessAlert": true
+      }],
       ["expo-location", {
         "locationWhenInUsePermission": "주변 번개 모임을 찾고 현재 위치를 공유할 때 위치를 사용합니다.",
         "locationAlwaysAndWhenInUsePermission": false,
@@ -18,10 +24,20 @@
     ],
     "ios": {
       "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "게시글, 홍보 포스터, 프로필, 채팅에 첨부할 사진을 촬영할 때 사용합니다."
+      },
       "associatedDomains": ["applinks:app.pungdung.kr"]
     },
     "android": {
       "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO"
+      ],
       "intentFilters": [{
         "action": "VIEW",
         "autoVerify": true,

@@ -2,7 +2,9 @@ import type { BoardLayouts } from "./board-layout";
 
 export * from "./board-layout";
 
-export const BRIDGE_CONTRACT_VERSION = 5;
+export const BRIDGE_CONTRACT_VERSION = 6;
+export const SAVE_IMAGE_VERSION = 6;
+export type SaveImageResult = "saved" | "denied" | "blocked" | "inactive" | "busy" | "failed";
 export const TOAST_VERSION = 4;
 export const MAX_TOAST_COUNT = 5;
 export type ToastItem = {
@@ -93,6 +95,7 @@ export type AppInfo = {
     theme?: boolean;
     toast?: boolean;
     boardLayouts?: boolean;
+    saveImage?: boolean;
     chatStorage: boolean;
     location: boolean;
     notifications: boolean;
@@ -105,6 +108,7 @@ export type AppBridgeState = LocationBridge & {
   updateToast: (activation: number, command: ToastCommand) => Promise<void>;
   setThemePreference: (preference: ThemePreference, mode: "initialize" | "change") => Promise<boolean>;
   openAppSettings: () => Promise<void>;
+  saveImage: (activation: number, url: string) => Promise<SaveImageResult>;
   openUrl: (href: string) => Promise<void>;
   replaceUrl: (href: string) => Promise<void>;
   goBack: () => Promise<boolean | void>;
