@@ -1,7 +1,8 @@
 import { isAppSnapshot, UNKNOWN_SESSION, type AppSnapshot } from "@pungdung/bridge-contract";
 
 export function createSessionStore() {
-  let activation = 0;
+  let sequence = 0;
+  let activation: number | null = null;
   let activeRoute: string | undefined;
   let activePath: string | null = null;
   let lastAccount: string | null = null;
@@ -27,13 +28,14 @@ export function createSessionStore() {
     activate(route?: string) {
       activeRoute = route;
       activePath = null;
-      return ++activation;
+      activation = ++sequence;
+      return activation;
     },
     deactivate(id: number) {
       if (id !== activation) return;
       activePath = null;
       activeRoute = undefined;
-      activation++;
+      activation = null;
     },
     setPath(id: number, path: string) {
       if (id !== activation) return;
@@ -42,7 +44,7 @@ export function createSessionStore() {
       if (state.hideTabs !== hideTabs) publish({ hideTabs });
     },
     sync(id: number, snapshot: AppSnapshot) {
-      if (id !== activation || !isAppSnapshot(snapshot)) return false;
+      if (activation === null || id !== activation || !isAppSnapshot(snapshot)) return false;
       const { auth, profile } = snapshot;
       const reset = auth.status !== "unknown" && lastAccount !== null &&
         lastAccount !== auth.username;
@@ -50,7 +52,7 @@ export function createSessionStore() {
       if (reset) {
         activePath = null;
         activeRoute = undefined;
-        activation++;
+        activation = null;
       }
       const samePhoto = !reset && state.snapshot.profile?.profileImageUrl === profile?.profileImageUrl;
       publish({

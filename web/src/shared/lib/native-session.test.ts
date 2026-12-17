@@ -9,6 +9,18 @@ const account = (username: string, profileImageUrl: string | null = null) => ({
 } satisfies AppSnapshot);
 
 describe("네이티브 세션 사본", () => {
+  it("문서를 여는 중이거나 비활성화된 상태에서는 사용자와 경로가 바뀌지 않는다", () => {
+    const store = createSessionStore();
+    store.sync(0, account("이전"));
+    const previous = store.activate();
+    store.deactivate(previous);
+    store.sync(previous, account("이전"));
+    store.setPath(previous, "/home");
+    expect(store.isActive(previous + 1)).toBe(false);
+    expect(store.getSnapshot().snapshot).toEqual(UNKNOWN_SESSION);
+    expect(store.getActivePath()).toBeNull();
+  });
+
   it("현재 활성 화면의 경로만 유지하고 이탈하거나 계정을 바꾸면 비운다", () => {
     const store = createSessionStore();
     const board = store.activate("list");

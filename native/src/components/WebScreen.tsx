@@ -4,9 +4,9 @@ import { router, useFocusEffect, useIsFocused, useTheme } from "expo-router";
 import type { BridgeWebView as WebViewHandle } from "@webview-bridge/react-native";
 import { CLOSE_MODAL_EVENT, MODAL_OPEN, MODAL_CLOSED, APP_ACTIVE_EVENT, APP_USER_AGENT, LEAVE_GUARD_OFF, LEAVE_GUARD_ON, LOCATION_EVENT } from "@pungdung/bridge-contract";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, AppState, BackHandler, Linking, View } from "react-native";
+import { ActivityIndicator, AppState, BackHandler, Linking, Platform, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import type { WebViewNavigation } from "react-native-webview";
+import type { WebViewProps } from "react-native-webview";
 
 import { createDocumentRecovery } from "../navigation/document-recovery";
 import { RecoveryView, type Failure } from "./RecoveryView";
@@ -14,10 +14,10 @@ import { useScreenLeaveGuard } from "../navigation/useScreenLeaveGuard";
 import { locationManager } from "../location-module";
 import { themeScript, themeStore } from "../theme";
 import { session } from "../session";
-import { BridgeWebView } from "../app-bridge";
+import { BridgeWebView, navigateToUrl } from "../app-bridge";
 import { BoardLoading } from "./BoardLoading";
 import { BOARD_PAINTED, useBoardLoading } from "./useBoardLoading";
-import { resolveWebTarget, WEB_BASE_URL } from "../navigation/web-target";
+import { resolveExternalUrl, resolveWebTarget, WEB_BASE_URL } from "../navigation/web-target";
 
 type WebScreenProps = { target: string; onLoadEnd?: () => void };
 
@@ -29,7 +29,7 @@ export function WebScreen({ target, onLoadEnd }: WebScreenProps) {
 function RecoverableScreen({ target, onLoadEnd }: WebScreenProps) {
   const [history] = useState(() => createDocumentRecovery(resolveWebTarget(target) ?? "/home"));
   const [error, setError] = useState<{ failure: Failure; recover: boolean } | null>(null);
-  const [source, setSource] = useState(history.current);
+  const [source, setSource] = useState(target);
   const retry = useCallback(() => {
     setSource(history.current());
     setError(null);
@@ -76,14 +76,16 @@ function SessionWebView({ target, onLoadEnd, onAddress, fail }: WebScreenProps &
   }, [script]);
 
   const active = useRef<number | null>(null);
+  const foreground = useRef(false);
   const canGoBack = useRef(false);
   const documentLoading = useRef(true);
   const safeTarget = resolveWebTarget(target) ?? "/home";
 
-  const currentPath = useRef(safeTarget);
+  const currentPath = useRef(safeTarget.split(/[?#]/)[0]);
   const boardLoading = useBoardLoading(safeTarget);
 
   const activate = useCallback((resume: boolean) => {
+    if (!foreground.current || documentLoading.current || active.current !== null) return;
     const id = session.activate(name);
     active.current = id;
     locationManager.activate(id, (update) => {
@@ -98,17 +100,23 @@ function SessionWebView({ target, onLoadEnd, onAddress, fail }: WebScreenProps &
     );
   }, [name]);
 
+  const deactivate = useCallback(() => {
+    if (active.current === null) return;
+    locationManager.deactivate(active.current);
+    session.deactivate(active.current);
+    active.current = null;
+    web.current?.injectJavaScript("window.__pungdungActivation = 0; true;");
+  }, []);
+
   useFocusEffect(useCallback(() => {
-    const deactivate = () => {
-      locationManager.deactivate(active.current);
-      if (active.current !== null) session.deactivate(active.current);
-      active.current = null;
-    };
+    foreground.current = AppState.currentState !== "background";
     activate(true);
     const lifecycle = AppState.addEventListener("change", (state) => {
       // iOS 권한 창의 일시적인 inactive 전환은 같은 화면의 요청을 유지한다.
-      if (state === "background") deactivate();
-      if (state === "active" && active.current === null) activate(true);
+      if (state === "inactive") return;
+      foreground.current = state === "active";
+      if (foreground.current) activate(true);
+      else deactivate();
     });
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       if (modalOpen.current) {
@@ -120,25 +128,20 @@ function SessionWebView({ target, onLoadEnd, onAddress, fail }: WebScreenProps &
       return true;
     });
     return () => {
+      foreground.current = false;
       deactivate();
       lifecycle.remove();
       back.remove();
     };
-  }, [activate, closeModal]));
+  }, [activate, closeModal, deactivate]));
 
-  function shouldStart(request: WebViewNavigation) {
+  const shouldStart: NonNullable<WebViewProps["onShouldStartLoadWithRequest"]> = request => {
     if (request.url === "about:blank") return true;
     if (resolveWebTarget(request.url)) return true;
-    try {
-      const url = new URL(request.url);
-      if (["https:", "http:", "mailto:", "tel:"].includes(url.protocol)) {
-        void Linking.openURL(url.toString()).catch(() => {});
-      }
-    } catch {
-      return false;
-    }
+    const external = resolveExternalUrl(request.url);
+    if (external && request.isTopFrame && foreground.current) void Linking.openURL(external).catch(() => {});
     return false;
-  }
+  };
 
   return (
     <SafeAreaView style={modal === "image" ? { flex: 1, backgroundColor: "black" } : surface} edges={["top"]}>
@@ -164,25 +167,27 @@ function SessionWebView({ target, onLoadEnd, onAddress, fail }: WebScreenProps &
             canGoBack.current = back;
             if (active.current !== null) session.setPath(active.current, currentPath.current);
           }}
-          onLoadEnd={onLoadEnd}
           onLoad={() => {
             // iOS는 같은 문서의 pushState, replaceState에도 로드 완료를 알린다.
             if (!documentLoading.current) return;
             documentLoading.current = false;
             boardLoading.onLoad(code => web.current?.injectJavaScript(code));
             web.current?.injectJavaScript(script);
-            if (active.current !== null) activate(false);
+            activate(false);
+            onLoadEnd?.();
           }}
           source={{ uri: new URL(safeTarget, WEB_BASE_URL).toString() }}
           style={surface}
           injectedJavaScriptBeforeContentLoaded={"window.__pungdungActivation = 0;" + script}
           applicationNameForUserAgent={APP_USER_AGENT}
           onLoadStart={({ nativeEvent }) => {
+            // Android는 같은 문서의 replaceState에도 완료 이벤트 없이 로드 시작을 보낸다.
+            if (Platform.OS === "android" && !nativeEvent.loading) return;
             onAddress(nativeEvent.url);
             modalOpen.current = false;
             setModal(null);
             documentLoading.current = true;
-            locationManager.deactivate(active.current);
+            deactivate();
             setGuard(false);
           }}
           onContentProcessDidTerminate={() => fail("renderer")}
@@ -200,7 +205,14 @@ function SessionWebView({ target, onLoadEnd, onAddress, fail }: WebScreenProps &
             if (data === LEAVE_GUARD_ON || data === LEAVE_GUARD_OFF) setGuard(data === LEAVE_GUARD_ON);
           }}
           sharedCookiesEnabled
+          // WebView 기본 목록 밖의 스킴도 OS로 자동 전달되기 전에 직접 검사한다.
+          originWhitelist={["*"]}
           onShouldStartLoadWithRequest={shouldStart}
+          onOpenWindow={({ nativeEvent }) => {
+            if (active.current !== null && session.isActive(active.current)) {
+              void navigateToUrl(nativeEvent.targetUrl, "push").catch(() => {});
+            }
+          }}
         />
         {boardLoading.phase && <BoardLoading target={safeTarget} ready={boardLoading.phase === "fading"} />}
       </View>

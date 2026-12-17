@@ -37,6 +37,7 @@ function waitForActivation(): Promise<number> {
 }
 
 export async function readPosition(requestPermission: boolean): Promise<LocationType> {
+  const initialActivation = window.__pungdungActivation;
   const bridge = await locationBridge();
   if (!bridge) {
     return new Promise((resolve, reject) => {
@@ -48,7 +49,8 @@ export async function readPosition(requestPermission: boolean): Promise<Location
       );
     });
   }
-  const activation = window.__pungdungActivation ?? await waitForActivation();
+  const activation = initialActivation || window.__pungdungActivation || await waitForActivation();
+  if (activation !== window.__pungdungActivation) throw locationError("unavailable");
   if (requestPermission) {
     const state = await bridge.requestLocationPermission(activation);
     if (!state.servicesEnabled) throw locationError("disabled");
@@ -72,7 +74,9 @@ export function watchLocation(
 ) {
   let generation = 0;
   let cleanup: (() => void) | undefined;
-  const update = throttle(onPosition, 10000);
+  const update = throttle((position: LocationType, activation?: number) => {
+    if (activation === undefined || activation === window.__pungdungActivation) onPosition(position);
+  }, 10000);
 
   function clear() {
     generation++;
@@ -108,10 +112,10 @@ export function watchLocation(
       const watchId = ++nextWatchId;
       function receive(event: Event) {
         const detail = (event as CustomEvent<LocationUpdate>).detail;
-        if (detail?.activation !== activation || detail.watchId !== watchId) return;
+        if (window.__pungdungActivation !== activation || detail?.activation !== activation || detail.watchId !== watchId) return;
         const result = detail.result;
         if (!result.ok) onError(locationError(result.reason));
-        else if (isFiniteLatLng(result.position)) update(result.position);
+        else if (isFiniteLatLng(result.position)) update(result.position, activation);
       }
       window.addEventListener(LOCATION_EVENT, receive);
       cleanup = () => {

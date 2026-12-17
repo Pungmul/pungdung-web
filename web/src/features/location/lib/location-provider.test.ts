@@ -37,8 +37,9 @@ describe("위치 제공자 선택", () => {
     expect(browser).not.toHaveBeenCalled();
   });
 
-  it("웹이 먼저 열리면 화면 활성화를 기다렸다가 한 번만 조회한다", async () => {
-    delete window.__pungdungActivation;
+  it.each([undefined, 0])("웹이 먼저 열리면 초기 화면 번호 %s에서 활성화를 기다렸다가 한 번만 조회한다", async (activation) => {
+    if (activation === undefined) delete window.__pungdungActivation;
+    else window.__pungdungActivation = activation;
     const pending = readPosition(false);
     await Promise.resolve();
     expect(bridge.getCurrentLocation).not.toHaveBeenCalled();
@@ -74,6 +75,15 @@ describe("위치 제공자 선택", () => {
     expect(bridge.getCurrentLocation).not.toHaveBeenCalled();
   });
 
+  it("브리지 연결을 기다리다 화면이 바뀌면 이전 화면의 위치 요청을 버린다", async () => {
+    bridge.requestLocationPermission.mockResolvedValue({ servicesEnabled: true, status: "granted" });
+    const pending = readPosition(true);
+    window.__pungdungActivation = 2;
+    await expect(pending).rejects.toMatchObject({ reason: "unavailable" });
+    expect(bridge.requestLocationPermission).not.toHaveBeenCalled();
+    expect(bridge.getCurrentLocation).not.toHaveBeenCalled();
+  });
+
   it("앱에서 거절하면 웹 권한을 다시 묻지 않는다", async () => {
     bridge.requestLocationPermission.mockResolvedValue({ servicesEnabled: true, status: "denied" });
     await expect(readPosition(true)).rejects.toMatchObject({ code: 1, reason: "denied" });
@@ -96,6 +106,29 @@ describe("위치 제공자 선택", () => {
     expect(await readPosition(true)).toEqual(position);
     expect(browser).toHaveBeenCalledOnce();
     expect(bridge.getCurrentLocation).not.toHaveBeenCalled();
+  });
+
+  it("화면 비활성화 뒤에는 전송 대기 중인 좌표와 뒤늦게 도착한 좌표를 전달하지 않는다", async () => {
+    vi.useFakeTimers();
+    const receive = vi.fn();
+    const stop = watchLocation(receive, vi.fn(), vi.fn());
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const [activation, watchId] = bridge.startLocationWatch.mock.calls[0] ?? [];
+      const emit = () => window.dispatchEvent(new CustomEvent(LOCATION_EVENT, {
+        detail: { activation, watchId, result: { ok: true, position } },
+      }));
+      emit();
+      emit();
+      window.__pungdungActivation = 0;
+      await vi.advanceTimersByTimeAsync(10000);
+      emit();
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(receive).toHaveBeenCalledOnce();
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
   });
 
   it("화면 복귀 시 재구독하고 이전 번호와 해제 후의 좌표를 무시한다", async () => {

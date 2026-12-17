@@ -30,14 +30,16 @@ export function alignStoreToServerLocation(
 export async function persistCurrentLocationToServer(
   serverLocation: LocationType | null
 ): Promise<PersistCurrentLocationResult> {
+  const activation = window.__pungdungActivation;
   const { currentLocation: resolved, locationSource } = locationStore.getState();
-  if (!resolved || locationSource !== "gps") {
+  if (activation === 0 || !resolved || locationSource !== "gps") {
     return "skipped";
   }
 
   if (pendingWrite) {
     const previous = pendingWrite;
     const result = await previous.promise;
+    if (activation !== window.__pungdungActivation) return "skipped";
     return persistCurrentLocationToServer(result === "written" ? previous.location : serverLocation);
   }
 
@@ -60,7 +62,9 @@ export async function syncResolvedLocationToServer(
   serverLocation?: LocationType | null
 ): Promise<PersistCurrentLocationResult> {
   if (serverLocation === undefined) {
+    const activation = window.__pungdungActivation;
     const location = await fetchUserLocation();
+    if (activation !== window.__pungdungActivation) return "skipped";
     serverLocation = isFiniteLatLng(location) ? location : null;
   }
   return persistCurrentLocationToServer(serverLocation);

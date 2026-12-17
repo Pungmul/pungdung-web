@@ -3,6 +3,8 @@ import { router, useCanGoBack, useFocusEffect, useTheme } from "expo-router";
 import { AppState, Button, Text, View } from "react-native";
 import { useCallback, useRef, useState } from "react";
 
+import { observeConnectivity } from "../navigation/document-recovery";
+
 export type Failure = "network" | "renderer" | "server";
 
 export function RecoveryView({ failure, retry, recover }: {
@@ -16,32 +18,26 @@ export function RecoveryView({ failure, retry, recover }: {
   const disconnected = useRef(false);
   useFocusEffect(useCallback(() => {
     let disposed = false;
+    let retried = false;
     let connectedAgain = false;
     let unsubscribe: (() => void) | undefined;
     function resume() {
-      if (AppState.currentState !== "active") return;
-      if ((failure === "renderer" && recover) || connectedAgain) retry();
+      if (disposed || retried || AppState.currentState !== "active") return;
+      if (!connectedAgain && !(failure === "renderer" && recover)) return;
+      retried = true;
+      retry();
     }
     resume();
     const listener = AppState.addEventListener("change", resume);
     if (failure === "network" && requireOptionalNativeModule("ExpoNetwork")) {
-      void import("expo-network").then(async network => {
+      void import("expo-network").then(network => {
         if (disposed) return;
-        const update = (state: import("expo-network").NetworkState) => {
-          if (disposed) return;
-          const down = state.isConnected === false || state.isInternetReachable === false;
-          setOffline(down);
-          if (down) {
-            disconnected.current = true;
-            connectedAgain = false;
-          } else if (disconnected.current && state.isConnected) {
-            connectedAgain = true;
-            resume();
-          }
-        };
-        const subscription = network.addNetworkStateListener(update);
-        unsubscribe = () => subscription.remove();
-        update(await network.getNetworkStateAsync());
+        unsubscribe = observeConnectivity(network, online => {
+          setOffline(!online);
+          if (!online) disconnected.current = true;
+          connectedAgain = online && disconnected.current;
+          resume();
+        });
       }).catch(() => { /* 연결 상태를 읽지 못해도 직접 재시도할 수 있다. */ });
     }
     return () => {

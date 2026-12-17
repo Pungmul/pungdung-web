@@ -13,7 +13,7 @@ import { nativeToasts } from "./toast";
 import { detailPath } from "./navigation/stack-window";
 import { boardLayouts } from "./navigation/board-layouts";
 import { session } from "./session";
-import { isChatRoomTarget, resolveWebTarget, shouldPushBoardList, tabRouteForTarget } from "./navigation/web-target";
+import { isChatRoomTarget, resolveExternalUrl, resolveWebTarget, shouldPushBoardList, tabRouteForTarget } from "./navigation/web-target";
 
 function checkScreen(activation?: number) {
   // 구버전 웹은 활성 화면 번호를 전달하지 않는다.
@@ -79,20 +79,19 @@ const appBridge = bridge<AppBridgeState>({
 
 async function syncAppSnapshot(activation: number, snapshot: AppSnapshot) {
   if (!session.sync(activation, snapshot)) return;
+  locationManager.deactivate(activation);
   boardLayouts.clear();
   nativeToasts.hide();
   if (router.canDismiss()) router.dismissAll();
   router.replace({ pathname: "/", params: { target: snapshot.auth.status === "authenticated" ? "/home" : "/login" } });
 }
 
-async function navigateToUrl(href: string, action: "push" | "replace") {
+export async function navigateToUrl(href: string, action: "push" | "replace") {
   const target = resolveWebTarget(href);
   if (!target) {
-    const url = new URL(href);
-    if (!["https:", "http:", "mailto:", "tel:"].includes(url.protocol)) {
-      throw new Error("허용되지 않은 URL입니다.");
-    }
-    await Linking.openURL(url.toString());
+    const external = resolveExternalUrl(href);
+    if (!external) throw new Error("허용되지 않은 URL입니다.");
+    await Linking.openURL(external);
     return;
   }
   const tabRoute = tabRouteForTarget(target);
