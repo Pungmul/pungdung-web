@@ -18,6 +18,7 @@ import { useBodyScrollLock } from "@/shared/hooks";
 import { useNativeModal } from "@/shared/hooks/useNativeModal";
 
 import { useImageDownload } from "./useImageDownload";
+import { NativeShareButton } from "../NativeShareButton";
 
 import "swiper/css";
 
@@ -214,6 +215,10 @@ export function ImageViewer({
                 </section>
               )}
 
+            {enableDownload && (
+              <NativeShareButton kind="image" label="이미지 공유" url={currentImage?.url}
+                className="absolute bottom-4 right-20 z-20 rounded-full p-3 bg-primary text-white" />
+            )}
             {enableDownload && (
               <button
                 type="button"

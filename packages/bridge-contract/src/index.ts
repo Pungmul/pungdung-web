@@ -2,7 +2,18 @@ import type { BoardLayouts } from "./board-layout";
 
 export * from "./board-layout";
 
-export const BRIDGE_CONTRACT_VERSION = 7;
+export const BRIDGE_CONTRACT_VERSION = 8;
+export const DEVICE_ACTION_VERSION = 8;
+export const MAX_WORKBOOK_BYTES = 8 * 1024 * 1024;
+export type ShareContent =
+  | { kind: "link" | "image"; url: string }
+  | { kind: "workbook"; name: string; base64: string };
+export type MapDestination = {
+  provider: "naver" | "kakao";
+  title: string;
+  latitude: number;
+  longitude: number;
+};
 export const CLOSE_MODAL_EVENT = "pungdung:close-modal";
 export const MODAL_OPEN = (image: boolean) => JSON.stringify({ type: "pungdung:modal", image });
 export const MODAL_CLOSED = JSON.stringify({ type: "pungdung:modal-closed" });
@@ -99,6 +110,9 @@ export type AppInfo = {
     toast?: boolean;
     boardLayouts?: boolean;
     saveImage?: boolean;
+    shareLink?: boolean;
+    shareFile?: boolean;
+    openMap?: boolean;
     chatStorage: boolean;
     location: boolean;
     notifications: boolean;
@@ -111,6 +125,8 @@ export type AppBridgeState = LocationBridge & {
   updateToast: (activation: number, command: ToastCommand) => Promise<void>;
   setThemePreference: (preference: ThemePreference, mode: "initialize" | "change") => Promise<boolean>;
   openAppSettings: (activation?: number) => Promise<void>;
+  share: (activation: number, content: ShareContent) => Promise<void>;
+  openMap: (activation: number, destination: MapDestination) => Promise<void>;
   saveImage: (activation: number, url: string) => Promise<SaveImageResult>;
   openUrl: (href: string, activation?: number) => Promise<void>;
   replaceUrl: (href: string, activation?: number) => Promise<void>;

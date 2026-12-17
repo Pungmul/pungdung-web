@@ -4,7 +4,7 @@ import { WEB_BASE_URL } from "../navigation/web-target";
 
 const IMAGE_ORIGIN = "https://pungmul-s3-bucket.s3.ap-northeast-2.amazonaws.com";
 
-function imageSource(href: string) {
+export function imageSource(href: string) {
   const url = new URL(href, WEB_BASE_URL);
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   const isStaticImage = url.origin === new URL(WEB_BASE_URL).origin &&

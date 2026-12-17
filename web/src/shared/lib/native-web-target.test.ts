@@ -5,6 +5,7 @@ import {
   isBoardListTarget,
   isChatRoomTarget,
   normalizeIncomingLink,
+  resolveExternalUrl,
   resolveWebTarget,
   shouldPushBoardList,
   tabRouteForTarget,
@@ -83,5 +84,21 @@ describe("네이티브 웹 경로 분류", () => {
     expect(resolveWebTarget("https://other.example/board/d/123")).toBeNull();
     expect(resolveWebTarget("javascript:alert(1)")).toBeNull();
     expect(normalizeIncomingLink("https://other.example/board/d/123")).toBeNull();
+  });
+
+  it("앱 링크에 사용자 정보가 있거나 다른 프로토콜에 웹 주소를 감싸면 거부한다", () => {
+    expect(normalizeIncomingLink("https://user:secret@app.pungdung.kr/home")).toBeNull();
+    expect(normalizeIncomingLink("pungdung://user@board/d/123")).toBeNull();
+    expect(normalizeIncomingLink("blob:https://app.pungdung.kr/abc")).toBeNull();
+  });
+
+  it("외부 앱에는 웹 링크와 전화, 이메일만 전달한다", () => {
+    expect(resolveExternalUrl("https://example.com/page")).toBe("https://example.com/page");
+    expect(resolveExternalUrl("tel:123")).toBe("tel:123");
+    expect(resolveExternalUrl("mailto:user@example.com")).toBe("mailto:user@example.com");
+    for (const url of ["intent://map", "file:///tmp/test", "data:text/plain,hi", "/home",
+      "https://app.pungdung.kr//other.example", "https://user@example.com/"]) {
+      expect(resolveExternalUrl(url)).toBeNull();
+    }
   });
 });

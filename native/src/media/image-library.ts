@@ -14,7 +14,7 @@ const extensions = new Map([
   ["image/heic", "heic"], ["image/heif", "heif"], ["image/tiff", "tiff"],
 ]);
 
-async function download(url: string) {
+export async function downloadImage(url: string) {
   const { File, Paths } = await import("expo-file-system");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
@@ -52,7 +52,7 @@ export const saveImage = createImageSaver({
     const library = await import("expo-media-library");
     return library.requestPermissionsAsync(true, []);
   },
-  download,
+  download: downloadImage,
   async save(uri) {
     const { Asset } = await import("expo-media-library");
     await Asset.create(uri);

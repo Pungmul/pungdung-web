@@ -4,6 +4,8 @@ import { bridge, createWebView } from "@webview-bridge/react-native";
 import { BRIDGE_CONTRACT_VERSION, type AppBridgeState, type AppSnapshot } from "@pungdung/bridge-contract";
 import { router } from "expo-router";
 
+import { share, supportsFileShare } from "./media/share";
+import { openMap } from "./navigation/map";
 import { saveImage, supportsImageSave } from "./media/image-library";
 import { locationManager, supportsLocation } from "./location-module";
 import { themeStore } from "./theme";
@@ -21,6 +23,8 @@ function checkScreen(activation?: number) {
 const appBridge = bridge<AppBridgeState>({
   ...locationManager.methods,
   saveImage,
+  share,
+  openMap,
   setThemePreference: themeStore.setPreference,
   async getAppInfo() {
     return {
@@ -32,6 +36,7 @@ const appBridge = bridge<AppBridgeState>({
         boardLayouts: true, toast: true, theme: true,
         appSettings: Platform.OS === "ios" || Platform.OS === "android",
         saveImage: supportsImageSave,
+        shareLink: true, shareFile: supportsFileShare, openMap: true,
         location: supportsLocation,
         chatStorage: false, notifications: false,
       },

@@ -23,11 +23,27 @@ function targetPathname(target: string) {
 export function resolveWebTarget(href: string) {
   try {
     const url = new URL(href, WEB_BASE_URL);
+    if (url.username || url.password) return null;
     if ((url.protocol !== "https:" && url.protocol !== "http:") || url.origin !== new URL(WEB_BASE_URL).origin) {
       return null;
     }
     if (url.pathname.startsWith("//")) return null;
     return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+export function isTransientTarget(target: string) {
+  // 일회용 인증 정보와 API 요청은 공유하거나 복구할 문서가 아니다.
+  return /^\/(?:api|kakao\/callback)(?:[/?#]|$)/i.test(target);
+}
+
+export function resolveExternalUrl(href: string) {
+  try {
+    const url = new URL(href);
+    if (url.username || url.password || url.origin === new URL(WEB_BASE_URL).origin) return null;
+    return ["https:", "http:", "mailto:", "tel:"].includes(url.protocol) ? url.href : null;
   } catch {
     return null;
   }
@@ -54,7 +70,8 @@ export function isChatRoomTarget(target: string) {
 export function normalizeIncomingLink(path: string) {
   try {
     const link = new URL(path, WEB_BASE_URL);
-    if (link.origin === "https://app.pungdung.kr" && !link.pathname.startsWith("//")) {
+    if (link.username || link.password) return null;
+    if (link.protocol === "https:" && link.origin === "https://app.pungdung.kr" && !link.pathname.startsWith("//")) {
       return resolveWebTarget(`${link.pathname}${link.search}${link.hash}`);
     }
     if (link.protocol === "pungdung:") {

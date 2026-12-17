@@ -8,8 +8,11 @@ import {
   AUTH_SNAPSHOT_VERSION,
   BOARD_LAYOUT_VERSION,
   type BoardLayouts,
+  DEVICE_ACTION_VERSION,
+  type MapDestination,
   SAVE_IMAGE_VERSION,
   type SaveImageResult,
+  type ShareContent,
   type ThemePreference,
   TOAST_VERSION,
   type ToastCommand,
@@ -146,6 +149,31 @@ let permissionBridge: ReturnType<typeof linkBridge<AppBridge>> | undefined;
 function getPermissionBridge() {
   permissionBridge ??= linkBridge<AppBridge>({ timeout: 60000, throwOnError: true });
   return permissionBridge;
+}
+
+type DeviceAction = { kind: "map"; destination: MapDestination } | ShareContent;
+
+export async function runDeviceAction(action: DeviceAction): Promise<"done" | "unavailable" | "failed"> {
+  if (typeof window === "undefined" || !window.ReactNativeWebView) return "unavailable";
+  const activation = window.__pungdungActivation;
+  const result = await getNativeAppInfo();
+  if (result.status !== "available") return result.status;
+  const capability = action.kind === "map" ? "openMap" : action.kind === "link" ? "shareLink" : "shareFile";
+  if (result.info.bridgeVersion < DEVICE_ACTION_VERSION || !result.info.capabilities[capability]) return "unavailable";
+  if (!activation || activation !== window.__pungdungActivation) return "failed";
+  try {
+    const bridge = getPermissionBridge();
+    if (action.kind === "map") {
+      if (!bridge.isNativeMethodAvailable("openMap")) return "failed";
+      await bridge.openMap(activation, action.destination);
+    } else {
+      if (!bridge.isNativeMethodAvailable("share")) return "failed";
+      await bridge.share(activation, action);
+    }
+    return "done";
+  } catch {
+    return "failed";
+  }
 }
 
 export async function saveNativeImage(url: string): Promise<SaveImageResult | "unavailable"> {

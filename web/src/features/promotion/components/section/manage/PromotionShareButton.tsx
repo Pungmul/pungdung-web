@@ -4,6 +4,7 @@ import { useCallback } from "react";
 
 import { ShareIcon } from "@heroicons/react/24/outline";
 
+import { runDeviceAction } from "@/shared/lib/native-app-info";
 import { Toast } from "@/shared/store";
 
 export function PromotionShareButton() {
@@ -13,6 +14,12 @@ export function PromotionShareButton() {
     const shareUrl = `${window.location.origin}${window.location.pathname}`;
 
     try {
+      const result = await runDeviceAction({ kind: "link", url: shareUrl });
+      if (result === "done") return;
+      if (result === "failed") {
+        Toast.show({ message: "공유 화면을 열지 못했어요.", type: "error" });
+        return;
+      }
       await navigator.clipboard.writeText(shareUrl);
       Toast.show({ message: "링크가 복사되었습니다." });
     } catch {

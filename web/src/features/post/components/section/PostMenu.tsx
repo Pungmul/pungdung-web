@@ -9,7 +9,9 @@ import { EllipsisVerticalIcon } from "@heroicons/react/24/outline";
 
 import { useLoginRequiredConfirmAction } from "@/features/auth";
 
+import { NativeShareButton } from "@/shared/components/ui/NativeShareButton";
 import { useClickOutside } from "@/shared/hooks";
+import { useNativeModal } from "@/shared/hooks/useNativeModal";
 import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 import { alertStore } from "@/shared/store";
 
@@ -31,6 +33,7 @@ function PostMenuImpl({
   // 케밥 메뉴: 열림 상태 + 바깥 클릭 시 닫기
   const [isOpen, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  useNativeModal(isOpen, () => setOpen(false));
   useClickOutside({
     ref: containerRef,
     enabled: isOpen,
@@ -70,7 +73,8 @@ function PostMenuImpl({
   };
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative flex items-center">
+      <NativeShareButton kind="link" label="게시글 공유" className="p-1.5" />
       <button
         type="button"
         aria-label="게시글 메뉴"
