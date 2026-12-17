@@ -1,9 +1,8 @@
-import { SkeletonView, Space } from "@/shared/components";
+import { SkeletonView } from "@/shared/components";
 
 export function PostContentSkeleton() {
   return (
     <div className="flex-grow flex flex-col">
-      <Space h={16} />
       <div
         className="flex flex-col px-[24px] py-[20px] bg-background gap-[36px]"
       >

@@ -6,10 +6,13 @@ import { ActivityIndicator, Platform, Text, useWindowDimensions, Animated, Easin
 import Svg, { Path, Rect } from "react-native-svg";
 
 import { boardLayouts } from "../navigation/board-layouts";
+import { PostSkeleton } from "./PostSkeleton";
 
 const FADE_DURATION_MS = 150;
 
-export function BoardLoading({ ready, target }: { ready: boolean; target: string }) {
+type SkeletonProps = { target: string; post: boolean };
+
+export function BoardLoading({ ready, ...props }: SkeletonProps & { ready: boolean }) {
   const [hidden, setHidden] = useState(false);
   const opacity = useAnimatedValue(1);
   useEffect(() => {
@@ -26,17 +29,17 @@ export function BoardLoading({ ready, target }: { ready: boolean; target: string
   if (hidden) return null;
   return (
     <Animated.View pointerEvents={ready ? "none" : "auto"} style={[StyleSheet.absoluteFill, { opacity }]}>
-      <BoardSkeleton target={target} />
+      <BoardSkeleton {...props} />
     </Animated.View>
   );
 }
 
-function BoardSkeleton({ target }: { target: string }) {
+function BoardSkeleton({ target, post }: SkeletonProps) {
   const { colors, dark } = useTheme();
   const { grey } = dark ? darkThemeColors : lightThemeColors;
   const { width } = useWindowDimensions();
   const fontsReady = isLoaded("BoardNeo400") && isLoaded("BoardNeo600");
-  const layout = fontsReady ? boardLayouts.get(target, width, dark) : undefined;
+  const layout = !post && fontsReady ? boardLayouts.get(target, width, dark) : undefined;
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
@@ -48,7 +51,7 @@ function BoardSkeleton({ target }: { target: string }) {
         )}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="게시판 닫기"
+          accessibilityLabel={post ? "게시글 닫기" : "게시판 닫기"}
           onPress={() => router.back()}
           style={{ position: "absolute", left: 12, width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
         >
@@ -72,15 +75,17 @@ function BoardSkeleton({ target }: { target: string }) {
           })}
         </View>
       )}
-      <View accessible accessibilityLabel="게시판 불러오는 중" style={{ flex: 1, justifyContent: "center", overflow: "hidden" }}>
-        {layout?.rects.length ? (
-          <Svg width="100%" height="100%">
-            {layout.rects.map(({ x, y, width, height, radius, color }, index) => (
-              <Rect key={index} x={x} y={y} width={width} height={height} rx={radius} fill={color} />
-            ))}
-          </Svg>
-        ) : <ActivityIndicator />}
-      </View>
+      {post ? <PostSkeleton /> : (
+        <View accessible accessibilityLabel="게시판 불러오는 중" style={{ flex: 1, justifyContent: "center", overflow: "hidden" }}>
+          {layout?.rects.length ? (
+            <Svg width="100%" height="100%">
+              {layout.rects.map(({ x, y, width, height, radius, color }, index) => (
+                <Rect key={index} x={x} y={y} width={width} height={height} rx={radius} fill={color} />
+              ))}
+            </Svg>
+          ) : <ActivityIndicator />}
+        </View>
+      )}
     </View>
   );
 }

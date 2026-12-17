@@ -41,9 +41,19 @@ describe("네이티브 게시판 로딩 화면", () => {
     expect(result.current.phase).toBeNull();
   });
 
-  it("게시글 상세에는 로딩 화면이나 프레임 확인을 추가하지 않는다", () => {
+  it("게시글 상세는 첫 렌더부터 스켈레톤을 표시하고 웹이 그려진 뒤에 걷는다", () => {
+    const { result } = renderHook(() => useBoardLoading("/board/d/123?from=share#comment"));
+    expect(result.current.kind).toBe("post");
+    expect(result.current.phase).toBe("loading");
+    act(() => result.current.onLoad(vi.fn()));
+    expect(result.current.phase).toBe("waitingForPaint");
+    act(() => result.current.onPaint());
+    expect(result.current.phase).toBe("fading");
+  });
+
+  it("채팅방에는 게시판 스켈레톤이나 프레임 확인을 추가하지 않는다", () => {
     const inject = vi.fn();
-    const { result } = renderHook(() => useBoardLoading("/board/d/123"));
+    const { result } = renderHook(() => useBoardLoading("/chats/r/123"));
     act(() => result.current.onLoad(inject));
     expect(inject).not.toHaveBeenCalled();
     expect(result.current.phase).toBeNull();

@@ -5,9 +5,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "@suspensive/react";
 
 import { hasAuthSessionCookie } from "@/features/auth";
-import { PostContentSkeleton, PostDetailComponent } from "@/features/post";
+import { PostDetailComponent } from "@/features/post";
 
-import { Header } from "@/shared";
+import Loading from "./loading";
 
 export const metadata: Metadata = {
   title: "풍덩 | 게시글 상세",
@@ -27,15 +27,7 @@ export default async function Page({
 
   return (
     <div className="relative w-full h-full flex-grow bg-grey-100">
-      <Suspense
-        clientOnly
-        fallback={
-          <div className="w-full h-full bg-grey-100 max-w-[768px] mx-auto">
-            <Header title="" isBackBtn={false} />
-            <PostContentSkeleton />
-          </div>
-        }
-      >
+      <Suspense clientOnly fallback={<Loading />}>
         <PostDetailComponent
           postId={Number(postId)}
           isGuest={

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { isBoardListTarget } from "../navigation/web-target";
+import { isBoardListTarget, isPostDetailTarget } from "../navigation/web-target";
 
 export const BOARD_PAINTED = JSON.stringify({ type: "pungdung:board-painted" });
 const BOARD_PAINT_SCRIPT = `
@@ -11,8 +11,9 @@ const BOARD_PAINT_SCRIPT = `
 const PAINT_SIGNAL_TIMEOUT_MS = 1000;
 
 export function useBoardLoading(target: string) {
+  const kind = isPostDetailTarget(target) ? "post" : isBoardListTarget(target) ? "list" : null;
   const [phase, setPhase] = useState<"loading" | "waitingForPaint" | "fading" | null>(
-    () => isBoardListTarget(target) ? "loading" : null,
+    kind ? "loading" : null,
   );
 
   useEffect(() => {
@@ -23,6 +24,7 @@ export function useBoardLoading(target: string) {
   }, [phase]);
 
   return {
+    kind,
     phase,
     onLoad(inject: (script: string) => void) {
       if (phase !== "loading") return;
@@ -35,5 +37,5 @@ export function useBoardLoading(target: string) {
     onError() {
       setPhase(null);
     },
-  };
+  } as const;
 }

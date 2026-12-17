@@ -149,7 +149,7 @@ function SessionWebView({ target, onLoadEnd, onAddress, fail }: WebScreenProps &
       <View style={surface}>
         <BridgeWebView
           ref={web}
-          startInLoadingState
+          startInLoadingState={boardLoading.kind === null}
           renderLoading={() => (
             <View style={{ position: "absolute", inset: 0, justifyContent: "center", backgroundColor: colors.background }}>
               <ActivityIndicator accessibilityLabel="화면 불러오는 중" color={colors.primary} />
@@ -214,7 +214,9 @@ function SessionWebView({ target, onLoadEnd, onAddress, fail }: WebScreenProps &
             }
           }}
         />
-        {boardLoading.phase && <BoardLoading target={safeTarget} ready={boardLoading.phase === "fading"} />}
+        {boardLoading.phase && (
+          <BoardLoading target={safeTarget} post={boardLoading.kind === "post"} ready={boardLoading.phase === "fading"} />
+        )}
       </View>
     </SafeAreaView>
   );

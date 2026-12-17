@@ -4,6 +4,7 @@ import { redirectSystemPath } from "../../../../native/src/app/+native-intent";
 import {
   isBoardListTarget,
   isChatRoomTarget,
+  isPostDetailTarget,
   normalizeIncomingLink,
   resolveExternalUrl,
   resolveWebTarget,
@@ -25,6 +26,14 @@ describe("네이티브 웹 경로 분류", () => {
     expect(isBoardListTarget("/board/main")).toBe(false);
     expect(isBoardListTarget("/board/d/12")).toBe(false);
     expect(isBoardListTarget("/board/12/search")).toBe(false);
+  });
+
+  it("게시글 상세만 공통 로딩에서 제외하고 댓글 링크도 같은 상세로 판단한다", () => {
+    expect(isPostDetailTarget("/board/d/12")).toBe(true);
+    expect(isPostDetailTarget("/board/d/12/?from=share#comment")).toBe(true);
+    expect(isPostDetailTarget("/board/d/12/edit")).toBe(false);
+    expect(isPostDetailTarget("/board/12")).toBe(false);
+    expect(isPostDetailTarget("/chats/r/12")).toBe(false);
   });
 
   it("게시판 탭에서 여는 목록만 게시판 스택에 쌓는다", () => {

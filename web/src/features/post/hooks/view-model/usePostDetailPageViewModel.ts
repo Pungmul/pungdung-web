@@ -11,7 +11,9 @@ import { postQueries } from "../../queries";
 
 /** 모바일/공통 게시글 상세 페이지: 상세·보드명·문서 제목 파생 */
 export function usePostDetailPageViewModel(postId: number) {
-  const { data: post, isLoading, error } = useQuery(postQueries.detail(postId));
+  const { data: post, isLoading, isLoadingError, error, refetch } = useQuery(
+    postQueries.detail(postId)
+  );
   const isDeletedPostError = isPostDeletedError(error);
 
   const { data: boardList } = useQuery(boardQueries.list());
@@ -32,5 +34,13 @@ export function usePostDetailPageViewModel(postId: number) {
 
   const isWriter = post?.isWriter ?? false;
 
-  return { post, isLoading, boardName, isWriter, isDeletedPostError };
+  return {
+    post,
+    isLoading,
+    boardName,
+    isWriter,
+    isDeletedPostError,
+    hasLoadError: isLoadingError && !isDeletedPostError,
+    retryPost: refetch,
+  };
 }
