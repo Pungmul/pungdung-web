@@ -8,6 +8,12 @@
     "scheme": "pungdung",
     "plugins": [
       "expo-router",
+      ["expo-splash-screen", {
+        "image": "./assets/splash.png",
+        "imageWidth": 144,
+        "backgroundColor": "#ffffff",
+        "dark": { "backgroundColor": "#232424" }
+      }],
       "./plugins/withKakaoMapDebugHttp",
       ["expo-media-library", {
         "photosPermission": "게시글, 홍보 포스터, 프로필, 채팅에 첨부할 사진을 선택할 때 사용합니다.",

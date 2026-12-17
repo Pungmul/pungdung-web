@@ -3,12 +3,12 @@ import { useTheme } from "expo-router";
 import { TabSlot, TabTrigger, useTabsWithTriggers } from "expo-router/ui";
 import { selectionAsync } from "expo-haptics";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { ProfileTabIcon, TabIcon } from "../../components/TabIcon";
-import { TabPreloadContext, useTabPreload } from "../../navigation/tab-preload";
+import { TabPreloadContext } from "../../navigation/tab-preload";
 import { TabBarHeightContext, getTabBarLayout } from "../../navigation/tab-bar";
 import { session } from "../../session";
 
@@ -45,7 +45,7 @@ const triggers = tabs.map(({ name }) => ({
 }));
 
 export default function TabLayout() {
-  const preload = useTabPreload();
+  const { next: nextTab } = useContext(TabPreloadContext);
   const [keyboard, setKeyboard] = useState(false);
   useEffect(() => {
     const show = Keyboard.addListener("keyboardDidShow", () => setKeyboard(true));
@@ -64,33 +64,31 @@ export default function TabLayout() {
   const stack = activeTab?.state;
   const screen = stack?.routes[stack.index ?? 0]?.name;
   const { barHeight, bottomInset, inDetail } = getTabBarLayout(bottom, activeTab?.name, screen);
-  const next = triggers.find(trigger => trigger.href === preload.next)?.name;
+  const next = triggers.find(trigger => trigger.href === nextTab)?.name;
   useEffect(() => {
     if (next && !state.routes.some(route => route.name === next)) navigation.preload(next);
   }, [navigation, next, state.routes]);
 
   return (
     <NavigationContent>
-      <TabPreloadContext.Provider value={preload}>
-        {/* 상세 화면에서도 탭 루트의 높이를 유지해 숨은 WebView까지 다시 배치하지 않는다. */}
-        <TabBarHeightContext.Provider value={hideTabs || keyboard ? 0 : barHeight}>
-          {/* iOS에서 display: none으로 숨기면 WebView가 다시 로드된다. */}
-          <TabSlot
-            detachInactiveScreens={false}
-            style={{ flex: 1 }}
-            renderFn={(descriptor, { isFocused }) => (
-              <View
-                style={[StyleSheet.absoluteFill, { opacity: isFocused ? 1 : 0 }]}
-                pointerEvents={isFocused ? "auto" : "none"}
-                accessibilityElementsHidden={!isFocused}
-                importantForAccessibility={isFocused ? "auto" : "no-hide-descendants"}
-              >
-                {descriptor.render()}
-              </View>
-            )}
-          />
-        </TabBarHeightContext.Provider>
-      </TabPreloadContext.Provider>
+      {/* 상세 화면에서도 탭 루트의 높이를 유지해 숨은 WebView까지 다시 배치하지 않는다. */}
+      <TabBarHeightContext.Provider value={hideTabs || keyboard ? 0 : barHeight}>
+        {/* iOS에서 display: none으로 숨기면 WebView가 다시 로드된다. */}
+        <TabSlot
+          detachInactiveScreens={false}
+          style={{ flex: 1 }}
+          renderFn={(descriptor, { isFocused }) => (
+            <View
+              style={[StyleSheet.absoluteFill, { opacity: isFocused ? 1 : 0 }]}
+              pointerEvents={isFocused ? "auto" : "none"}
+              accessibilityElementsHidden={!isFocused}
+              importantForAccessibility={isFocused ? "auto" : "no-hide-descendants"}
+            >
+              {descriptor.render()}
+            </View>
+          )}
+        />
+      </TabBarHeightContext.Provider>
       {!hideTabs && !keyboard && (
         <View
           pointerEvents={inDetail ? "none" : "auto"}

@@ -19,7 +19,7 @@ import { BoardLoading } from "./BoardLoading";
 import { BOARD_PAINTED, useBoardLoading } from "./useBoardLoading";
 import { resolveExternalUrl, resolveWebTarget, WEB_BASE_URL } from "../navigation/web-target";
 
-type WebScreenProps = { target: string; onLoadEnd?: () => void };
+type WebScreenProps = { target: string; onLoadEnd?: (path: string | null) => void };
 
 export function WebScreen({ target, onLoadEnd }: WebScreenProps) {
   const generation = useSyncExternalStore(session.subscribe, () => session.getSnapshot().generation);
@@ -43,7 +43,7 @@ function RecoverableScreen({ target, onLoadEnd }: WebScreenProps) {
       onLoadEnd={onLoadEnd}
       fail={failure => {
         setError({ failure, recover: failure === "renderer" && history.canRestore(Date.now()) });
-        onLoadEnd?.();
+        onLoadEnd?.(null);
       }}
     />
   );
@@ -167,14 +167,14 @@ function SessionWebView({ target, onLoadEnd, onAddress, fail }: WebScreenProps &
             canGoBack.current = back;
             if (active.current !== null) session.setPath(active.current, currentPath.current);
           }}
-          onLoad={() => {
+          onLoad={({ nativeEvent }) => {
             // iOS는 같은 문서의 pushState, replaceState에도 로드 완료를 알린다.
             if (!documentLoading.current) return;
             documentLoading.current = false;
             boardLoading.onLoad(code => web.current?.injectJavaScript(code));
             web.current?.injectJavaScript(script);
             activate(false);
-            onLoadEnd?.();
+            onLoadEnd?.(resolveWebTarget(nativeEvent.url));
           }}
           source={{ uri: new URL(safeTarget, WEB_BASE_URL).toString() }}
           style={surface}

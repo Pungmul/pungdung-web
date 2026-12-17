@@ -19,8 +19,8 @@ export function TabWebScreen({ defaultTarget }: { defaultTarget: string }) {
     ? resolved
     : initial;
   const { generation, next, finish } = useContext(TabPreloadContext);
-  const onLoadEnd = useCallback(() => {
-    if (route) finish(route);
+  const onLoadEnd = useCallback((path: string | null) => {
+    if (route) finish(route, path);
   }, [route, finish]);
   const focused = useIsFocused();
   const show = focused || route === next || route === "/";

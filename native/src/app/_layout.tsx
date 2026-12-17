@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import { useColorScheme } from "react-native";
 
 import { WebStack } from "../components/WebStack";
+import { TabPreloadProvider } from "../components/TabPreloadProvider";
 import { ToastHost } from "../components/ToastHost";
 import { UpdateGate } from "../components/UpdateGate";
 import { navigationThemes, themeStore } from "../theme";
@@ -20,8 +21,10 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={navigationThemes[effective]}>
       <StatusBar style={effective === "dark" ? "light" : "dark"} />
-      <WebStack />
-      <ToastHost />
+      <TabPreloadProvider>
+        <WebStack />
+        <ToastHost />
+      </TabPreloadProvider>
       <UpdateGate />
     </ThemeProvider>
   );
