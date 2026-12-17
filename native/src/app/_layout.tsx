@@ -6,6 +6,7 @@ import { useColorScheme } from "react-native";
 
 import { WebStack } from "../components/WebStack";
 import { ToastHost } from "../components/ToastHost";
+import { UpdateGate } from "../components/UpdateGate";
 import { navigationThemes, themeStore } from "../theme";
 
 export const unstable_settings = { anchor: "(tabs)" };
@@ -21,6 +22,7 @@ export default function RootLayout() {
       <StatusBar style={effective === "dark" ? "light" : "dark"} />
       <WebStack />
       <ToastHost />
+      <UpdateGate />
     </ThemeProvider>
   );
 }
