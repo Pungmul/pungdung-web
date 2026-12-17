@@ -13,6 +13,11 @@ import { boardLayouts } from "./navigation/board-layouts";
 import { session } from "./session";
 import { isChatRoomTarget, resolveWebTarget, shouldPushBoardList, tabRouteForTarget } from "./navigation/web-target";
 
+function checkScreen(activation?: number) {
+  // 구버전 웹은 활성 화면 번호를 전달하지 않는다.
+  if (activation !== undefined && !session.isActive(activation)) throw new Error("이전 화면의 요청입니다.");
+}
+
 const appBridge = bridge<AppBridgeState>({
   ...locationManager.methods,
   saveImage,
@@ -38,16 +43,20 @@ const appBridge = bridge<AppBridgeState>({
   async updateToast(activation, command) {
     if (session.isActive(activation)) nativeToasts.update(command);
   },
-  async openAppSettings() {
+  async openAppSettings(activation) {
+    checkScreen(activation);
     await Linking.openSettings();
   },
-  async openUrl(href) {
+  async openUrl(href, activation) {
+    checkScreen(activation);
     await navigateToUrl(href, "push");
   },
-  async replaceUrl(href) {
+  async replaceUrl(href, activation) {
+    checkScreen(activation);
     await navigateToUrl(href, "replace");
   },
-  async goBack() {
+  async goBack(activation) {
+    checkScreen(activation);
     if (!router.canGoBack()) return false;
     router.back();
     return true;

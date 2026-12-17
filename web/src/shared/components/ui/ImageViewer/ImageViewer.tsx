@@ -15,6 +15,7 @@ import { Swiper, SwiperSlide } from "swiper/react";
 import type { Swiper as SwiperType } from "swiper/types";
 
 import { useBodyScrollLock } from "@/shared/hooks";
+import { useNativeModal } from "@/shared/hooks/useNativeModal";
 
 import { useImageDownload } from "./useImageDownload";
 
@@ -54,6 +55,7 @@ export function ImageViewer({
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const swiperRef = useRef<SwiperType | null>(null);
 
+  useNativeModal(isOpen, onClose, true);
   useBodyScrollLock(isOpen);
 
   useEffect(() => {

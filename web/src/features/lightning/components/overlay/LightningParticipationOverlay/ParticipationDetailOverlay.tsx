@@ -10,6 +10,7 @@ import {
 } from "framer-motion";
 
 import { BottomFixedButton, Header } from "@/shared";
+import { useNativeModal } from "@/shared/hooks/useNativeModal";
 import { openNativeUrl } from "@/shared/lib/native-app-info";
 
 import {
@@ -36,6 +37,7 @@ export function ParticipationDetailOverlay({
   participationData,
   onClose,
 }: ParticipationDetailOverlayProps) {
+  useNativeModal(true, onClose);
   const router = useRouter();
   const dragControls = useDragControls();
   const meeting = participationData.lightningMeeting;

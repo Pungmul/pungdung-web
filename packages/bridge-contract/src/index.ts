@@ -2,7 +2,10 @@ import type { BoardLayouts } from "./board-layout";
 
 export * from "./board-layout";
 
-export const BRIDGE_CONTRACT_VERSION = 6;
+export const BRIDGE_CONTRACT_VERSION = 7;
+export const CLOSE_MODAL_EVENT = "pungdung:close-modal";
+export const MODAL_OPEN = (image: boolean) => JSON.stringify({ type: "pungdung:modal", image });
+export const MODAL_CLOSED = JSON.stringify({ type: "pungdung:modal-closed" });
 export const SAVE_IMAGE_VERSION = 6;
 export type SaveImageResult = "saved" | "denied" | "blocked" | "inactive" | "busy" | "failed";
 export const TOAST_VERSION = 4;
@@ -107,11 +110,11 @@ export type AppBridgeState = LocationBridge & {
   prepareBoardLayouts: (activation: number, layouts: BoardLayouts) => Promise<void>;
   updateToast: (activation: number, command: ToastCommand) => Promise<void>;
   setThemePreference: (preference: ThemePreference, mode: "initialize" | "change") => Promise<boolean>;
-  openAppSettings: () => Promise<void>;
+  openAppSettings: (activation?: number) => Promise<void>;
   saveImage: (activation: number, url: string) => Promise<SaveImageResult>;
-  openUrl: (href: string) => Promise<void>;
-  replaceUrl: (href: string) => Promise<void>;
-  goBack: () => Promise<boolean | void>;
+  openUrl: (href: string, activation?: number) => Promise<void>;
+  replaceUrl: (href: string, activation?: number) => Promise<void>;
+  goBack: (activation?: number) => Promise<boolean | void>;
   syncAppSnapshot: (activation: number, snapshot: AppSnapshot) => Promise<void>;
   syncAuthSnapshot: (activation: number, snapshot: AuthSnapshot) => Promise<void>;
 };

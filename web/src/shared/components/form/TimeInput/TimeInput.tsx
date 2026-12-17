@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -16,6 +17,7 @@ import { josa } from "es-hangul";
 
 import { WarningCircleIcon } from "@/shared/components/Icons";
 import { useClickOutside } from "@/shared/hooks";
+import { useNativeModal } from "@/shared/hooks/useNativeModal";
 
 import { formatIntervalValue } from "./formatIntervalValue";
 import { TimeFields } from "./TimeFields";
@@ -121,8 +123,9 @@ export const TimeInput = memo(function TimeInput(props: TimeInputProps) {
 
   const closePicker = useCallback(() => {
     setIsOpen(false);
-  }, [value]);
+  }, []);
 
+  useNativeModal(isOpen, closePicker);
   useClickOutside({
     ref: targetRef,
     enabled: isOpen,
@@ -130,8 +133,8 @@ export const TimeInput = memo(function TimeInput(props: TimeInputProps) {
   });
 
   // 스크롤시 위치 체크 - 최적화된 버전
-  const checkPosition = useCallback(
-    throttle(() => {
+  const checkPosition = useMemo(
+    () => throttle(() => {
       if (!targetRef.current) return;
 
       const rect = targetRef.current.getBoundingClientRect();
@@ -157,7 +160,8 @@ export const TimeInput = memo(function TimeInput(props: TimeInputProps) {
       });
     }
     return () => {
-      window.removeEventListener("scroll", checkPosition);
+      window.removeEventListener("scroll", checkPosition, true);
+      checkPosition.cancel();
     };
   }, [isOpen, checkPosition]);
 

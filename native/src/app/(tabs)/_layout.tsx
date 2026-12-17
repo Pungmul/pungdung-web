@@ -1,8 +1,9 @@
 import { darkThemeColors, lightThemeColors, tabBarShadowColor } from "@pungdung/design-tokens";
 import { useTheme } from "expo-router";
 import { TabSlot, TabTrigger, useTabsWithTriggers } from "expo-router/ui";
-import { StyleSheet, Text, View } from "react-native";
-import { useEffect, useSyncExternalStore } from "react";
+import { selectionAsync } from "expo-haptics";
+import { Keyboard, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
@@ -45,6 +46,12 @@ const triggers = tabs.map(({ name }) => ({
 
 export default function TabLayout() {
   const preload = useTabPreload();
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", () => setKeyboard(true));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboard(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const { bottom } = useSafeAreaInsets();
   const colors = useTheme().dark ? darkThemeColors : lightThemeColors;
   const hideTabs = useSyncExternalStore(session.subscribe, () => session.getSnapshot().hideTabs);
@@ -66,7 +73,7 @@ export default function TabLayout() {
     <NavigationContent>
       <TabPreloadContext.Provider value={preload}>
         {/* 상세 화면에서도 탭 루트의 높이를 유지해 숨은 WebView까지 다시 배치하지 않는다. */}
-        <TabBarHeightContext.Provider value={hideTabs ? 0 : barHeight}>
+        <TabBarHeightContext.Provider value={hideTabs || keyboard ? 0 : barHeight}>
           {/* iOS에서 display: none으로 숨기면 WebView가 다시 로드된다. */}
           <TabSlot
             detachInactiveScreens={false}
@@ -84,7 +91,7 @@ export default function TabLayout() {
           />
         </TabBarHeightContext.Provider>
       </TabPreloadContext.Provider>
-      {!hideTabs && (
+      {!hideTabs && !keyboard && (
         <View
           pointerEvents={inDetail ? "none" : "auto"}
           accessibilityElementsHidden={inDetail}
@@ -107,6 +114,9 @@ export default function TabLayout() {
               <TabTrigger
                 key={name}
                 name={name}
+                onPress={() => {
+                  if (!focused) void selectionAsync().catch(() => {});
+                }}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: focused }}
                 accessibilityLabel={title}

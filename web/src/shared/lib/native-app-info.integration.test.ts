@@ -2,11 +2,35 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 describe("실제 웹뷰 브리지 연결", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.resetModules();
     Reflect.deleteProperty(window, "__bridgeMethods__");
     Reflect.deleteProperty(window, "nativeEmitter");
     Reflect.deleteProperty(window, "nativeEmitterMap");
+  });
+
+  it("앱 설정 열기 응답이 화면 이동 제한 시간보다 늦어도 성공으로 처리한다", async () => {
+    vi.useFakeTimers();
+    Reflect.set(window, "__bridgeMethods__", ["getAppInfo", "openAppSettings"]);
+    vi.stubGlobal("ReactNativeWebView", {
+      postMessage(message: string) {
+        const request = JSON.parse(message);
+        if (request.type !== "bridge") return;
+        const { method, eventId } = request.body;
+        const emitter = Reflect.get(window, "nativeEmitterMap")[request.bridgeId];
+        const event = `${method}-${eventId}`;
+        if (method === "getAppInfo") {
+          emitter.emit(event, { capabilities: { appSettings: true } });
+        } else if (method === "openAppSettings") {
+          setTimeout(() => emitter.emit(event), 3000);
+        }
+      },
+    });
+    const { openNativeAppSettings } = await import("./native-app-info");
+    const result = openNativeAppSettings();
+    await vi.advanceTimersByTimeAsync(3000);
+    await expect(result).resolves.toBe("done");
   });
 
   it("준비된 브리지로 이동, 교체와 뒤로 가기를 요청한다", async () => {

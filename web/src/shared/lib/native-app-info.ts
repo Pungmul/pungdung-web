@@ -65,14 +65,20 @@ export async function sendNativeToast(command: ToastCommand): Promise<boolean> {
   return true;
 }
 
+function screenArgs(activation?: number): [] | [number] {
+  if (activation !== window.__pungdungActivation || activation === 0) throw new Error("비활성 화면");
+  return activation === undefined ? [] : [activation];
+}
+
 export async function openNativeUrl(href: string): Promise<"done" | "unavailable" | "failed"> {
+  const activation = typeof window !== "undefined" ? window.__pungdungActivation : undefined;
   if (typeof window === "undefined" || !("ReactNativeWebView" in window)) return "unavailable";
   try {
     const ready = await getReadyBridge();
     if (!ready) return "unavailable";
     const { bridge } = ready;
     if (!bridge.isNativeMethodAvailable("openUrl")) return "unavailable";
-    await bridge.openUrl(href);
+    await bridge.openUrl(href, ...screenArgs(activation));
     return "done";
   } catch {
     return "failed";
@@ -80,13 +86,14 @@ export async function openNativeUrl(href: string): Promise<"done" | "unavailable
 }
 
 export async function goBackInNative(): Promise<"done" | "unavailable" | "failed"> {
+  const activation = typeof window !== "undefined" ? window.__pungdungActivation : undefined;
   if (typeof window === "undefined" || !("ReactNativeWebView" in window)) return "unavailable";
   try {
     const ready = await getReadyBridge();
     if (!ready) return "unavailable";
     const { bridge } = ready;
     if (!bridge.isNativeMethodAvailable("goBack")) return "unavailable";
-    if (await bridge.goBack() === false) return "unavailable";
+    if (await bridge.goBack(...screenArgs(activation)) === false) return "unavailable";
     return "done";
   } catch {
     return "failed";
@@ -94,13 +101,14 @@ export async function goBackInNative(): Promise<"done" | "unavailable" | "failed
 }
 
 export async function replaceNativeUrl(href: string): Promise<"done" | "unavailable" | "failed"> {
+  const activation = typeof window !== "undefined" ? window.__pungdungActivation : undefined;
   if (typeof window === "undefined" || !("ReactNativeWebView" in window)) return "unavailable";
   try {
     const ready = await getReadyBridge();
     if (!ready) return "unavailable";
     const { bridge } = ready;
     if (!bridge.isNativeMethodAvailable("replaceUrl")) return "unavailable";
-    await bridge.replaceUrl(href);
+    await bridge.replaceUrl(href, ...screenArgs(activation));
     return "done";
   } catch {
     return "failed";
@@ -118,13 +126,14 @@ export async function syncNativeSession(activation: number, snapshot: AppSnapsho
 }
 
 export async function openNativeAppSettings(): Promise<"done" | "unavailable" | "failed"> {
+  const activation = typeof window !== "undefined" ? window.__pungdungActivation : undefined;
   const result = await getNativeAppInfo();
   if (result.status !== "available") return result.status;
-  if (!result.info.capabilities.appSettings || !appBridge?.isNativeMethodAvailable("openAppSettings")) {
-    return "unavailable";
-  }
+  if (!result.info.capabilities.appSettings) return "unavailable";
   try {
-    await appBridge.openAppSettings();
+    const bridge = getPermissionBridge();
+    if (!bridge.isNativeMethodAvailable("openAppSettings")) return "unavailable";
+    await bridge.openAppSettings(...screenArgs(activation));
     return "done";
   } catch {
     return "failed";

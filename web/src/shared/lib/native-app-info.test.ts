@@ -177,10 +177,23 @@ describe("네이티브 앱 정보 조회", () => {
 
 describe("네이티브 화면 이동", () => {
   afterEach(() => {
+    Reflect.deleteProperty(window, "__pungdungActivation");
     Reflect.deleteProperty(window, "ReactNativeWebView");
     bridge.isWebViewBridgeAvailable = true;
     vi.useRealTimers();
     vi.clearAllMocks();
+  });
+
+  it("이동 요청 도중 화면이 바뀌면 새 화면에서 이전 명령을 실행하지 않는다", async () => {
+    Object.defineProperty(window, "ReactNativeWebView", { value: {}, configurable: true });
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    window.__pungdungActivation = 7;
+    const opening = openNativeUrl("/home");
+    window.__pungdungActivation = 8;
+    expect(await opening).toBe("failed");
+    expect(bridge.openUrl).not.toHaveBeenCalled();
+    expect(await openNativeUrl("/home")).toBe("done");
+    expect(bridge.openUrl).toHaveBeenCalledWith("/home", 8);
   });
 
   it("앱에서 URL을 열 때 네이티브 브리지를 호출한다", async () => {
