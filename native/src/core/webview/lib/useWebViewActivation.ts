@@ -5,8 +5,8 @@ import { useRoute } from "expo-router/react-navigation";
 import { useCallback, useRef, type RefObject } from "react";
 import { AppState } from "react-native";
 
-import { session } from "../../core/session";
-import { locationManager } from "../../permission/location/location-module";
+import { session } from "../../session";
+import { locationManager } from "../../../permission/location/location-module";
 
 export function useWebViewActivation(web: RefObject<WebViewHandle | null>, target: string) {
   const { name } = useRoute();

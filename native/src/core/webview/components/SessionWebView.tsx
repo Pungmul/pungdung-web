@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 import { router, useFocusEffect, useIsFocused, useTheme } from "expo-router";
 import type { BridgeWebView as WebViewHandle } from "@webview-bridge/react-native";
 import { CLOSE_MODAL_EVENT, MODAL_OPEN, MODAL_CLOSED, APP_USER_AGENT, LEAVE_GUARD_OFF, LEAVE_GUARD_ON } from "@pungdung/bridge-contract";
@@ -7,57 +7,30 @@ import { ActivityIndicator, BackHandler, Linking, Platform, View } from "react-n
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { WebViewProps } from "react-native-webview";
 
-import { createDocumentRecovery } from "../../core/navigation/document-recovery";
-import { RecoveryView, type Failure } from "../../components/RecoveryView";
-import { useScreenLeaveGuard } from "./useScreenLeaveGuard";
-import { useWebViewActivation } from "./useWebViewActivation";
-import { themeScript, themeStore } from "../../shared/theme";
-import { session } from "../../core/session";
-import { BridgeWebView } from "../../core/bridge/app-bridge";
-import { navigateToUrl } from "../../core/navigation/navigate";
-import { ScreenSkeleton } from "../ScreenSkeleton";
-import { SCREEN_PAINTED, useScreenLoading } from "../useScreenLoading";
-import { resolveExternalUrl, resolveWebTarget, WEB_BASE_URL } from "../../core/navigation/web-target";
-
-type WebScreenProps = { target: string; onLoadEnd?: (path: string | null) => void };
-
-export function WebScreen({ target, onLoadEnd }: WebScreenProps) {
-  const generation = useSyncExternalStore(session.subscribe, () => session.getSnapshot().generation);
-  return <RecoverableScreen key={generation + ":" + target} target={target} onLoadEnd={onLoadEnd} />;
-}
-
-function RecoverableScreen({ target, onLoadEnd }: WebScreenProps) {
-  const [history] = useState(() => createDocumentRecovery(resolveWebTarget(target) ?? "/home"));
-  const [error, setError] = useState<{ failure: Failure; recover: boolean } | null>(null);
-  const [source, setSource] = useState(target);
-  const retry = useCallback(() => {
-    setSource(history.current());
-    setError(null);
-  }, [history]);
-
-  if (error) return <RecoveryView {...error} retry={retry} />;
-  return (
-    <SessionWebView
-      target={source}
-      onAddress={history.observe}
-      onLoadEnd={onLoadEnd}
-      fail={failure => {
-        setError({ failure, recover: failure === "renderer" && history.canRestore(Date.now()) });
-        onLoadEnd?.(null);
-      }}
-    />
-  );
-}
+import { themeScript, themeStore } from "../../../shared/theme";
+import { BridgeWebView } from "../../bridge/app-bridge";
+import { navigateToUrl } from "../../navigation/navigate";
+import { resolveExternalUrl, resolveWebTarget, WEB_BASE_URL } from "../../navigation/web-target";
+import { useScreenLeaveGuard } from "../lib/useScreenLeaveGuard";
+import { SCREEN_PAINTED, useScreenLoading } from "../lib/useScreenLoading";
+import { useWebViewActivation } from "../lib/useWebViewActivation";
+import type { Failure } from "./RecoveryView";
+import { SkeletonOverlay } from "./SkeletonOverlay";
 
 function ViewerStatusBar() {
   const focused = useIsFocused();
   return focused ? <StatusBar style="light" /> : null;
 }
 
-function SessionWebView({ target, onLoadEnd, onAddress, fail }: WebScreenProps & {
+type Props = {
+  target: string;
+  skeleton: ReactElement | null;
+  onLoadEnd?: (path: string | null) => void;
   onAddress: (url: string) => void;
   fail: (failure: Failure) => void;
-}) {
+};
+
+export function SessionWebView({ target, skeleton, onLoadEnd, onAddress, fail }: Props) {
   const web = useRef<WebViewHandle>(null);
   const modalOpen = useRef(false);
   const [modal, setModal] = useState<"image" | "dialog" | null>(null);
@@ -75,9 +48,8 @@ function SessionWebView({ target, onLoadEnd, onAddress, fail }: WebScreenProps &
   }, [script]);
 
   const canGoBack = useRef(false);
-  const safeTarget = resolveWebTarget(target) ?? "/home";
-  const activation = useWebViewActivation(web, safeTarget);
-  const loading = useScreenLoading(safeTarget);
+  const activation = useWebViewActivation(web, target);
+  const loading = useScreenLoading(skeleton !== null);
 
   useFocusEffect(useCallback(() => {
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -106,7 +78,7 @@ function SessionWebView({ target, onLoadEnd, onAddress, fail }: WebScreenProps &
       <View style={surface}>
         <BridgeWebView
           ref={web}
-          startInLoadingState={loading.kind === null}
+          startInLoadingState={skeleton === null}
           renderLoading={() => (
             <View style={{ position: "absolute", inset: 0, justifyContent: "center", backgroundColor: colors.background }}>
               <ActivityIndicator accessibilityLabel="화면 불러오는 중" color={colors.primary} />
@@ -131,7 +103,7 @@ function SessionWebView({ target, onLoadEnd, onAddress, fail }: WebScreenProps &
             activation.finishLoad();
             onLoadEnd?.(resolveWebTarget(nativeEvent.url));
           }}
-          source={{ uri: new URL(safeTarget, WEB_BASE_URL).toString() }}
+          source={{ uri: new URL(target, WEB_BASE_URL).toString() }}
           style={surface}
           injectedJavaScriptBeforeContentLoaded={"window.__pungdungActivation = 0;" + script}
           applicationNameForUserAgent={APP_USER_AGENT}
@@ -168,8 +140,8 @@ function SessionWebView({ target, onLoadEnd, onAddress, fail }: WebScreenProps &
             }
           }}
         />
-        {loading.kind && loading.phase && (
-          <ScreenSkeleton target={safeTarget} kind={loading.kind} ready={loading.phase === "fading"} />
+        {skeleton && loading.phase && (
+          <SkeletonOverlay ready={loading.phase === "fading"}>{skeleton}</SkeletonOverlay>
         )}
       </View>
     </SafeAreaView>

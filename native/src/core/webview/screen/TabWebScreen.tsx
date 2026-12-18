@@ -2,9 +2,9 @@ import { memo, useCallback, useContext, useState } from "react";
 import { useIsFocused, useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 
-import { TabBarHeightContext } from "../../core/navigation/tab-bar";
-import { TabPreloadContext } from "../../core/navigation/tab-preload";
-import { resolveWebTarget, tabRouteForTarget } from "../../core/navigation/web-target";
+import { TabBarHeightContext } from "../../navigation/tab-bar";
+import { TabPreloadContext } from "../../navigation/tab-preload";
+import { resolveWebTarget, tabRouteForTarget } from "../../navigation/web-target";
 import { WebScreen } from "./WebScreen";
 
 const TabWebView = memo(WebScreen);

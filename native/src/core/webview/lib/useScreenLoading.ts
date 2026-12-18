@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
 
-import { isBoardListTarget, isPostDetailTarget } from "../core/navigation/web-target";
-
 export const SCREEN_PAINTED = JSON.stringify({ type: "pungdung:board-painted" });
 const SCREEN_PAINT_SCRIPT = `
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -10,18 +8,9 @@ const SCREEN_PAINT_SCRIPT = `
   true;`;
 const PAINT_SIGNAL_TIMEOUT_MS = 1000;
 
-export type SkeletonKind = "post" | "board-list";
-
-function skeletonFor(target: string): SkeletonKind | null {
-  if (isPostDetailTarget(target)) return "post";
-  if (isBoardListTarget(target)) return "board-list";
-  return null;
-}
-
-export function useScreenLoading(target: string) {
-  const kind = skeletonFor(target);
+export function useScreenLoading(hasSkeleton: boolean) {
   const [phase, setPhase] = useState<"loading" | "waitingForPaint" | "fading" | null>(
-    kind ? "loading" : null,
+    hasSkeleton ? "loading" : null,
   );
 
   useEffect(() => {
@@ -32,7 +21,6 @@ export function useScreenLoading(target: string) {
   }, [phase]);
 
   return {
-    kind,
     phase,
     onLoad(inject: (script: string) => void) {
       if (phase !== "loading") return;

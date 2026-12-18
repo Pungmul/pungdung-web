@@ -1,4 +1,4 @@
-import { isTransientTarget, resolveWebTarget } from "./web-target";
+import { isTransientTarget, resolveWebTarget } from "../../navigation/web-target";
 
 function restoreTarget(url: string) {
   const target = resolveWebTarget(url);

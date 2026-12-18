@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 
-import { createDocumentRecovery, observeConnectivity } from "../../../../native/src/core/navigation/document-recovery";
+import { createDocumentRecovery, observeConnectivity } from "../../../../native/src/core/webview/lib/document-recovery";
 
 it("복구할 때 내부 주소의 검색 조건과 해시를 유지하고 외부 주소는 버린다", () => {
   const history = createDocumentRecovery("/home");

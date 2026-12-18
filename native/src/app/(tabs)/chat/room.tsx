@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 
-import { WebScreen } from "../../../screen/webview/WebScreen";
+import { WebScreen } from "../../../core/webview/screen/WebScreen";
 import { isChatRoomTarget, resolveWebTarget } from "../../../core/navigation/web-target";
 
 export default function ChatRoom() {
