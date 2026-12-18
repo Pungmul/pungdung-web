@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 
-import { WebScreen } from "../../../components/WebScreen";
-import { isBoardListTarget, resolveWebTarget } from "../../../navigation/web-target";
+import { WebScreen } from "../../../screen/webview/WebScreen";
+import { isBoardListTarget, resolveWebTarget } from "../../../core/navigation/web-target";
 
 export default function BoardList() {
   const { target } = useLocalSearchParams<{ target?: string }>();

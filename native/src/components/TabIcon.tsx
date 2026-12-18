@@ -10,7 +10,7 @@ import { useState } from "react";
 import { type ColorValue, Image, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 
-import { WEB_BASE_URL } from "../navigation/web-target";
+import { WEB_BASE_URL } from "../core/navigation/web-target";
 
 const paths = {
   index: HOME_ICON_PATH,

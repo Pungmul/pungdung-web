@@ -1,17 +1,25 @@
 import { useEffect, useState } from "react";
 
-import { isBoardListTarget, isPostDetailTarget } from "../navigation/web-target";
+import { isBoardListTarget, isPostDetailTarget } from "../core/navigation/web-target";
 
-export const BOARD_PAINTED = JSON.stringify({ type: "pungdung:board-painted" });
-const BOARD_PAINT_SCRIPT = `
+export const SCREEN_PAINTED = JSON.stringify({ type: "pungdung:board-painted" });
+const SCREEN_PAINT_SCRIPT = `
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    window.ReactNativeWebView.postMessage(${JSON.stringify(BOARD_PAINTED)});
+    window.ReactNativeWebView.postMessage(${JSON.stringify(SCREEN_PAINTED)});
   }));
   true;`;
 const PAINT_SIGNAL_TIMEOUT_MS = 1000;
 
-export function useBoardLoading(target: string) {
-  const kind = isPostDetailTarget(target) ? "post" : isBoardListTarget(target) ? "list" : null;
+export type SkeletonKind = "post" | "board-list";
+
+function skeletonFor(target: string): SkeletonKind | null {
+  if (isPostDetailTarget(target)) return "post";
+  if (isBoardListTarget(target)) return "board-list";
+  return null;
+}
+
+export function useScreenLoading(target: string) {
+  const kind = skeletonFor(target);
   const [phase, setPhase] = useState<"loading" | "waitingForPaint" | "fading" | null>(
     kind ? "loading" : null,
   );
@@ -29,7 +37,7 @@ export function useBoardLoading(target: string) {
     onLoad(inject: (script: string) => void) {
       if (phase !== "loading") return;
       setPhase("waitingForPaint");
-      inject(BOARD_PAINT_SCRIPT);
+      inject(SCREEN_PAINT_SCRIPT);
     },
     onPaint() {
       setPhase(current => current === "waitingForPaint" ? "fading" : current);

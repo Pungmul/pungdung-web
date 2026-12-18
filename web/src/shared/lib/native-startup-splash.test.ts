@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useSplashDismissal } from "../../../../native/src/navigation/useSplashDismissal";
+import { useSplashDismissal } from "../../../../native/src/core/navigation/useSplashDismissal";
 
 vi.mock("../../../../native/node_modules/react", () => import("react"));
 

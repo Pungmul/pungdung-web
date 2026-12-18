@@ -4,16 +4,16 @@ import { bridge, createWebView } from "@webview-bridge/react-native";
 import { BRIDGE_CONTRACT_VERSION, type AppBridgeState, type AppSnapshot } from "@pungdung/bridge-contract";
 import { router } from "expo-router";
 
-import { share, supportsFileShare } from "./media/share";
-import { openMap } from "./navigation/map";
-import { saveImage, supportsImageSave } from "./media/image-library";
-import { locationManager, supportsLocation } from "./location-module";
-import { themeStore } from "./theme";
-import { nativeToasts } from "./toast";
-import { detailPath } from "./navigation/stack-window";
-import { boardLayouts } from "./navigation/board-layouts";
-import { session } from "./session";
-import { isChatRoomTarget, resolveExternalUrl, resolveWebTarget, shouldPushBoardList, tabRouteForTarget } from "./navigation/web-target";
+import { share, supportsFileShare } from "../media/share";
+import { openMap } from "../navigation/map";
+import { saveImage, supportsImageSave } from "../media/image-library";
+import { locationManager, supportsLocation } from "../../permission/location/location-module";
+import { themeStore } from "../../shared/theme";
+import { nativeToasts } from "../../shared/toast/toast-store";
+import { navigateToUrl } from "../navigation/navigate";
+import { boardLayouts } from "./board-layouts";
+import { session } from "../session";
+import { resolveWebTarget } from "../navigation/web-target";
 
 function checkScreen(activation?: number) {
   // 구버전 웹은 활성 화면 번호를 전달하지 않는다.
@@ -84,35 +84,6 @@ async function syncAppSnapshot(activation: number, snapshot: AppSnapshot) {
   nativeToasts.hide();
   if (router.canDismiss()) router.dismissAll();
   router.replace({ pathname: "/", params: { target: snapshot.auth.status === "authenticated" ? "/home" : "/login" } });
-}
-
-export async function navigateToUrl(href: string, action: "push" | "replace") {
-  const target = resolveWebTarget(href);
-  if (!target) {
-    const external = resolveExternalUrl(href);
-    if (!external) throw new Error("허용되지 않은 URL입니다.");
-    await Linking.openURL(external);
-    return;
-  }
-  const tabRoute = tabRouteForTarget(target);
-  if (tabRoute) {
-    if (router.canDismiss()) router.dismissAll();
-    router.navigate({ pathname: tabRoute, params: { target } });
-    return;
-  }
-  if (action === "push" && shouldPushBoardList(session.getActivePath(), target)) {
-    router.push({ pathname: "/board/list", params: { target } });
-    return;
-  }
-  if (isChatRoomTarget(target)) {
-    const route = { pathname: "/chat/room" as const, params: { target } };
-    if (action === "replace") router.replace(route);
-    else router.push(route, { withAnchor: true });
-    return;
-  }
-  const route = { pathname: detailPath(session.getActiveRoute()), params: { target } };
-  if (action === "replace") router.replace(route);
-  else router.push(route);
 }
 
 export const { WebView: BridgeWebView } = createWebView({ bridge: appBridge });

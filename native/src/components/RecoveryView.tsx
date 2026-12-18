@@ -3,7 +3,7 @@ import { router, useCanGoBack, useFocusEffect, useTheme } from "expo-router";
 import { AppState, Button, Text, View } from "react-native";
 import { useCallback, useRef, useState } from "react";
 
-import { observeConnectivity } from "../navigation/document-recovery";
+import { observeConnectivity } from "../core/navigation/document-recovery";
 
 export type Failure = "network" | "renderer" | "server";
 

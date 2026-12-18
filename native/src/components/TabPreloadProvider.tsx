@@ -3,8 +3,8 @@ import { SplashScreen, usePathname, useTheme } from "expo-router";
 import { type PropsWithChildren, useCallback, useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 
-import { TabPreloadContext, useTabPreload } from "../navigation/tab-preload";
-import { useSplashDismissal } from "../navigation/useSplashDismissal";
+import { TabPreloadContext, useTabPreload } from "../core/navigation/tab-preload";
+import { useSplashDismissal } from "../core/navigation/useSplashDismissal";
 
 const hasNativeSplash = !!requireOptionalNativeModule("ExpoSplashScreen");
 

@@ -10,7 +10,7 @@ import {
   resolveWebTarget,
   shouldPushBoardList,
   tabRouteForTarget,
-} from "../../../../native/src/navigation/web-target";
+} from "../../../../native/src/core/navigation/web-target";
 
 describe("네이티브 웹 경로 분류", () => {
   it("탭 주소는 추가 화면 없이 해당 탭으로 연결한다", () => {

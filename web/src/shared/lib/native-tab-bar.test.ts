@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getTabBarLayout } from "../../../../native/src/navigation/tab-bar";
+import { getTabBarLayout } from "../../../../native/src/core/navigation/tab-bar";
 
 describe("하단 탭 레이아웃", () => {
   it.each([["board", "list"], ["chat", "room"], ["board", "detail"], ["chat", "detail"]])(

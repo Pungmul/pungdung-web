@@ -1,6 +1,6 @@
 import type { BoardLayout, BoardLayouts, SkeletonRect } from "@pungdung/bridge-contract";
 
-import { isBoardListTarget, resolveWebTarget, WEB_BASE_URL } from "./web-target";
+import { isBoardListTarget, resolveWebTarget, WEB_BASE_URL } from "../navigation/web-target";
 
 let prepared: BoardLayouts | undefined;
 

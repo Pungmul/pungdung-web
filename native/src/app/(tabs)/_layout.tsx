@@ -8,9 +8,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { ProfileTabIcon, TabIcon } from "../../components/TabIcon";
-import { TabPreloadContext } from "../../navigation/tab-preload";
-import { TabBarHeightContext, getTabBarLayout } from "../../navigation/tab-bar";
-import { session } from "../../session";
+import { TabPreloadContext } from "../../core/navigation/tab-preload";
+import { TabBarHeightContext, getTabBarLayout } from "../../core/navigation/tab-bar";
+import { session } from "../../core/session";
 
 const TAB_CONTENT_OFFSET = 4;
 const SHADOW_HEIGHT = 8;

@@ -7,7 +7,7 @@ import { getQueryClient } from "@/core/config/queryClient";
 import { syncNativeSession } from "@/shared/lib/native-app-info";
 
 import { NativeSession } from "./NativeSession";
-import { createSessionStore } from "../../../native/src/session";
+import { createSessionStore } from "../../../native/src/core/session";
 
 import { myPageQueries } from "@/features/my-page/queries";
 

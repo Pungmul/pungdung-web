@@ -6,9 +6,9 @@ import { useColorScheme } from "react-native";
 
 import { WebStack } from "../components/WebStack";
 import { TabPreloadProvider } from "../components/TabPreloadProvider";
-import { ToastHost } from "../components/ToastHost";
+import { ToastHost } from "../shared/toast/ToastHost";
 import { UpdateGate } from "../components/UpdateGate";
-import { navigationThemes, themeStore } from "../theme";
+import { navigationThemes, themeStore } from "../shared/theme";
 
 export const unstable_settings = { anchor: "(tabs)" };
 

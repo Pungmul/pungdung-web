@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { detailPath, focusedRouteKey } from "../../../../native/src/navigation/stack-window";
+import { detailPath, focusedRouteKey } from "../../../../native/src/core/navigation/stack-window";
 
 describe("웹뷰 스택 복귀", () => {
   it("게시글을 닫으면 개별 게시판이 직전 화면을 유지하는 최상단으로 돌아온다", () => {

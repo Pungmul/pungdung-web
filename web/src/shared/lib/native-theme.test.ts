@@ -1,7 +1,7 @@
 import { resolveEffectiveTheme } from "@pungdung/bridge-contract";
 import { describe, expect, it, vi } from "vitest";
 
-import { createThemeStore } from "../../../../native/src/theme-store";
+import { createThemeStore } from "../../../../native/src/shared/theme/theme-store";
 
 describe("앱 테마 저장소", () => {
   it("저장된 다크 모드는 늦게 도착한 웹 초기값으로 덮어쓰지 않는다", async () => {

@@ -3,11 +3,21 @@ import { useTheme } from "expo-router";
 import { useEffect } from "react";
 import { Animated, Easing, useAnimatedValue, useWindowDimensions, View } from "react-native";
 
+import { BoardSkeletonFrame } from "../BoardSkeletonFrame";
+
 const MAX_WIDTH = 768;
 const SIDE_PADDING = 24;
 const TOP_GAP = 16;
 
 export function PostSkeleton() {
+  return (
+    <BoardSkeletonFrame closeLabel="게시글 닫기">
+      <PostContentSkeleton />
+    </BoardSkeletonFrame>
+  );
+}
+
+function PostContentSkeleton() {
   const { dark } = useTheme();
   const { background, grey, red } = dark ? darkThemeColors : lightThemeColors;
   const { width } = useWindowDimensions();

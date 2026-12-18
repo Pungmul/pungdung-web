@@ -1,7 +1,7 @@
 import { type AppSnapshot, isAppSnapshot, UNKNOWN_SESSION } from "@pungdung/bridge-contract";
 import { describe, expect, it } from "vitest";
 
-import { createSessionStore } from "../../../../native/src/session";
+import { createSessionStore } from "../../../../native/src/core/session";
 
 const account = (username: string, profileImageUrl: string | null = null) => ({
   auth: { status: "authenticated", username, verifiedAt: 10 },

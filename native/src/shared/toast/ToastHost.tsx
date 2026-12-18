@@ -9,7 +9,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 
-import { nativeToasts } from "../toast";
+import { nativeToasts } from "./toast-store";
 
 const labels = { success: "성공", error: "오류", warning: "경고", info: "안내" };
 const symbols = {

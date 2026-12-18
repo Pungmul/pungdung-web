@@ -1,6 +1,6 @@
 import { useFonts } from "expo-font";
 
-import { TabWebScreen } from "../../../components/TabWebScreen";
+import { TabWebScreen } from "../../../screen/webview/TabWebScreen";
 
 export default function Board() {
   useFonts({

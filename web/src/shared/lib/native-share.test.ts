@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { shareLink, workbookName } from "../../../../native/src/media/share-target";
-import { mapUrls } from "../../../../native/src/navigation/map-urls";
+import { shareLink, workbookName } from "../../../../native/src/core/media/share-target";
+import { mapUrls } from "../../../../native/src/core/navigation/map-urls";
 
 it("앱 초대 링크는 기기 개발 주소를 노출하지 않고 초대 코드를 보존한다", () => {
   expect(shareLink("/invite?inviteCode=a%2Bb")).toBe("https://app.pungdung.kr/invite?inviteCode=a%2Bb");

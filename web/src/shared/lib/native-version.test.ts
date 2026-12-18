@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { checkUpdate } from "../../../../native/src/update-policy";
+import { checkUpdate } from "../../../../native/src/core/update-policy";
 import { GET as apple } from "../../app/.well-known/apple-app-site-association/route";
 import { GET as android } from "../../app/.well-known/assetlinks.json/route";
 import { GET as policy } from "../../app/api/native/version/route";

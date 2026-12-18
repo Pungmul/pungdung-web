@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 
-import { WebScreen } from "../../../components/WebScreen";
-import { isChatRoomTarget, resolveWebTarget } from "../../../navigation/web-target";
+import { WebScreen } from "../../../screen/webview/WebScreen";
+import { isChatRoomTarget, resolveWebTarget } from "../../../core/navigation/web-target";
 
 export default function ChatRoom() {
   const { target } = useLocalSearchParams<{ target?: string }>();

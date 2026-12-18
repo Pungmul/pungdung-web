@@ -1,7 +1,7 @@
 import { useRootNavigationState } from "expo-router";
 import { Stack } from "expo-router/js-stack";
 
-import { focusedRouteKey } from "../navigation/stack-window";
+import { focusedRouteKey } from "../core/navigation/stack-window";
 
 export function WebStack() {
   const top = focusedRouteKey(useRootNavigationState());

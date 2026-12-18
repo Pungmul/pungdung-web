@@ -3,8 +3,8 @@ import { useTheme } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Button, Linking, Modal, Platform, Text, View } from "react-native";
 
-import { WEB_BASE_URL } from "../navigation/web-target";
-import { checkUpdate, type Update } from "../update-policy";
+import { WEB_BASE_URL } from "../core/navigation/web-target";
+import { checkUpdate, type Update } from "../core/update-policy";
 
 async function fetchPolicy(controller: AbortController, installed: string) {
   const timeout = setTimeout(() => controller.abort(), 5000);

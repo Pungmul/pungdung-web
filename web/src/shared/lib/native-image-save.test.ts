@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createImageSaver } from "../../../../native/src/media/image-save";
+import { createImageSaver } from "../../../../native/src/core/media/image-save";
 
 const photo = "https://pungmul-s3-bucket.s3.ap-northeast-2.amazonaws.com/posts/image.jpg";
 const allowed = { granted: true, canAskAgain: false };

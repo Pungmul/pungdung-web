@@ -1,8 +1,8 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { useTabPreload } from "../../../../native/src/navigation/tab-preload";
-import { session } from "../../../../native/src/session";
+import { useTabPreload } from "../../../../native/src/core/navigation/tab-preload";
+import { session } from "../../../../native/src/core/session";
 
 // 네이티브 훅을 웹 테스트 렌더러와 같은 React로 실행한다.
 vi.mock("../../../../native/node_modules/react", () => import("react"));

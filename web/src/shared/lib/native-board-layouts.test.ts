@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { boardLayouts } from "../../../../native/src/navigation/board-layouts";
+import { boardLayouts } from "../../../../native/src/core/bridge/board-layouts";
 
 const layouts = {
   width: 402, dark: false,

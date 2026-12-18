@@ -1,7 +1,7 @@
 import type { ToastItem } from "@pungdung/bridge-contract";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createToastStore } from "../../../../native/src/toast";
+import { createToastStore } from "../../../../native/src/shared/toast/toast-store";
 
 const toast = (id: string, duration = 0): ToastItem => ({ id, message: id, type: "info", duration });
 

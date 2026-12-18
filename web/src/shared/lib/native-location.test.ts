@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createLocationManager } from "../../../../native/src/location-manager";
+import { createLocationManager } from "../../../../native/src/permission/location/location-manager";
 
 const gps = {
   hasServicesEnabledAsync: vi.fn(),

@@ -1,4 +1,4 @@
-import { isChatRoomTarget, normalizeIncomingLink, tabRouteForTarget } from "../navigation/web-target";
+import { isChatRoomTarget, normalizeIncomingLink, tabRouteForTarget } from "../core/navigation/web-target";
 
 export function redirectSystemPath({ path }: { path: string; initial: boolean }) {
   const target = normalizeIncomingLink(path);
