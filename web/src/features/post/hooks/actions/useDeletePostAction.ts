@@ -30,10 +30,10 @@ export function useDeletePostAction() {
         queryKey: postQueries.detailKey(variables.postId),
         refetchType: "all",
       });
-      router.back();
       Toast.show({
         message: "게시글이 삭제되었습니다.",
       });
+      await router.back();
     },
     onError: (error: Error) => {
       Alert.alert({

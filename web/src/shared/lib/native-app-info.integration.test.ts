@@ -33,6 +33,18 @@ describe("실제 웹뷰 브리지 연결", () => {
     await expect(result).resolves.toBe("done");
   });
 
+  it("실제 브리지가 응답을 받지 못하면 제한 시간에 이동 실패를 반환한다", async () => {
+    vi.useFakeTimers();
+    Reflect.set(window, "__bridgeMethods__", ["openUrl"]);
+    const postMessage = vi.fn();
+    vi.stubGlobal("ReactNativeWebView", { postMessage });
+    const { openNativeUrl } = await import("./native-app-info");
+    const result = openNativeUrl("/board/main");
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(result).resolves.toBe("failed");
+    expect(postMessage.mock.calls.filter(([value]) => JSON.parse(value).type === "bridge")).toHaveLength(1);
+  });
+
   it("준비된 브리지로 이동, 교체와 뒤로 가기를 요청한다", async () => {
     const requests: { method: string; args: unknown[] }[] = [];
     Reflect.set(window, "__bridgeMethods__", ["openUrl", "replaceUrl", "goBack"]);

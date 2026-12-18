@@ -83,7 +83,7 @@ export const useEditProfileSubmit = ({
           type: "success",
           duration: 3000,
         });
-        router.back();
+        await router.back();
       },
       onError: (error) => {
         Toast.show({

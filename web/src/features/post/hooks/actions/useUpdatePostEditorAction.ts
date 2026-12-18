@@ -63,7 +63,7 @@ export function useUpdatePostEditorAction({
 
         reset();
         onBeforeLeave?.();
-        router.back();
+        await router.back();
       } catch {
         alert("게시물 수정에 실패했습니다.");
       } finally {

@@ -3,29 +3,41 @@
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 
-import { goBackInNative, openNativeUrl, replaceNativeUrl } from "./native-app-info";
+import { Alert } from "@/shared/store/alertStore";
+
+import { goBackInNative, type NativeNavigationResult, openNativeUrl, replaceNativeUrl } from "./native-app-info";
 import { getRuntimeEnvironment } from "./view/isWebViewUserAgent";
+
+type NavigationResult = Exclude<NativeNavigationResult, "unavailable">;
+type WebRouter = ReturnType<typeof useRouter>;
+
+async function navigate(
+  request: () => Promise<NativeNavigationResult>,
+  fallback: () => void
+): Promise<NavigationResult> {
+  const result = getRuntimeEnvironment() === "webview" ? await request() : "unavailable";
+  if (result === "unavailable") {
+    fallback();
+    return "done";
+  }
+  if (result === "failed") {
+    // 응답만 유실됐을 수도 있어 웹에서 같은 이동을 반복하지 않는다.
+    Alert.alert({
+      title: "화면 이동을 확인하지 못했어요",
+      message: "화면이 그대로라면 다시 시도해 주세요.",
+    });
+  }
+  return result;
+}
 
 export function useScreenRouter() {
   const router = useRouter();
-  return useMemo(() => {
-    function navigate(method: "push" | "replace", ...args: Parameters<typeof router.push>) {
-      if (getRuntimeEnvironment() !== "webview") return router[method](...args);
-      const open = method === "replace" ? replaceNativeUrl : openNativeUrl;
-      void open(args[0]).then((result) => {
-        if (result === "unavailable") router[method](...args);
-      });
-    }
-
-    return {
-      push: (...args: Parameters<typeof router.push>) => navigate("push", ...args),
-      replace: (...args: Parameters<typeof router.replace>) => navigate("replace", ...args),
-      back(fallback = () => router.back()) {
-        if (getRuntimeEnvironment() !== "webview") return fallback();
-        void goBackInNative().then((result) => {
-          if (result === "unavailable") fallback();
-        });
-      },
-    };
-  }, [router]);
+  return useMemo(() => ({
+    push: (...args: Parameters<typeof router.push>) =>
+      navigate(() => openNativeUrl(args[0]), () => router.push(...args)),
+    replace: (...args: Parameters<typeof router.replace>) =>
+      navigate(() => replaceNativeUrl(args[0]), () => router.replace(...args)),
+    back: (fallback: (web: WebRouter) => void = (web) => web.back()) =>
+      navigate(goBackInNative, () => fallback(router)),
+  }), [router]);
 }

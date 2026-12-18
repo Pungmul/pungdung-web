@@ -1,14 +1,13 @@
 "use client";
-import { useRouter } from "next/navigation";
 
 import Button from "@/shared/components/buttons/Button";
-import { replaceNativeUrl } from "@/shared/lib/native-app-info";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 export function ChatLoadFailFallback() {
-  const router = useRouter();
+  const router = useScreenRouter();
   const handleBackToInbox = async () => {
     const href = "/chats/r/inbox";
-    if (await replaceNativeUrl(href) === "unavailable") router.replace(href);
+    await router.replace(href);
   };
   return (
     <div className="flex flex-col items-center justify-center h-full">

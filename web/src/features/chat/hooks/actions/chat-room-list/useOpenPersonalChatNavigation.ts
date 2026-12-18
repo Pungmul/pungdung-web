@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useRouter } from "next/navigation";
 
-import { openNativeUrl } from "@/shared/lib/native-app-info";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 import { Toast } from "@/shared/store";
 
 import { createPersonalChatRoom } from "../../../api";
@@ -15,7 +14,7 @@ type OpenPersonalChatOptions = {
 
 /** 1:1 채팅방 생성 후 `/chats/r/...` 로 이동 — 프로필 모달·친구 목록 등에서 공통 사용 */
 export function useOpenPersonalChatNavigation() {
-  const router = useRouter();
+  const router = useScreenRouter();
   const [isPending, setPending] = useState(false);
 
   const openPersonalChat = useCallback(
@@ -25,7 +24,7 @@ export function useOpenPersonalChatNavigation() {
         const res = await createPersonalChatRoom({ receiverName });
         options?.onBeforeNavigate?.();
         const href = `/chats/r/${res.roomUUID}`;
-        if (await openNativeUrl(href) === "unavailable") router.push(href);
+        await router.push(href);
       } catch (e) {
         Toast.show({
           message:

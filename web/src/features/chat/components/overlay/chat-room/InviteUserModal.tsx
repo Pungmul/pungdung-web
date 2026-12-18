@@ -1,7 +1,6 @@
 "use client";
 import { useCallback, useState } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -15,7 +14,7 @@ import {
 import { User } from "@/features/user";
 
 import { Button, Modal, Spinner, Toast } from "@/shared";
-import { replaceNativeUrl } from "@/shared/lib/native-app-info";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { createMultiChatRoom } from "../../../api";
 import { chatMutationOptions, chatQueries } from "../../../queries";
@@ -38,7 +37,7 @@ export default function InviteUserModal({
   isGroupRoom,
   myUsername,
 }: InviteUserModalProps) {
-  const router = useRouter();
+  const router = useScreenRouter();
   const { data: friends, isLoading } = useQuery(friendQueries.loadMyFriends());
   const { mutate: inviteUser, isPending } = useMutation(
     chatMutationOptions.inviteUser(),
@@ -95,7 +94,7 @@ export default function InviteUserModal({
             queryKey: chatQueries.roomList().queryKey,
           });
           const href = `/chats/r/${roomUUID}`;
-          if (await replaceNativeUrl(href) === "unavailable") router.replace(href);
+          await router.replace(href);
         } catch (e) {
           Toast.show({
             message:

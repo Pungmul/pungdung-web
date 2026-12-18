@@ -14,7 +14,7 @@ export function useBoardHeaderMeta(
   const boardInfo = useBoardHeaderInfo(boardID, initialBoardInfo);
 
   const goToBoardMain = () => {
-    router.back(() => router.replace("/board/main", { scroll: false }));
+    return router.back((web) => web.replace("/board/main", { scroll: false }));
   };
 
   return { boardInfo, goToBoardMain };

@@ -54,7 +54,10 @@ export function AddressModal({ address, modalRef }: AddressModalProps) {
       kind: "map", destination: { provider, title: mapTitle, latitude, longitude },
     });
     if (result === "done") return;
-    if (result === "unavailable" && await openNativeUrl(href) === "done") return;
+    if (result === "unavailable") {
+      const opened = await openNativeUrl(href);
+      if (opened === "done" || opened === "inactive") return;
+    }
     Toast.show({ type: "error", message: "지도를 열지 못했어요." });
   }
 

@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback } from "react";
-import { useRouter } from "next/navigation";
 
 import {
   motion,
@@ -11,7 +10,7 @@ import {
 
 import { BottomFixedButton, Header } from "@/shared";
 import { useNativeModal } from "@/shared/hooks/useNativeModal";
-import { openNativeUrl } from "@/shared/lib/native-app-info";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import {
   GESTURE_THRESHOLD,
@@ -38,7 +37,7 @@ export function ParticipationDetailOverlay({
   onClose,
 }: ParticipationDetailOverlayProps) {
   useNativeModal(true, onClose);
-  const router = useRouter();
+  const router = useScreenRouter();
   const dragControls = useDragControls();
   const meeting = participationData.lightningMeeting;
   const { organizerId } = meeting;
@@ -62,9 +61,7 @@ export function ParticipationDetailOverlay({
   const handleMoveToChat = useCallback(() => {
     if (!chatRoomUUID) return;
     const href = `/chats/r/${chatRoomUUID}`;
-    void openNativeUrl(href).then((result) => {
-      if (result === "unavailable") router.push(href);
-    });
+    return router.push(href);
   }, [router, chatRoomUUID]);
 
   const handleDragEnd = (

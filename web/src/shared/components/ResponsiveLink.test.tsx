@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AlertModal } from "@/shared/components/ui/AlertModal";
 import { useScreenRouter } from "@/shared/lib/useScreenRouter";
+import { alertStore } from "@/shared/store/alertStore";
 
 import { WebViewLink } from "./ResponsiveLink";
 
@@ -20,6 +22,7 @@ describe("화면 이동 브리지", () => {
   });
   afterEach(() => {
     cleanup();
+    alertStore.getState().close();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
   });
@@ -46,6 +49,76 @@ describe("화면 이동 브리지", () => {
     fireEvent.click(screen.getByRole("link"));
     expect(native.replaceNativeUrl).toHaveBeenCalledWith("/board/d/1?from=home#reply");
     expect(web.replace).not.toHaveBeenCalled();
+  });
+
+  it.each(["push", "replace", "back"] as const)("%s 요청은 브리지 응답을 받은 뒤에만 완료된다", async (method) => {
+    let respond!: () => void;
+    const reply = new Promise<string>((resolve) => { respond = () => resolve("done"); });
+    const request = { push: native.openNativeUrl, replace: native.replaceNativeUrl, back: native.goBackInNative }[method];
+    request.mockReturnValueOnce(reply);
+    const { result } = renderHook(useScreenRouter);
+    const navigation = method === "back" ? result.current.back() : result.current[method]("/home");
+    const complete = vi.fn();
+    void navigation.then(complete);
+    await Promise.resolve();
+    expect(complete).not.toHaveBeenCalled();
+    respond();
+    await expect(navigation).resolves.toBe("done");
+    expect(complete).toHaveBeenCalledOnce();
+    expect(web[method]).not.toHaveBeenCalled();
+  });
+
+  it("응답을 기다리는 동안 같은 링크를 다시 눌러도 한 번만 요청한다", async () => {
+    let respond!: () => void;
+    native.openNativeUrl.mockReturnValueOnce(new Promise((resolve) => { respond = () => resolve("done"); }));
+    render(<WebViewLink href="/board/d/1">글</WebViewLink>);
+    const link = screen.getByRole("link");
+    fireEvent.click(link);
+    fireEvent.click(link);
+    expect(native.openNativeUrl).toHaveBeenCalledOnce();
+    respond();
+    await waitFor(() => expect(link.hasAttribute("aria-busy")).toBe(false));
+  });
+
+  it.each(["push", "replace", "back"] as const)("%s 실패 시 오류를 안내하고 웹에서 같은 이동을 반복하지 않는다", async (method) => {
+    const request = { push: native.openNativeUrl, replace: native.replaceNativeUrl, back: native.goBackInNative }[method];
+    request.mockResolvedValueOnce("failed");
+    const { result } = renderHook(useScreenRouter);
+    const navigation = method === "back" ? result.current.back() : result.current[method]("/home");
+    await expect(navigation).resolves.toBe("failed");
+    expect(alertStore.getState().isOpen).toBe(true);
+    expect(web[method]).not.toHaveBeenCalled();
+  });
+
+  it("이동 실패 안내를 닫고 링크를 다시 누르면 새 요청을 보낸다", async () => {
+    native.openNativeUrl.mockResolvedValueOnce("failed").mockResolvedValueOnce("done");
+    render(<><WebViewLink href="/board/1">게시판</WebViewLink><AlertModal /></>);
+    const link = screen.getByRole("link");
+    fireEvent.click(link);
+    await screen.findByText("화면 이동을 확인하지 못했어요");
+    expect(native.openNativeUrl).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "확인" }));
+    fireEvent.click(link);
+    await waitFor(() => expect(link.hasAttribute("aria-busy")).toBe(false));
+    expect(native.openNativeUrl).toHaveBeenCalledTimes(2);
+    expect(web.push).not.toHaveBeenCalled();
+    expect(alertStore.getState().isOpen).toBe(false);
+  });
+
+  it("네이티브 스택이 비면 브리지를 다시 호출하지 않고 웹에서만 목록으로 이동한다", async () => {
+    native.goBackInNative.mockResolvedValueOnce("unavailable");
+    const { result } = renderHook(useScreenRouter);
+    await expect(result.current.back((router) => router.replace("/board/main"))).resolves.toBe("done");
+    expect(native.replaceNativeUrl).not.toHaveBeenCalled();
+    expect(web.replace).toHaveBeenCalledExactlyOnceWith("/board/main");
+  });
+
+  it("이미 떠난 화면의 요청은 새 화면에 오류나 이동을 남기지 않는다", async () => {
+    native.goBackInNative.mockResolvedValueOnce("inactive");
+    const { result } = renderHook(useScreenRouter);
+    await expect(result.current.back()).resolves.toBe("inactive");
+    expect(alertStore.getState().isOpen).toBe(false);
+    expect(web.back).not.toHaveBeenCalled();
   });
 
   it("이전 앱이 지원하지 않는 이동은 웹으로 한 번만 처리한다", async () => {

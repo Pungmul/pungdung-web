@@ -1,6 +1,6 @@
 "use client";
 
-import { CSSProperties } from "react";
+import { type CSSProperties, useState } from "react";
 import Link, { LinkProps } from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -50,6 +50,7 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
   ...props
 }) => {
   const screen = useScreenRouter();
+  const [navigating, setNavigating] = useState(false);
   const router = useRouter();
   const { draggable = false, ...linkRest } = props;
 
@@ -66,13 +67,20 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
       className={className}
       style={style}
       draggable={draggable}
-      onClick={(event) => {
+      aria-busy={navigating || undefined}
+      onClick={async (event) => {
         onClick?.(event);
         if (event.defaultPrevented || getRuntimeEnvironment() !== "webview" ||
             event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
         event.preventDefault();
+        if (navigating) return;
         const navigate = replace ? screen.replace : screen.push;
-        navigate(resolvedHref, props.scroll === undefined ? undefined : { scroll: props.scroll });
+        setNavigating(true);
+        try {
+          await navigate(resolvedHref, props.scroll === undefined ? undefined : { scroll: props.scroll });
+        } finally {
+          setNavigating(false);
+        }
       }}
       onMouseEnter={(e) => {
         prefetchOnIntent();

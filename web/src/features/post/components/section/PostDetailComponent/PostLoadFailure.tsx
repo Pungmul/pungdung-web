@@ -12,8 +12,7 @@ export function PostLoadFailure({ onRetry }: { onRetry: () => void }) {
   useEffect(() => {
     if (dialog !== "confirmed") return;
     // 앱의 모달 닫힘 신호가 먼저 전달된 뒤에 화면을 닫는다.
-    const fallback = window.history.length > 1 ? undefined : () => router.replace("/board/main");
-    router.back(fallback);
+    void router.back(window.history.length > 1 ? undefined : (web) => web.replace("/board/main"));
   }, [dialog, router]);
 
   if (dialog === "open") {

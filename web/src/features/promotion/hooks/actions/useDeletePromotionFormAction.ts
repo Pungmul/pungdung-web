@@ -51,7 +51,7 @@ export function useDeletePromotionFormAction() {
                 queryKey: promotionQueries.list().queryKey,
               });
               beforeNavigate?.();
-              router.replace(MY_PROMOTION_FORM_LIST_HREF);
+              await router.replace(MY_PROMOTION_FORM_LIST_HREF);
               Toast.show({
                 message: "공연이 삭제되었습니다.",
               });

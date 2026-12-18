@@ -1,12 +1,11 @@
 "use client";
 
 import { useCallback } from "react";
-import { useRouter } from "next/navigation";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Alert } from "@/shared";
-import { replaceNativeUrl } from "@/shared/lib/native-app-info";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { chatMutationOptions, chatQueries } from "../../../queries";
 import { removeChatRoomFromList } from "../../../services";
@@ -29,7 +28,7 @@ export const useExitChatRoom = ({
   roomId,
   redirectPath = "/chats/r/inbox",
 }: UseExitChatRoomOptions) => {
-  const router = useRouter();
+  const router = useScreenRouter();
   const queryClient = useQueryClient();
   const exitChatMutation = useMutation(chatMutationOptions.exitChat());
 
@@ -55,7 +54,7 @@ export const useExitChatRoom = ({
             (old: ChatRoomListItem[] | undefined) =>
               old ? removeChatRoomFromList(old, roomId) : []
           );
-          if (await replaceNativeUrl(redirectPath) === "unavailable") router.replace(redirectPath);
+          await router.replace(redirectPath);
         } catch {
           Alert.alert({
             title: "채팅방 나가기 실패",

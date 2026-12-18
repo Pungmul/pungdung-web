@@ -23,7 +23,7 @@ export function usePromotionResponseCancelFlow(responseId: string) {
       await queryClient.invalidateQueries({
         queryKey: promotionQueries.upcomingList().queryKey,
       });
-      router.replace(`/board/promote/upcoming`);
+      await router.replace(`/board/promote/upcoming`);
     },
     onError: (error: unknown) => {
       Alert.alert({

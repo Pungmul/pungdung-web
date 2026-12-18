@@ -6,11 +6,10 @@ import {
   useContext,
   useRef,
 } from "react";
-import { useRouter } from "next/navigation";
 
 import { useStore } from "zustand/react";
 
-import { openNativeUrl } from "@/shared/lib/native-app-info";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import {
   createSelectFriendModalStore,
@@ -49,7 +48,7 @@ export function useSelectFriendModalStore<T>(
 }
 
 export const SelectFriendModal = () => {
-  const router = useRouter();
+  const router = useScreenRouter();
   const { createChatRoomFromFriendEmails, isPending } =
     useCreateChatRoomFromFriendEmails();
   const closeModal = useSelectFriendModalStore((s) => s.closeModal);
@@ -60,7 +59,7 @@ export const SelectFriendModal = () => {
     if (roomUUID) {
       closeModal();
       const href = `/chats/r/${roomUUID}`;
-      if (await openNativeUrl(href) === "unavailable") router.push(href);
+      await router.push(href);
     }
   };
 

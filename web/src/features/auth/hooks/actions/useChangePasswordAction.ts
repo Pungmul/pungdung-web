@@ -26,7 +26,7 @@ export function useChangePasswordAction() {
         onSuccess: async () => {
           await queryClient.invalidateQueries(authQueries.passwordInfo());
           alert("비밀번호가 변경되었습니다.");
-          router.replace("/my-page");
+          await router.replace("/my-page");
         },
         onError: (error) => {
           console.error(error);

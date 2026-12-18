@@ -1,13 +1,11 @@
 "use client";
 
 import { useEffect, useMemo,useState } from "react";
-import { useRouter } from "next/navigation";
 
 import { throttle } from "lodash";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 
-import { goBackInNative } from "@/shared/lib/native-app-info";
-import { useView } from "@/shared/lib/view/view-store-provider";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 export function Header({
   title,
@@ -24,8 +22,7 @@ export function Header({
   className?: string;
   bottomGradientOffsetPx?: number;
 }) {
-  const view = useView();
-  const router = useRouter();
+  const router = useScreenRouter();
   const [isSticky, setIsSticky] = useState(false);
 
   useEffect(() => {
@@ -72,24 +69,14 @@ export function Header({
         type="button"
         aria-label="뒤로 가기"
         className="absolute left-[20px] z-10 flex size-8 items-center justify-center self-center"
-        onClick={() => {
-          if (onLeftClick) {
-            onLeftClick();
-          } else {
-            if (view === "webview") {
-              void goBackInNative().then((result) => {
-                if (result === "unavailable") router.back();
-              });
-            } else router.back();
-          }
-        }}
+        onClick={() => (onLeftClick ? onLeftClick() : router.back())}
       >
         <span className="flex size-7 items-center justify-center" aria-hidden>
           <XMarkIcon className="size-full" />
         </span>
       </button>
     ),
-    [onLeftClick, view, router]
+    [onLeftClick, router]
   );
 
   return (

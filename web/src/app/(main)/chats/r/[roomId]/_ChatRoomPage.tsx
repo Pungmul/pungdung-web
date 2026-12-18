@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { use } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -23,7 +23,7 @@ import { myPageQueries } from "@/features/my-page";
 
 import { Conditional } from "@/shared";
 import { useBodyScrollLock, useViewportHeightVar } from "@/shared/hooks";
-import { goBackInNative } from "@/shared/lib/native-app-info";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { ChatRoomMainScreen } from "./_ChatRoomMainScreen";
 import { ChatRoomSettingScreen } from "./_ChatRoomSettingScreen";
@@ -38,7 +38,7 @@ type ChatRoomPageProps = {
 
 export function ChatRoomPage({ decodedUsernamePromise }: ChatRoomPageProps) {
   const { roomId } = useParams();
-  const router = useRouter();
+  const router = useScreenRouter();
   const decodedUsername = use(decodedUsernamePromise);
   const { data: myInfo } = useQuery(myPageQueries.info());
   const myUsername =
@@ -128,11 +128,7 @@ export function ChatRoomPage({ decodedUsernamePromise }: ChatRoomPageProps) {
               userImageMap={userImageMap}
               userNameMap={userNameMap}
               isGroupRoom={chatRoomData?.chatRoomInfo.group ?? false}
-              onBack={() => {
-                void goBackInNative().then((result) => {
-                  if (result === "unavailable") router.push("/chats/r/inbox");
-                });
-              }}
+              onBack={() => router.back((web) => web.push("/chats/r/inbox"))}
               onExitChat={exitChatRoom}
               onOpenSettings={() => setActiveScreen("settings")}
               timelineMessagesRef={timelineMessagesRef}

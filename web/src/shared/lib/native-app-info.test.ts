@@ -208,10 +208,31 @@ describe("네이티브 화면 이동", () => {
     window.__pungdungActivation = 7;
     const opening = openNativeUrl("/home");
     window.__pungdungActivation = 8;
-    expect(await opening).toBe("failed");
+    expect(await opening).toBe("inactive");
     expect(bridge.openUrl).not.toHaveBeenCalled();
     expect(await openNativeUrl("/home")).toBe("done");
     expect(bridge.openUrl).toHaveBeenCalledWith("/home", 8);
+  });
+
+  it("브리지 준비 시간이 지나면 미지원과 구분하고 웹으로 다시 보내지 않는다", async () => {
+    vi.useFakeTimers();
+    window.ReactNativeWebView = { postMessage: vi.fn() };
+    bridge.isWebViewBridgeAvailable = false;
+    const result = replaceNativeUrl("/board/main");
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(result).resolves.toBe("failed");
+    expect(bridge.replaceUrl).not.toHaveBeenCalled();
+  });
+
+  it("뒤로 가기 응답이 늦어 화면이 바뀌면 기존 화면의 대체 이동을 취소한다", async () => {
+    window.ReactNativeWebView = { postMessage: vi.fn() };
+    window.__pungdungActivation = 1;
+    bridge.isNativeMethodAvailable.mockReturnValue(true);
+    bridge.goBack.mockImplementationOnce(async () => {
+      window.__pungdungActivation = 2;
+      return false;
+    });
+    await expect(goBackInNative()).resolves.toBe("inactive");
   });
 
   it("앱에서 URL을 열 때 네이티브 브리지를 호출한다", async () => {
