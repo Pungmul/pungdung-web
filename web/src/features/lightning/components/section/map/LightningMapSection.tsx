@@ -18,6 +18,7 @@ import {
   useMapMoveToLightningIndexRef,
   useMapPanToCurrentLocationRef,
 } from "../../../hooks/view-model";
+import { moveToMyLocation } from "../../../lib/move-to-my-location";
 import type { LightningBottomSheetRefType, LightningMeeting } from "../../../types";
 
 type LightningMapSectionProps = {
@@ -94,7 +95,7 @@ export function LightningMapSection(props: LightningMapSectionProps) {
             type="button"
             aria-label="내 위치로 이동"
             className="hidden md:flex absolute w-[48px] h-[48px] items-center justify-center shadow-lg z-10 rounded-full bottom-[16px] bg-background right-[16px]"
-            onClick={panToCurrentLocation}
+            onClick={() => void moveToMyLocation(panToCurrentLocation)}
           >
             <span className="flex size-6 items-center justify-center" aria-hidden>
               <GPSOutline className="size-full text-grey-700" />

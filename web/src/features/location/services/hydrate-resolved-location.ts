@@ -24,7 +24,7 @@ async function applyFallbackIfUnresolved(schoolKeyword: string | null) {
     .setResolvedLocation(resolved.location, resolved.source, resolved.label);
 }
 
-let hydrateInFlight: Promise<boolean> | null = null;
+let hydrateInFlight: { activation: number | undefined; promise: Promise<boolean> } | null = null;
 
 function keepResolvedOrServerLocation(serverLocation: LocationType | null) {
   if (hasResolvedLocation()) {
@@ -47,11 +47,13 @@ async function hydrateResolvedLocationOnce(
   serverLocation: LocationType | null
 ) {
   if (hasRecentGpsPosition()) return true;
+  const activation = window.__pungdungActivation;
   const initialLocation = locationStore.getState().currentLocation;
   try {
     await locationStore.getState().requestGpsPosition(false);
     return true;
   } catch {
+    if (activation !== window.__pungdungActivation) return false;
     // GPS 실패 시 서버 좌표, 없으면 학교/서울역
   }
 
@@ -67,15 +69,12 @@ export async function hydrateResolvedLocation(
   schoolKeyword: string | null,
   serverLocation: LocationType | null = null
 ) {
-  if (hydrateInFlight) {
-    return hydrateInFlight;
-  }
+  const activation = window.__pungdungActivation;
+  if (hydrateInFlight && hydrateInFlight.activation === activation) return hydrateInFlight.promise;
 
-  hydrateInFlight = hydrateResolvedLocationOnce(
-    schoolKeyword,
-    serverLocation
-  ).finally(() => {
-    hydrateInFlight = null;
+  const promise = hydrateResolvedLocationOnce(schoolKeyword, serverLocation).finally(() => {
+    if (hydrateInFlight?.promise === promise) hydrateInFlight = null;
   });
-  return hydrateInFlight;
+  hydrateInFlight = { activation, promise };
+  return promise;
 }

@@ -4,6 +4,8 @@ import { useEffect } from "react";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
+
 import { clubQueries } from "@/features/club";
 import {
   hydrateResolvedLocation,
@@ -32,15 +34,25 @@ export const useSyncUserLocation = () => {
     }
 
     const serverLocation = isFiniteLatLng(serverUserLocation) ? serverUserLocation : null;
-    void hydrateResolvedLocation(schoolKeyword, serverLocation)
-      .then(async (hasGps) => {
-        if (!hasGps || !isSuccess) return;
+    async function syncLocation() {
+      const activation = window.__pungdungActivation;
+      // 사전 로딩된 탭은 실제로 보일 때부터 위치를 조회한다.
+      if (activation === 0) return;
+      try {
+        const hasGps = await hydrateResolvedLocation(schoolKeyword, serverLocation);
+        if (!hasGps || !isSuccess || activation !== window.__pungdungActivation) return;
         const result = await syncResolvedLocationToServer(serverLocation);
         if (result === "written") {
           void queryClient.invalidateQueries({ queryKey: locationQueryKeys.user(), refetchType: "none" });
         }
-      })
-      .catch((error: unknown) => console.error("위치 동기화 실패:", error));
+      } catch (error) {
+        console.error("위치 동기화 실패:", error);
+      }
+    }
+
+    void syncLocation();
+    window.addEventListener(APP_ACTIVE_EVENT, syncLocation);
+    return () => window.removeEventListener(APP_ACTIVE_EVENT, syncLocation);
   }, [
     fallbackReady,
     queryClient,

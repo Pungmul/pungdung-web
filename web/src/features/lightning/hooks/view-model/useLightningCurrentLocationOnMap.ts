@@ -29,11 +29,12 @@ export const useLightningCurrentLocationOnMap = ({
 
   const [isLocationLoaded, setIsLocationLoaded] = useState(false);
   const GPSmarkerRef = useRef<kakao.maps.Marker | null>(null);
+  const markerActivation = useRef<number | undefined>(undefined);
 
   const panToCurrentLocation = useCallback(() => {
-    const location = currentLocation ?? MAP_LOCATION_FALLBACK;
+    const location = locationStore.getState().currentLocation ?? MAP_LOCATION_FALLBACK;
     panToCenter(location);
-  }, [currentLocation, panToCenter]);
+  }, [panToCenter]);
 
   const syncCurrentLocationMarker = useCallback(() => {
     if (!isMapReady || !mapRef.current) return;
@@ -42,14 +43,17 @@ export const useLightningCurrentLocationOnMap = ({
       GPSmarkerRef.current = null;
       panToCurrentLocation();
     } else {
+      const activation = window.__pungdungActivation;
+      const shouldCenter = !GPSmarkerRef.current || markerActivation.current !== activation;
       if (!GPSmarkerRef.current) {
         GPSmarkerRef.current = createGPSMarker({ locationPoint: currentLocation }).marker;
-        panToCurrentLocation();
       } else {
         GPSmarkerRef.current.setPosition(
           new window.kakao.maps.LatLng(currentLocation.latitude, currentLocation.longitude)
         );
       }
+      markerActivation.current = activation;
+      if (shouldCenter) panToCurrentLocation();
       GPSmarkerRef.current.setMap(mapRef.current);
     }
     setIsLocationLoaded(true);

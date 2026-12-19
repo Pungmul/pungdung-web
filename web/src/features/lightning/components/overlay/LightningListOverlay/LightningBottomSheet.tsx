@@ -21,6 +21,7 @@ import {
   MEDIUM_LEVEL_VISIBLE_HEIGHT,
 } from "../../../constants";
 import { getElementTranslateY } from "../../../lib/get-element-translate-y";
+import { moveToMyLocation } from "../../../lib/move-to-my-location";
 import { resolveNearestBottomSheetLevel } from "../../../lib/resolve-nearest-bottom-sheet-level";
 import type { LightningBottomSheetRefType } from "../../../types";
 import { LightningNearbyTitle } from "../../section/nearby/LightningNearbyTitle";
@@ -234,7 +235,9 @@ export function LightningBottomSheet({
           type="button"
           aria-label="내 위치로 이동"
           className="flex size-12 flex-col items-center justify-center rounded-full bg-background shadow-lg"
-          onClick={() => mapPanToCurrentRef.current?.()}
+          onClick={() => {
+            if (mapPanToCurrentRef.current) void moveToMyLocation(mapPanToCurrentRef.current);
+          }}
         >
           <span className="flex size-8 items-center justify-center" aria-hidden>
             <GPSOutline className="size-full text-grey-700 stroke-[2px]" />

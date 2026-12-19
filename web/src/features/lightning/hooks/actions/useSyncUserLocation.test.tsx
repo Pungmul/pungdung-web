@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,6 +32,49 @@ describe("번개 탭 첫 진입 위치 복원", () => {
     cleanup();
     vi.unstubAllGlobals();
     delete window.__pungdungActivation;
+  });
+
+  it("사전 로딩한 탭을 나중에 열어도 그 화면의 GPS를 조회하고 다시 활성화되면 새 좌표를 받는다", async () => {
+    window.__pungdungActivation = 0;
+    const fetchLocation = vi.fn(async () =>
+      Response.json({ code: "OK", message: "OK", isSuccess: true, response: position })
+    );
+    vi.stubGlobal("fetch", fetchLocation);
+    const client = new QueryClient();
+    renderHook(useSyncUserLocation, {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(bridge.getCurrentLocation).not.toHaveBeenCalled();
+
+    window.__pungdungActivation = 8;
+    window.dispatchEvent(new Event(APP_ACTIVE_EVENT));
+    await waitFor(() => expect(locationStore.getState().locationSource).toBe("gps"));
+    const next = { ...position, latitude: 37.5573 };
+    bridge.getCurrentLocation.mockResolvedValueOnce({ ok: true, position: next });
+    window.__pungdungActivation = 9;
+    window.dispatchEvent(new Event(APP_ACTIVE_EVENT));
+    await waitFor(() => expect(locationStore.getState().currentLocation).toEqual(next));
+    expect(bridge.getCurrentLocation.mock.calls).toEqual([[8], [9]]);
+    expect(bridge.requestLocationPermission).not.toHaveBeenCalled();
+  });
+
+  it("이전 탭의 응답을 기다리는 중에 다시 진입해도 새 요청을 막거나 새 좌표를 지우지 않는다", async () => {
+    let finish!: (result: { ok: boolean; position: typeof position }) => void;
+    bridge.getCurrentLocation.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    vi.stubGlobal("fetch", async () => Response.json({ code: "OK", message: "OK", isSuccess: true, response: position }));
+    const client = new QueryClient();
+    renderHook(useSyncUserLocation, {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(bridge.getCurrentLocation).toHaveBeenCalledWith(7));
+    window.__pungdungActivation = 10;
+    window.dispatchEvent(new Event(APP_ACTIVE_EVENT));
+    await waitFor(() => expect(locationStore.getState().locationSource).toBe("gps"));
+    finish({ ok: true, position: { ...position, latitude: 37.55 } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(locationStore.getState().currentLocation).toEqual(position);
+    expect(locationStore.getState().error).toBeNull();
   });
 
   it.each([

@@ -5,11 +5,13 @@ import { hasGrantedGeolocationPermission } from "../lib";
 import { readPosition, watchLocation } from "../lib/location-provider";
 import type { LocationSource, LocationType } from "../types";
 
-let gpsRequest: Promise<LocationType> | null = null;
+let gpsRequest: { activation: number | undefined; promise: Promise<LocationType> } | null = null;
+let gpsActivation: number | undefined;
 let gpsResolvedAt = 0;
 
 export function hasRecentGpsPosition() {
-  return locationStore.getState().locationSource === "gps" && Date.now() - gpsResolvedAt < 5000;
+  return locationStore.getState().locationSource === "gps" &&
+    gpsActivation === window.__pungdungActivation && Date.now() - gpsResolvedAt < 5000;
 }
 
 export type LocationView = {
@@ -77,25 +79,30 @@ export const locationStore = create<LocationState>((set, get) => ({
   },
 
   requestGpsPosition: (requestPermission = true) => {
-    if (!gpsRequest) {
-      gpsRequest = readPosition(requestPermission)
-        .then((newLocation) => {
+    const activation = window.__pungdungActivation;
+    if (gpsRequest && gpsRequest.activation === activation) return gpsRequest.promise;
+
+    const promise = readPosition(requestPermission)
+      .then((newLocation) => {
+        if (gpsRequest?.promise === promise) {
+          gpsActivation = window.__pungdungActivation;
           gpsResolvedAt = Date.now();
           get().setResolvedLocation(newLocation, "gps", null);
-          return newLocation;
-        })
-        .catch((error: unknown) => {
-          if (error && typeof error === "object" && "code" in error) {
-            get().setError(error as LocationError);
-          }
-          throw error;
-        })
-        .finally(() => {
-          gpsRequest = null;
-        });
-    }
+        }
+        return newLocation;
+      })
+      .catch((error: unknown) => {
+        if (gpsRequest?.promise === promise && error && typeof error === "object" && "code" in error) {
+          get().setError(error as LocationError);
+        }
+        throw error;
+      })
+      .finally(() => {
+        if (gpsRequest?.promise === promise) gpsRequest = null;
+      });
 
-    return gpsRequest;
+    gpsRequest = { activation, promise };
+    return promise;
   },
 
   getCurrentPosition: async () => {
