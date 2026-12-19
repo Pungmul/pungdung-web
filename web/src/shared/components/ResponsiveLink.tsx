@@ -40,7 +40,7 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
   className,
   children,
   style,
-  prefetch = false,
+  prefetch,
   replace = false,
   onClick,
   onMouseEnter,
@@ -56,13 +56,14 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
 
   const resolvedHref = resolveHrefForBridge(href);
   const prefetchOnIntent = () => {
-    if (getRuntimeEnvironment() !== "webview") void router.prefetch(resolvedHref);
+    if (prefetch === false || getRuntimeEnvironment() === "webview") return;
+    void router.prefetch(resolvedHref);
   };
 
   return (
     <Link
       href={href}
-      prefetch={getRuntimeEnvironment() === "webview" ? false : prefetch}
+      prefetch={getRuntimeEnvironment() === "webview" || prefetch === undefined ? false : prefetch}
       replace={replace}
       className={className}
       style={style}

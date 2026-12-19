@@ -12,7 +12,7 @@ const native = vi.hoisted(() => ({
   replaceNativeUrl: vi.fn(),
   goBackInNative: vi.fn(),
 }));
-const web = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
+const web = vi.hoisted(() => ({ prefetch: vi.fn(), push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
 vi.mock("@/shared/lib/native-app-info", () => native);
 vi.mock("next/navigation", () => ({ useRouter: () => web }));
 
@@ -25,6 +25,25 @@ describe("화면 이동 브리지", () => {
     alertStore.getState().close();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+  });
+
+  it("사전 로딩을 끈 게시판 링크는 마우스를 올리거나 터치해도 미리 요청하지 않는다", () => {
+    vi.stubGlobal("navigator", { userAgent: "Mobile Safari" });
+    render(<WebViewLink href="/board/hot-post" prefetch={false}>인기 게시판</WebViewLink>);
+    const link = screen.getByRole("link");
+    fireEvent.mouseEnter(link);
+    fireEvent.touchStart(link);
+    expect(web.prefetch).not.toHaveBeenCalled();
+  });
+
+  it("기본 링크는 웹에서만 마우스를 올렸을 때 사전 로딩한다", () => {
+    render(<WebViewLink href="/board/1">자유 게시판</WebViewLink>);
+    const link = screen.getByRole("link");
+    fireEvent.mouseEnter(link);
+    expect(web.prefetch).not.toHaveBeenCalled();
+    vi.stubGlobal("navigator", { userAgent: "Mobile Safari" });
+    fireEvent.mouseEnter(link);
+    expect(web.prefetch).toHaveBeenCalledExactlyOnceWith("/board/1");
   });
 
   it("채팅 목록의 방 링크를 누르면 네이티브에 한 번만 push를 요청한다", async () => {
