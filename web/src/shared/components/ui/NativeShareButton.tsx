@@ -19,7 +19,6 @@ export function NativeShareButton({ kind, url, label, className }: Props) {
   const [supported, setSupported] = useState(false);
   const [presenting, setPresenting] = useState(false);
   useEffect(() => {
-    if (!window.ReactNativeWebView) return;
     let disposed = false;
     void getNativeAppInfo().then(result => {
       if (disposed || result.status !== "available") return;

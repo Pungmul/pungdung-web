@@ -14,7 +14,7 @@ vi.mock("@webview-bridge/web", () => ({ linkBridge: () => bridge }));
 
 async function prepare(version: number) {
   vi.stubGlobal("navigator", { userAgent: "Mobile PungdungApp" });
-  vi.stubGlobal("ReactNativeWebView", {});
+  vi.stubGlobal("ReactNativeWebView", { postMessage: vi.fn() });
   vi.stubGlobal("__pungdungActivation", 7);
   bridge.getAppInfo.mockResolvedValue({ bridgeVersion: version, capabilities: { toast: version >= 4 } });
   await getNativeAppInfo();

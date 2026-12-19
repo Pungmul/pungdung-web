@@ -50,6 +50,7 @@ describe("웹뷰와 웹의 테마 동기화", () => {
   });
 
   it("앱 저장 실패 시 웹 저장소로 우회하지 않고 다시 선택할 수 있다", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Mobile PungdungApp" });
     window.__pungdungTheme = { preference: "light", effectiveTheme: "light" };
     vi.mocked(setNativeThemePreference).mockResolvedValueOnce("failed").mockResolvedValueOnce("done");
     const { result } = renderHook(useThemePreference);
@@ -61,7 +62,9 @@ describe("웹뷰와 웹의 테마 동기화", () => {
     expect(localStorage.getItem("theme-preference")).toBe("light");
   });
 
-  it("웹과 PWA는 쿠키와 로컬 저장소에 선택한 테마를 기록한다", async () => {
+  it.each(["웹", "PWA", "외부 RN 브라우저"])("%s는 쿠키와 로컬 저장소에 선택한 테마를 기록한다", async (host) => {
+    vi.stubGlobal("navigator", { userAgent: "Mobile Safari", standalone: host === "PWA" });
+    if (host === "외부 RN 브라우저") vi.stubGlobal("ReactNativeWebView", { postMessage: vi.fn() });
     const { result } = renderHook(useThemePreference);
     await act(() => result.current.setPreference("dark"));
     expect(localStorage.getItem("theme-preference")).toBe("dark");

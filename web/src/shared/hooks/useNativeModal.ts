@@ -4,12 +4,14 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 
 import { APP_ACTIVE_EVENT, CLOSE_MODAL_EVENT, MODAL_CLOSED, MODAL_OPEN } from "@pungdung/bridge-contract";
 
+import { getNativePort } from "@/shared/lib/native-port";
+
 type Overlay = { close: () => void; image: boolean };
 const overlays: Overlay[] = [];
 
 function publish() {
   const top = overlays.at(-1);
-  window.ReactNativeWebView?.postMessage(top ? MODAL_OPEN(top.image) : MODAL_CLOSED);
+  getNativePort()?.postMessage(top ? MODAL_OPEN(top.image) : MODAL_CLOSED);
 }
 
 function closeTop() {
@@ -20,7 +22,7 @@ export function useNativeModal(open: boolean, onClose: () => void, image = false
   const close = useRef(onClose);
   useLayoutEffect(() => { close.current = onClose; }, [onClose]);
   useEffect(() => {
-    if (!open || !window.ReactNativeWebView?.postMessage) return;
+    if (!open || !getNativePort()) return;
     const overlay = { close: () => close.current(), image };
     overlays.push(overlay);
     if (overlays.length === 1) {

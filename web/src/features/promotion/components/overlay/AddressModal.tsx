@@ -4,6 +4,7 @@ import { type MouseEvent, useImperativeHandle, useState } from "react";
 
 import { Modal } from "@/shared";
 import { openNativeUrl, runDeviceAction } from "@/shared/lib/native-app-info";
+import { getNativePort } from "@/shared/lib/native-port";
 import { Toast } from "@/shared/store";
 import type { Address } from "@/shared/types";
 
@@ -46,7 +47,7 @@ export function AddressModal({ address, modalRef }: AddressModalProps) {
   async function openMap(event: MouseEvent<HTMLAnchorElement>, provider: "naver" | "kakao") {
     event.stopPropagation();
     handleClose();
-    if (!window.ReactNativeWebView || !address) return;
+    if (!address || !getNativePort()) return;
     event.preventDefault();
     const { href } = event.currentTarget;
     const { latitude, longitude } = address;

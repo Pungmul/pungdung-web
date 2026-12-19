@@ -1,6 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("실제 웹뷰 브리지 연결", () => {
+  beforeEach(() => {
+    vi.stubGlobal("navigator", { userAgent: "Mobile PungdungApp" });
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();

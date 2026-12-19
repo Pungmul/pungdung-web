@@ -15,6 +15,7 @@ import {
   type ThemePreference,
   writeThemePreferenceToClientPersistence,
 } from "@/shared/lib/theme-preference";
+import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
 
 export function useThemePreference() {
   const [preference, setPreferenceState] = useState<ThemePreference>("system");
@@ -43,7 +44,7 @@ export function useThemePreference() {
 
   async function setPreference(next: ThemePreference) {
     setSaveFailed(false);
-    if (getAppTheme() || "ReactNativeWebView" in window) {
+    if (getRuntimeEnvironment() === "webview") {
       setSaving(true);
       const result = await setNativeThemePreference(next, "change");
       setSaving(false);

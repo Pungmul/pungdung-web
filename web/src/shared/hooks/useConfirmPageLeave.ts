@@ -6,7 +6,6 @@ import { LEAVE_GUARD_OFF, LEAVE_GUARD_ON } from "@pungdung/bridge-contract";
 import { useNavigationGuard } from "next-navigation-guard";
 
 import { getNativePort } from "@/shared/lib/native-port";
-import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
 import { Alert } from "@/shared/store";
 
 export type ConfirmPageLeaveAlert = {
@@ -17,7 +16,6 @@ export type ConfirmPageLeaveAlert = {
 };
 
 function setAppLeaveGuard(enabled: boolean) {
-  if (getRuntimeEnvironment() !== "webview") return;
   const port = getNativePort();
   port?.postMessage(enabled ? LEAVE_GUARD_ON : LEAVE_GUARD_OFF);
 }

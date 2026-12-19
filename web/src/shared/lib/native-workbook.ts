@@ -1,9 +1,10 @@
 import { MAX_WORKBOOK_BYTES } from "@pungdung/bridge-contract";
 
 import { runDeviceAction } from "./native-app-info";
+import { getNativePort } from "./native-port";
 
 export async function exportNativeWorkbook(blob: Blob, name: string, activation?: number) {
-  if (!window.ReactNativeWebView) return false;
+  if (!getNativePort()) return false;
   if (blob.size > MAX_WORKBOOK_BYTES) throw new Error("앱 내보내기 용량을 초과했습니다.");
   const base64 = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();

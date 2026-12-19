@@ -19,6 +19,8 @@ import {
 } from "@pungdung/bridge-contract";
 import { linkBridge } from "@webview-bridge/web";
 
+import { getNativePort } from "./native-port";
+
 export type AppInfoResult =
   | { status: "available"; info: AppInfo }
   | { status: "unavailable" }
@@ -37,7 +39,7 @@ async function getReadyBridge() {
 }
 
 export async function getNativeAppInfo(): Promise<AppInfoResult> {
-  if (typeof window === "undefined" || !("ReactNativeWebView" in window)) {
+  if (!getNativePort()) {
     return { status: "unavailable" };
   }
 
@@ -80,7 +82,7 @@ type NavigationRequest =
   | { method: "goBack" };
 
 async function navigateInNative(request: NavigationRequest): Promise<NativeNavigationResult> {
-  if (typeof window === "undefined" || !("ReactNativeWebView" in window)) return "unavailable";
+  if (!getNativePort()) return "unavailable";
   const activation = window.__pungdungActivation;
   const isInactive = () => activation === 0 || activation !== window.__pungdungActivation;
   if (isInactive()) return "inactive";
@@ -153,8 +155,7 @@ function getPermissionBridge() {
 type DeviceAction = { kind: "map"; destination: MapDestination } | ShareContent;
 
 export async function runDeviceAction(action: DeviceAction): Promise<"done" | "unavailable" | "failed"> {
-  if (typeof window === "undefined" || !window.ReactNativeWebView) return "unavailable";
-  const activation = window.__pungdungActivation;
+  const activation = typeof window !== "undefined" ? window.__pungdungActivation : undefined;
   const result = await getNativeAppInfo();
   if (result.status !== "available") return result.status;
   const capability = action.kind === "map" ? "openMap" : action.kind === "link" ? "shareLink" : "shareFile";
