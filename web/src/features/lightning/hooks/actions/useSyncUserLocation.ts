@@ -8,6 +8,7 @@ import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 
 import { clubQueries } from "@/features/club";
 import {
+  hasGrantedGeolocationPermission,
   hydrateResolvedLocation,
   isFiniteLatLng,
   locationQueryKeys,
@@ -16,6 +17,8 @@ import {
   useUserLocation,
 } from "@/features/location";
 import { myPageQueries } from "@/features/my-page";
+
+import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
 
 export const useSyncUserLocation = () => {
   const queryClient = useQueryClient();
@@ -34,11 +37,16 @@ export const useSyncUserLocation = () => {
     }
 
     const serverLocation = isFiniteLatLng(serverUserLocation) ? serverUserLocation : null;
+    let disposed = false;
     async function syncLocation() {
       const activation = window.__pungdungActivation;
       // 사전 로딩된 탭은 실제로 보일 때부터 위치를 조회한다.
       if (activation === 0) return;
       try {
+        if (!isSuccess && getRuntimeEnvironment() !== "webview") {
+          const granted = await hasGrantedGeolocationPermission();
+          if (!granted || disposed) return;
+        }
         const hasGps = await hydrateResolvedLocation(schoolKeyword, serverLocation);
         if (!hasGps || !isSuccess || activation !== window.__pungdungActivation) return;
         const result = await syncResolvedLocationToServer(serverLocation);
@@ -52,7 +60,10 @@ export const useSyncUserLocation = () => {
 
     void syncLocation();
     window.addEventListener(APP_ACTIVE_EVENT, syncLocation);
-    return () => window.removeEventListener(APP_ACTIVE_EVENT, syncLocation);
+    return () => {
+      disposed = true;
+      window.removeEventListener(APP_ACTIVE_EVENT, syncLocation);
+    };
   }, [
     fallbackReady,
     queryClient,

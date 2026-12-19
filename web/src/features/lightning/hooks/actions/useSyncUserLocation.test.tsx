@@ -10,7 +10,6 @@ import { useSyncUserLocation } from "./useSyncUserLocation";
 
 const bridge = vi.hoisted(() => ({ getCurrentLocation: vi.fn(), requestLocationPermission: vi.fn() }));
 vi.mock("@/shared/lib/native-app-info", () => ({ getNativeLocationBridge: async () => bridge }));
-vi.mock("@/shared/lib/view/isWebViewUserAgent", () => ({ getRuntimeEnvironment: () => "webview" }));
 vi.mock("@/features/club", () => ({
   clubQueries: { list: () => ({ queryKey: ["clubs"], queryFn: async () => [] }) },
 }));
@@ -23,6 +22,7 @@ const position = { latitude: 37.5572, longitude: 126.925 };
 describe("번개 탭 첫 진입 위치 복원", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal("navigator", { userAgent: "Mobile PungdungApp" });
     window.__pungdungActivation = 7;
     bridge.getCurrentLocation.mockResolvedValue({ ok: true, position });
     locationStore.setState(locationStore.getInitialState());
@@ -32,6 +32,34 @@ describe("번개 탭 첫 진입 위치 복원", () => {
     cleanup();
     vi.unstubAllGlobals();
     delete window.__pungdungActivation;
+  });
+
+  it.each([
+    { host: "웹", state: "prompt", reads: 0 },
+    { host: "PWA", state: "prompt", reads: 0 },
+    { host: "웹", state: "denied", reads: 0 },
+    { host: "웹", state: "granted", reads: 1 },
+  ])("저장 위치 조회 실패 시 $host 권한이 $state 이면 GPS를 $reads회 조회하고 저장하지 않는다", async ({ host, state, reads }) => {
+    delete window.__pungdungActivation;
+    const query = vi.fn().mockResolvedValue({ state });
+    const getCurrentPosition = vi.fn((resolve) => resolve({ coords: position }));
+    vi.stubGlobal("navigator", {
+      userAgent: "Mobile Safari", standalone: host === "PWA",
+      permissions: { query }, geolocation: { getCurrentPosition },
+    });
+    const fetchLocation = vi.fn(async () =>
+      Response.json({ code: "ERR", message: "오류", isSuccess: false, response: null }, { status: 500 })
+    );
+    vi.stubGlobal("fetch", fetchLocation);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderHook(useSyncUserLocation, {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+
+    await waitFor(() => expect(query).toHaveBeenCalledWith({ name: "geolocation" }));
+    if (reads) await waitFor(() => expect(locationStore.getState().currentLocation).toEqual(position));
+    expect(getCurrentPosition).toHaveBeenCalledTimes(reads);
+    expect(fetchLocation).toHaveBeenCalledOnce();
   });
 
   it("사전 로딩한 탭을 나중에 열어도 그 화면의 GPS를 조회하고 다시 활성화되면 새 좌표를 받는다", async () => {
