@@ -6,17 +6,16 @@ import {
   MAX_PROMOTION_POSTER_FILE_BYTES,
 } from "@/features/promotion/server";
 
-// 343×137 카드의 2배 해상도. 포스터 하단은 카드 밖으로 이어진다.
+// 343×180 카드의 2배 해상도
 const width = 343 * 2;
-const height = 137 * 2;
+const height = 180 * 2;
 // 원본 PNG의 오른쪽 12px, 하단 10px은 투명 여백이다.
 const brandWidth = 288;
 const brandHeight = 132;
 const gap = 18 * 2;
 const posterWidth = 110 * 2;
 const posterHeight = 156 * 2;
-const posterTop = 12 * 2;
-const visibleHeight = height - posterTop;
+const posterTop = (height - posterHeight) / 2;
 
 async function readPosterBytes(response: Response) {
   if (!response.body) return null;
@@ -59,14 +58,13 @@ async function loadPoster(imageUrl: string) {
   if (!bytes) return null;
 
   const mask = Buffer.from(
-    `<svg width="${posterWidth}" height="${visibleHeight}">
+    `<svg width="${posterWidth}" height="${posterHeight}">
       <rect width="${posterWidth}" height="${posterHeight}" rx="12"/>
     </svg>`
   );
   return sharp(bytes)
     .autoOrient()
     .resize(posterWidth, posterHeight)
-    .extract({ left: 0, top: 0, width: posterWidth, height: visibleHeight })
     .composite([{ input: mask, blend: "dest-in" }])
     .png()
     .toBuffer();

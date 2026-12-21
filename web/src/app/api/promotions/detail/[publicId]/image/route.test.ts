@@ -37,7 +37,7 @@ describe("공연 공유 이미지", () => {
     fetchMock.mockReset();
   });
 
-  it("공개 포스터를 2배 크기로 배치하고 하단을 자른다", async () => {
+  it("포스터 전체를 상하 12px 여백과 문구 간격 18px로 배치한다", async () => {
     const poster = await sharp({
       create: { width: 110, height: 156, channels: 3, background: "red" },
     }).png().toBuffer();
@@ -48,20 +48,23 @@ describe("공연 공유 이미지", () => {
     const response = await GET(request, { params });
     expect(response.headers.get("Content-Type")).toBe("image/png");
     const image = sharp(await response.arrayBuffer());
-    expect(await image.metadata()).toMatchObject({ width: 686, height: 274 });
+    expect(await image.metadata()).toMatchObject({ width: 686, height: 360 });
     const pixels = await image.removeAlpha().raw().toBuffer();
     const rgb = (x: number, y: number) => {
       const start = (y * 686 + x) * 3;
       return [...pixels.subarray(start, start + 3)];
     };
     const isBlankColumn = (x: number) =>
-      Array.from({ length: 274 }, (_, y) => rgb(x, y)[0]).every((r) => r === 247);
+      Array.from({ length: 360 }, (_, y) => rgb(x, y)[0]).every((r) => r === 247);
     expect(isBlankColumn(358)).toBe(false);
     for (let x = 359; x < 395; x++) expect(isBlankColumn(x)).toBe(true);
     expect(rgb(395, 100)).toEqual([255, 0, 0]);
     expect(rgb(614, 100)).toEqual([255, 0, 0]);
     expect(rgb(615, 100)).toEqual([247, 247, 248]);
-    expect(rgb(510, 273)).toEqual([255, 0, 0]);
+    expect(rgb(510, 23)).toEqual([247, 247, 248]);
+    expect(rgb(510, 24)).toEqual([255, 0, 0]);
+    expect(rgb(510, 335)).toEqual([255, 0, 0]);
+    expect(rgb(510, 336)).toEqual([247, 247, 248]);
   });
 
   it.each([null, "invalid", "10"])(

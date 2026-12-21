@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     openGraph: {
       title: preview?.title ?? "풍덩 공연 홍보",
       description: "풍덩에서 같이 관람해요",
-      images: [{ url: image, width: 686, height: 274, alt: "풍덩에서 같이 관람해요" }],
+      images: [{ url: image, width: 686, height: 360, alt: "풍덩에서 같이 관람해요" }],
     },
   };
 }
