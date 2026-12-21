@@ -23,6 +23,7 @@ interface PromotionProfileWidgetProps extends PromotionProfileProps {
 export function PromotionProfileVertical({
   posterUrl,
   title,
+  titleRef,
   address,
   startAt,
   onPosterClick,
@@ -43,7 +44,7 @@ export function PromotionProfileVertical({
             />
           </div>
           <div className="w-full flex justify-between flex-col items-start gap-[8px]">
-            <div className="line-clamp-2 font-semibold text-[20px] leading-[24px] text-grey-800">
+            <div ref={titleRef} className="line-clamp-2 max-w-full [overflow-wrap:anywhere] font-semibold text-[20px] leading-[24px] text-grey-800">
               {title || ""}
             </div>
           </div>
