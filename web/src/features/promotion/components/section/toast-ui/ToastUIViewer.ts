@@ -8,6 +8,8 @@ import {
 
 import { Viewer } from "@toast-ui/react-editor";
 
+import { parsePromotionLinks } from "./parsePromotionLinks";
+
 import "@toast-ui/editor/toastui-editor.css";
 import "@toast-ui/editor/dist/theme/toastui-editor-dark.css";
 
@@ -32,6 +34,7 @@ export const ToastUIViewer = forwardRef<Viewer, ToastViewerProps>(
     }, []);
 
     return createElement(Viewer, {
+      extendedAutolinks: parsePromotionLinks,
       ...props,
       ref,
       theme,

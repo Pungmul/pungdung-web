@@ -139,10 +139,9 @@ function PromotionTabs({ description }: { description?: string }) {
 }
 
 function PromotionDescription({ description }: { description?: string }) {
-
   return (
     <section className="w-full flex flex-col gap-[12px] bg-background px-[16px] py-[16px] flex-grow">
-      <div className="text-grey-500 text-[14px] font-normal max-w-full">
+      <div className="text-grey-500 text-[14px] font-normal max-w-full [overflow-wrap:anywhere]">
         <Viewer initialValue={description || ""} />
       </div>
     </section>
