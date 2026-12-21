@@ -1,7 +1,11 @@
 import { withSentryConfig } from "@sentry/nextjs";
 
+import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots.js";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // 카카오톡 링크 수집기도 최초 HTML head에서 공유 정보를 읽을 수 있게 한다.
+  htmlLimitedBots: new RegExp(`${HTML_LIMITED_BOT_UA_RE.source}|kakaotalk-scrap|kakaobot`, "i"),
   transpilePackages: [
     "@pungdung/worker-socket-bridge",
     "@pungdung/design-tokens",

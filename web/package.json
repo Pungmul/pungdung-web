@@ -61,6 +61,7 @@
     "react-responsive": "10.0.1",
     "react-transition-group": "4.4.5",
     "recharts": "3.6.0",
+    "sharp": "0.34.5",
     "sockjs-client": "1.6.1",
     "swiper": "11.2.10",
     "tailwind-merge": "3.4.0",
