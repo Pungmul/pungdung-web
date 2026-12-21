@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 
 import { useMutation, useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
@@ -18,12 +18,15 @@ import {
 
 import { AlertDialog, Header, Space } from "@/shared";
 
+import { PromotionHeaderTitle } from "../_PromotionHeaderTitle";
+
 export function PromotionSurveyRoutePage({
   performaceId,
 }: {
   performaceId: string;
 }) {
   const router = useRouter();
+  const profileTitleRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
   const [{ data: promotionDetail }, { data: appliedList }] = useSuspenseQueries({
     queries: [
@@ -84,7 +87,12 @@ export function PromotionSurveyRoutePage({
   return (
     <div className="w-full flex flex-col gap-[12px] md:max-w-[768px] mx-auto min-h-screen bg-background">
       <Header
-        title={promotionDetail.title}
+        title={
+          <PromotionHeaderTitle
+            title={promotionDetail.title}
+            profileTitleRef={profileTitleRef}
+          />
+        }
         onLeftClick={() => {
           if (confirm("공연 신청을 중단할까요?")) {
             router.back();
@@ -93,6 +101,7 @@ export function PromotionSurveyRoutePage({
       />
       <main className="w-full min-h-0 flex flex-col bg-grey-100 flex-grow">
         <PromotionSummaryCard
+          titleRef={profileTitleRef}
           posterImage={
             promotionDetail.performanceImageInfoList?.[0]?.imageUrl || ""
           }

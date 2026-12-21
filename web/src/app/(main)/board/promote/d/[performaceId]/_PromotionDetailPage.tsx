@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
@@ -17,6 +17,8 @@ import {
 } from "@/features/promotion";
 
 import { Header, Spinner } from "@/shared";
+
+import { PromotionHeaderTitle } from "./_PromotionHeaderTitle";
 
 const Viewer = dynamic(
   () =>
@@ -43,6 +45,7 @@ export function PromotionDetailPage({
   isGuest: boolean;
 }) {
   const router = useRouter();
+  const profileTitleRef = useRef<HTMLDivElement>(null);
   const { requestLogin } = useLoginRequiredConfirmAction();
   const { data: promotionDetail } = useSuspenseQuery({
     ...promotionQueries.detail(performaceId),
@@ -60,7 +63,7 @@ export function PromotionDetailPage({
   });
   const hasApplied =
     appliedList?.some((booking) => booking.publicKey === performaceId) ?? false;
-  const showKebab = isGuest || myFormListQuery.isSuccess;
+  const showMenu = (isGuest || myFormListQuery.isSuccess) && ownedForm != null;
 
   useEffect(() => {
     if (promotionDetail) {
@@ -74,11 +77,17 @@ export function PromotionDetailPage({
     <div className="relative w-full md:max-w-[768px] mx-auto bg-background">
       <article className="relative w-full flex flex-col bg-background min-h-screen">
         <Header
-          title={promotionDetail.title}
+          title={
+            <PromotionHeaderTitle
+              title={promotionDetail.title}
+              profileTitleRef={profileTitleRef}
+              showMenu={showMenu}
+            />
+          }
           rightBtn={
             <div className="flex items-center gap-0.5">
               <PromotionShareButton />
-              {showKebab && ownedForm != null ? (
+              {showMenu ? (
                 <PromotionMenu
                   isGuest={isGuest}
                   isWriter={Boolean(ownedForm)}
@@ -91,6 +100,7 @@ export function PromotionDetailPage({
         />
         <section className="flex flex-col gap-[12px] flex-grow h-full">
           <PromotionProfile
+            titleRef={profileTitleRef}
             posterUrl={
               promotionDetail.performanceImageInfoList?.[0]?.imageUrl || ""
             }
