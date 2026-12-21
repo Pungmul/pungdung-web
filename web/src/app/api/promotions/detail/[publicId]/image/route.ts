@@ -6,8 +6,6 @@ import {
   MAX_PROMOTION_POSTER_FILE_BYTES,
 } from "@/features/promotion/server";
 
-const posterOrigin = "https://pungmul-s3-bucket.s3.ap-northeast-2.amazonaws.com";
-
 // 343×137 카드의 2배 해상도. 포스터 하단은 카드 밖으로 이어진다.
 const width = 343 * 2;
 const height = 137 * 2;
@@ -22,7 +20,8 @@ const visibleHeight = height - posterTop;
 
 async function loadPoster(imageUrl: string) {
   const url = new URL(imageUrl);
-  if (url.origin !== posterOrigin) return null;
+  const hostname = process.env.IMAGE_HOSTNAME;
+  if (!hostname || url.origin !== `https://${hostname}`) return null;
 
   const response = await fetch(url, {
     redirect: "error",

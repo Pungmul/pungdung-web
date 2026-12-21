@@ -27,6 +27,7 @@ function detail(imageUrl?: string) {
 describe("공연 공유 이미지", () => {
   beforeEach(() => {
     vi.stubEnv("BASE_URL", "https://api.example.com");
+    vi.stubEnv("IMAGE_HOSTNAME", "images.example.com");
     vi.stubGlobal("fetch", fetchMock);
   });
 
@@ -41,7 +42,7 @@ describe("공연 공유 이미지", () => {
       create: { width: 110, height: 156, channels: 3, background: "red" },
     }).png().toBuffer();
     fetchMock
-      .mockResolvedValueOnce(detail("https://pungmul-s3-bucket.s3.ap-northeast-2.amazonaws.com/poster.png"))
+      .mockResolvedValueOnce(detail("https://images.example.com/poster.png"))
       .mockResolvedValueOnce(new Response(new Uint8Array(poster)));
 
     const response = await GET(request, { params });
@@ -63,7 +64,19 @@ describe("공연 공유 이미지", () => {
     expect(rgb(510, 273)).toEqual([255, 0, 0]);
   });
 
-  it.each([undefined, "https://example.com/other.png"])(
+  it("이미지 호스트가 없으면 외부 포스터를 요청하지 않는다", async () => {
+    vi.stubEnv("IMAGE_HOSTNAME", undefined);
+    fetchMock.mockResolvedValueOnce(detail("https://undefined/poster.png"));
+    await GET(request, { params });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    undefined,
+    "https://example.com/other.png",
+    "http://images.example.com/poster.png",
+    "https://images.example.com:8443/poster.png",
+  ])(
     "포스터가 없거나 허용하지 않은 주소면 문구만 표시한다 (%s)",
     async (url) => {
       fetchMock.mockResolvedValueOnce(detail(url));
