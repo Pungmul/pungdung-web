@@ -18,23 +18,45 @@ const posterHeight = 156 * 2;
 const posterTop = 12 * 2;
 const visibleHeight = height - posterTop;
 
+async function readPosterBytes(response: Response) {
+  if (!response.body) return null;
+
+  const length = Number(response.headers.get("content-length"));
+  if (!response.ok || length > MAX_PROMOTION_POSTER_FILE_BYTES) {
+    await response.body.cancel();
+    return null;
+  }
+
+  const capacity = Number.isSafeInteger(length) && length > 0
+    ? length
+    : MAX_PROMOTION_POSTER_FILE_BYTES;
+  const bytes = Buffer.alloc(capacity);
+  const reader = response.body.getReader();
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return bytes.subarray(0, size);
+    if (value.byteLength > capacity - size) {
+      await reader.cancel();
+      return null;
+    }
+    bytes.set(value, size);
+    size += value.byteLength;
+  }
+}
+
 async function loadPoster(imageUrl: string) {
   const url = new URL(imageUrl);
   const hostname = process.env.IMAGE_HOSTNAME;
   if (!hostname || url.origin !== `https://${hostname}`) return null;
 
   const response = await fetch(url, {
+    cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(4000),
   });
-  if (
-    !response.ok ||
-    Number(response.headers.get("content-length")) > MAX_PROMOTION_POSTER_FILE_BYTES
-  ) {
-    return null;
-  }
-  const bytes = await response.arrayBuffer();
-  if (bytes.byteLength > MAX_PROMOTION_POSTER_FILE_BYTES) return null;
+  const bytes = await readPosterBytes(response);
+  if (!bytes) return null;
 
   const mask = Buffer.from(
     `<svg width="${posterWidth}" height="${visibleHeight}">

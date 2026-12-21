@@ -64,6 +64,29 @@ describe("공연 공유 이미지", () => {
     expect(rgb(510, 273)).toEqual([255, 0, 0]);
   });
 
+  it.each([null, "invalid", "10"])(
+    "본문이 한도를 넘으면 남은 다운로드를 취소한다 (Content-Length: %s)",
+    async (length) => {
+      const cancel = vi.fn();
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(5 * 1024 * 1024));
+          controller.enqueue(new Uint8Array(1));
+        },
+        cancel,
+      });
+      const headers = new Headers();
+      if (length) headers.set("Content-Length", length);
+      fetchMock
+        .mockResolvedValueOnce(detail("https://images.example.com/poster.png"))
+        .mockResolvedValueOnce(new Response(stream, { headers }));
+
+      const response = await GET(request, { params });
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+    }
+  );
+
   it("이미지 호스트가 없으면 외부 포스터를 요청하지 않는다", async () => {
     vi.stubEnv("IMAGE_HOSTNAME", undefined);
     fetchMock.mockResolvedValueOnce(detail("https://undefined/poster.png"));
