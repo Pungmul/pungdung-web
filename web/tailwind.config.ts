@@ -1,10 +1,9 @@
+import scrollbarHide from "tailwind-scrollbar-hide";
 import type { Config } from "tailwindcss";
-import scrollbarHide from 'tailwind-scrollbar-hide';
+import plugin from "tailwindcss/plugin";
 
 const config: Config = {
-  content: [
-    "./src/**/*.{js,ts,jsx,tsx,mdx}",
-  ],
+  content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   darkMode: "media", // 시스템 설정에 따라 자동 전환
   theme: {
     extend: {
@@ -76,6 +75,19 @@ const config: Config = {
       },
     },
   },
-  plugins: [scrollbarHide],
+  plugins: [
+    scrollbarHide,
+    plugin(({ addVariant }) => {
+      // 명시적인 active, focus 스타일이 우선하도록 상태 선택자의 명시도를 낮춘다.
+      addVariant("hover", [
+        "@media (hover: hover) { &:where(:hover) }",
+        "@media (hover: none) { &:where(:active) }",
+      ]);
+      addVariant("group-hover", [
+        "@media (hover: hover) { :merge(.group):where(:hover) & }",
+        "@media (hover: none) { :merge(.group):where(:active) & }",
+      ]);
+    }),
+  ],
 };
 export default config;
