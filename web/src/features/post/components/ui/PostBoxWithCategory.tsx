@@ -27,7 +27,7 @@ export const PostBoxWithCategory = memo(
         href={{
           pathname: `/board/d/${post.postId}`,
         }}
-        className="relative w-full bg-background flex flex-col px-[28px] md:px-[32px] py-[24px] gap-[8px] hover:bg-grey-100 cursor-pointer"
+        className="relative w-full bg-background flex flex-col px-[28px] md:px-[32px] py-[24px] gap-[8px] hover-active:bg-grey-100 cursor-pointer"
       >
         <div className="relative w-full flex flex-row gap-[12px] items-center">
           <div className="relative flex flex-col gap-[12px] flex-grow overflow-hidden">

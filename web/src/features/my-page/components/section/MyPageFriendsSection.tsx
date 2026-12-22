@@ -42,7 +42,7 @@ export function MyPageFriendsSection() {
   return (
     <Link
       href="/my-page/friends"
-      className="text-[16px] text-grey-600 font-semibold p-[8px] hover:text-grey-800 flex flex-row items-center justify-between gap-[8px]"
+      className="text-[16px] text-grey-600 font-semibold p-[8px] hover-active:text-grey-800 flex flex-row items-center justify-between gap-[8px]"
     >
       <span className="flex min-w-0 flex-row items-center gap-2">
         <span className="truncate">친구 관리</span>

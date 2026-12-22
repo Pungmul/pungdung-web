@@ -20,7 +20,7 @@ const ChatRoomBox = ({ room }: { room: ChatRoomListItem }) => {
 
   return (
     <Link
-      className="flex w-full min-w-0 flex-row items-center cursor-pointer bg-background hover:bg-grey-100 px-[28px] py-[12px] gap-[12px]"
+      className="flex w-full min-w-0 flex-row items-center cursor-pointer bg-background hover-active:bg-grey-100 px-[28px] py-[12px] gap-[12px]"
       href={`/chats/r/${room.chatRoomUUID}`}
       onPointerDown={() => prefetchChatRoom(room.chatRoomUUID)}
       onFocus={() => prefetchChatRoom(room.chatRoomUUID)}
