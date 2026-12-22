@@ -23,6 +23,8 @@ function checkScreen(activation?: number) {
 
 const appBridge = bridge<AppBridgeState>({
   ...locationManager.methods,
+  recordBoardChange: session.boardChanges.recordBoardChange,
+  readBoardChanges: session.boardChanges.readBoardChanges,
   saveImage,
   share,
   openMap,
@@ -34,7 +36,7 @@ const appBridge = bridge<AppBridgeState>({
       platform: Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "other",
       bridgeVersion: BRIDGE_CONTRACT_VERSION,
       capabilities: {
-        boardLayouts: true, toast: true, theme: true,
+        boardLayouts: true, boardChanges: true, toast: true, theme: true,
         appSettings: Platform.OS === "ios" || Platform.OS === "android",
         saveImage: supportsImageSave,
         shareLink: true, shareFile: supportsFileShare, openMap: true,

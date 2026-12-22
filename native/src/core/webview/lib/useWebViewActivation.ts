@@ -12,6 +12,7 @@ export function useWebViewActivation(web: RefObject<WebViewHandle | null>, targe
   const { name } = useRoute();
   const active = useRef<number | null>(null);
   const foreground = useRef(false);
+  const initialBoardRevision = useRef(session.boardChanges.getRevision());
   const documentLoading = useRef(true);
   const currentPath = useRef(target.split(/[?#]/)[0]);
 
@@ -27,6 +28,8 @@ export function useWebViewActivation(web: RefObject<WebViewHandle | null>, targe
     session.setPath(id, currentPath.current);
     web.current?.injectJavaScript(
       `window.__pungdungActivation = ${id};
+       if (window.__pungdungBoardCursor === undefined) window.__pungdungBoardCursor = ${initialBoardRevision.current};
+       window.__pungdungBoardRevision = ${session.boardChanges.getRevision()};
        window.dispatchEvent(new CustomEvent("${APP_ACTIVE_EVENT}", {detail: ${resume}})); true;`
     );
   }, [name, web]);
@@ -61,6 +64,7 @@ export function useWebViewActivation(web: RefObject<WebViewHandle | null>, targe
     isForeground: () => foreground.current,
     isLoading: () => documentLoading.current,
     beginLoad() {
+      initialBoardRevision.current = session.boardChanges.getRevision();
       documentLoading.current = true;
       deactivate();
     },

@@ -131,3 +131,39 @@ describe("네이티브 세션 사본", () => {
     }
   );
 });
+
+describe("계정별 게시글 변경 이력", () => {
+  it("비활성 화면은 기록과 조회가 불가능하고 계정 전환 시 이전 기록을 비운다", async () => {
+    const store = createSessionStore();
+    const first = store.activate();
+    store.sync(first, account("사용자1"));
+    const change = { postId: 42, kind: "updated" } as const;
+    await store.boardChanges.recordBoardChange(first, change);
+    const next = store.activate();
+    await expect(store.boardChanges.recordBoardChange(first, change)).rejects.toThrow();
+    await expect(store.boardChanges.readBoardChanges(first, 0)).rejects.toThrow();
+    await expect(store.boardChanges.readBoardChanges(next, 0)).resolves.toEqual([change]);
+    store.sync(next, account("사용자2"));
+    await expect(store.boardChanges.readBoardChanges(store.activate(), 0)).resolves.toEqual([]);
+  });
+
+  it("잘못된 글 번호를 거부하고 브리지에 섞여 온 본문은 기록하지 않는다", async () => {
+    const store = createSessionStore();
+    const id = store.activate();
+    const change = { kind: "liked", postId: 1, content: "본문" } as const;
+    await expect(store.boardChanges.recordBoardChange(id, { ...change, postId: -1 })).rejects.toThrow();
+    await store.boardChanges.recordBoardChange(id, change);
+    expect(await store.boardChanges.readBoardChanges(id, 0)).toEqual([{ kind: "liked", postId: 1 }]);
+  });
+
+  it("오래된 화면은 기록 누락을 알리고 최신 화면에는 마지막 변경만 반환한다", async () => {
+    const store = createSessionStore();
+    const id = store.activate();
+    for (let postId = 1; postId <= 65; postId++) {
+      await store.boardChanges.recordBoardChange(id, { kind: "deleted", postId });
+    }
+    await expect(store.boardChanges.readBoardChanges(id, 0)).resolves.toBeNull();
+    await expect(store.boardChanges.readBoardChanges(id, 64)).resolves.toEqual([{ kind: "deleted", postId: 65 }]);
+    await expect(store.boardChanges.readBoardChanges(id, 65)).resolves.toEqual([]);
+  });
+});

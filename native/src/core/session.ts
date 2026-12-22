@@ -1,8 +1,12 @@
 import { isAppSnapshot, UNKNOWN_SESSION, type AppSnapshot } from "@pungdung/bridge-contract";
 
+import { createBoardChanges } from "./board/board-changes";
+
 export function createSessionStore() {
   let sequence = 0;
   let activation: number | null = null;
+  const isActive = (id: number) => id > 0 && id === activation;
+  const boardChanges = createBoardChanges(isActive);
   let activeRoute: string | undefined;
   let activePath: string | null = null;
   let lastAccount: string | null = null;
@@ -22,7 +26,8 @@ export function createSessionStore() {
       return () => { listeners.delete(notify); };
     },
     getSnapshot: () => state,
-    isActive: (id: number) => id > 0 && id === activation,
+    isActive,
+    boardChanges,
     getActivePath: () => activePath,
     getActiveRoute: () => activeRoute,
     activate(route?: string) {
@@ -50,6 +55,7 @@ export function createSessionStore() {
         lastAccount !== auth.username;
       if (auth.status !== "unknown") lastAccount = auth.username;
       if (reset) {
+        boardChanges.clear();
         activePath = null;
         activeRoute = undefined;
         activation = null;

@@ -1,8 +1,10 @@
+import type { BoardChangesBridge } from "./board-change";
 import type { BoardLayouts } from "./board-layout";
 
 export * from "./board-layout";
+export * from "./board-change";
 
-export const BRIDGE_CONTRACT_VERSION = 8;
+export const BRIDGE_CONTRACT_VERSION = 9;
 export const DEVICE_ACTION_VERSION = 8;
 export const MAX_WORKBOOK_BYTES = 8 * 1024 * 1024;
 export type ShareContent =
@@ -109,6 +111,7 @@ export type AppInfo = {
     theme?: boolean;
     toast?: boolean;
     boardLayouts?: boolean;
+    boardChanges?: boolean;
     saveImage?: boolean;
     shareLink?: boolean;
     shareFile?: boolean;
@@ -119,7 +122,7 @@ export type AppInfo = {
   };
 };
 
-export type AppBridgeState = LocationBridge & {
+export type AppBridgeState = LocationBridge & BoardChangesBridge & {
   getAppInfo: () => Promise<AppInfo>;
   prepareBoardLayouts: (activation: number, layouts: BoardLayouts) => Promise<void>;
   updateToast: (activation: number, command: ToastCommand) => Promise<void>;
