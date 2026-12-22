@@ -2,6 +2,8 @@ import { queryOptions } from "@tanstack/react-query";
 
 import { shouldRetryQuery } from "@/core/config/should-retry-query";
 
+import { postRecovery, shouldRefetchPostsAutomatically } from "@/shared/lib/postRecovery";
+
 import { fetchPostDetail, isPostDeletedError } from "../api/client";
 
 const postKey = ["post"] as const;
@@ -35,7 +37,8 @@ export const postQueries = {
         return shouldRetryQuery(failureCount, error);
       },
       refetchOnMount: true,
-      refetchOnWindowFocus: true,
+      ...postRecovery,
+      refetchOnWindowFocus: shouldRefetchPostsAutomatically,
     }),
   like: (postId: number) => [...postQueries.all(), "like", postId] as const,
 };
