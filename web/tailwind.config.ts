@@ -81,7 +81,7 @@ const config: Config = {
     plugin(({ addVariant }) => {
       addVariant("hover-active", [
         "@media (hover: hover) and (pointer: fine) { &:where(:hover) }",
-        "@media (hover: none) { &:where(:active) }",
+        "@media (hover: none), (pointer: coarse) { &:where(:active) }",
       ]);
     }),
   ],
