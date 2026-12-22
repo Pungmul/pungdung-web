@@ -18,6 +18,7 @@ import { getThemePreferenceFromCookie } from "@/shared/lib/getThemePreferenceFro
 import { NavigationGuardRoot } from "@/shared/lib/navigation-guard-root";
 import { ViewStoreProvider } from "@/shared/lib/view/view-store-provider";
 
+import { NativeBoardSync } from "./NativeBoardSync";
 import { NativeSession } from "./NativeSession";
 
 import "@/app/globals.css";
@@ -73,6 +74,7 @@ export default async function Layout({
         <ViewStoreProvider initialView={initialView}>
           <ViewDetector />
           <NativeSession />
+          {initialView === "webview" && <NativeBoardSync />}
           {/* children은 페이지 컴포넌트 */}
           {/* 페이지 컴포넌트가 서버 컴포넌트라도 오류 없이 렌더링 됨 */}
           <NavigationGuardRoot>

@@ -8,6 +8,7 @@ import { josa } from "es-hangul";
 import type { MouseEvent } from "react";
 
 import { Alert } from "@/shared";
+import { recordNativeBoardChange } from "@/shared/lib/native-app-info";
 import { Toast } from "@/shared/store";
 
 import { commentMutationOptions, commentQueries } from "../../queries";
@@ -36,6 +37,7 @@ export function useCommentLikeAcknowledgement({
   const { mutate: likeComment } = useMutation({
     ...commentMutationOptions.like(),
     onSuccess: (_data, variables) => {
+      void recordNativeBoardChange({ kind: "commentLiked", postId: variables.postId });
       queryClient.invalidateQueries({
         queryKey: commentQueries.listKey(variables.postId),
       });

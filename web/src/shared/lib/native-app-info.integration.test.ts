@@ -9,9 +9,42 @@ describe("실제 웹뷰 브리지 연결", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.resetModules();
+    delete window.__pungdungActivation;
+    delete window.__pungdungBoardCursor;
+    delete window.__pungdungBoardRevision;
     Reflect.deleteProperty(window, "__bridgeMethods__");
     Reflect.deleteProperty(window, "nativeEmitter");
     Reflect.deleteProperty(window, "nativeEmitterMap");
+  });
+
+  it("게시글 변경을 현재 화면 번호와 함께 전달하고 다른 화면은 자기 번호 이후의 이력을 읽는다", async () => {
+    const change = { kind: "updated", postId: 42 } as const;
+    const requests: unknown[] = [];
+    Reflect.set(window, "__bridgeMethods__", ["getAppInfo", "recordBoardChange", "readBoardChanges"]);
+    vi.stubGlobal("ReactNativeWebView", {
+      postMessage(message: string) {
+        const request = JSON.parse(message);
+        if (request.type !== "bridge") return;
+        const { method, eventId, args } = request.body;
+        requests.push([method, args]);
+        const emitter = Reflect.get(window, "nativeEmitterMap")[request.bridgeId];
+        const event = `${method}-${eventId}`;
+        if (method === "getAppInfo") emitter.emit(event, { bridgeVersion: 9, capabilities: { boardChanges: true } });
+        if (method === "recordBoardChange") emitter.emit(event, 3);
+        if (method === "readBoardChanges") emitter.emit(event, [change]);
+      },
+    });
+    const { recordNativeBoardChange, readNativeBoardChanges } = await import("./native-app-info");
+    window.__pungdungActivation = 6;
+    window.__pungdungBoardCursor = 2;
+    await expect(recordNativeBoardChange(change)).resolves.toBe(true);
+    expect(window.__pungdungBoardCursor).toBe(3);
+    window.__pungdungActivation = 7;
+    window.__pungdungBoardCursor = 2;
+    await expect(readNativeBoardChanges(7, 2)).resolves.toEqual([change]);
+    expect(requests).toEqual([
+      ["getAppInfo", []], ["recordBoardChange", [6, change]], ["readBoardChanges", [7, 2]],
+    ]);
   });
 
   it("앱 설정 열기 응답이 화면 이동 제한 시간보다 늦어도 성공으로 처리한다", async () => {

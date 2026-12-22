@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { boardQueries } from "@/features/board";
 
+import { recordNativeBoardChange } from "@/shared/lib/native-app-info";
 import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import type { CreatePostParams } from "../../api/client";
@@ -35,9 +36,24 @@ export function useCreatePostEditorAction({
     }
   );
 
-  const { mutateAsync: createPost, isPending: isSubmittingPost } = useMutation(
-    postMutationOptions.create()
-  );
+  const { mutateAsync: createPost, isPending: isSubmittingPost } =
+    useMutation({
+      ...postMutationOptions.create(),
+      onSuccess: async ({ postId }) => {
+        if (await recordNativeBoardChange({ kind: "created", postId })) return;
+        await queryClient.resetQueries({
+          queryKey: postQueries.lists(),
+          type: "all",
+        });
+        await queryClient.resetQueries({
+          queryKey: boardQueries.all(),
+          type: "all",
+        });
+        await queryClient.invalidateQueries({
+          queryKey: postQueries.detailKey(postId),
+        });
+      },
+    });
 
   const submitPost = useCallback(
     async ({
@@ -52,18 +68,6 @@ export function useCreatePostEditorAction({
       try {
         const data = await createPost({ boardId, formData });
 
-        await queryClient.resetQueries({
-          queryKey: postQueries.lists(),
-          type: "all",
-        });
-        await queryClient.resetQueries({
-          queryKey: boardQueries.all(),
-          type: "all",
-        });
-        await queryClient.invalidateQueries({
-          queryKey: postQueries.detailKey(data.postId),
-        });
-
         reset();
         onBeforeLeave?.();
         await router.replace(`/board/d/${data.postId}`);
@@ -73,7 +77,7 @@ export function useCreatePostEditorAction({
         setSubmitUploadUi({ phase: "idle" });
       }
     },
-    [createPost, onBeforeLeave, queryClient, reset, router]
+    [createPost, onBeforeLeave, reset, router]
   );
 
   return { submitPost, isSubmittingPost, submitUploadUi, setSubmitUploadUi };

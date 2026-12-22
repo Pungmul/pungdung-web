@@ -6,9 +6,12 @@ import {
   type AppInfo,
   type AppSnapshot,
   AUTH_SNAPSHOT_VERSION,
+  BOARD_CHANGES_VERSION,
   BOARD_LAYOUT_VERSION,
+  type BoardChange,
   type BoardLayouts,
   DEVICE_ACTION_VERSION,
+  isBoardChange,
   type MapDestination,
   SAVE_IMAGE_VERSION,
   type SaveImageResult,
@@ -19,7 +22,9 @@ import {
 } from "@pungdung/bridge-contract";
 import { linkBridge } from "@webview-bridge/web";
 
+import { requestBoardRecheck } from "./boardSyncFallback";
 import { getNativePort } from "./native-port";
+import { getRuntimeEnvironment } from "./view/isWebViewUserAgent";
 
 export type AppInfoResult =
   | { status: "available"; info: AppInfo }
@@ -28,6 +33,7 @@ export type AppInfoResult =
 
 let appBridge: ReturnType<typeof linkBridge<AppBridge>> | undefined;
 let toastSupported: boolean | undefined;
+let boardChangesSupported: boolean | undefined;
 
 async function getReadyBridge() {
   appBridge ??= linkBridge<AppBridge>({ timeout: 2000, throwOnError: true });
@@ -53,10 +59,57 @@ export async function getNativeAppInfo(): Promise<AppInfoResult> {
       return { status: "unavailable" };
     }
     const info = await bridge.getAppInfo();
+    boardChangesSupported = info.bridgeVersion >= BOARD_CHANGES_VERSION &&
+      info.capabilities?.boardChanges === true;
     toastSupported = info.bridgeVersion >= TOAST_VERSION && info.capabilities?.toast === true;
     return { status: "available", info };
   } catch {
     return { status: "failed" };
+  }
+}
+
+async function getBoardBridge(activation: number) {
+  if (!getNativePort() || !activation) return;
+  if (boardChangesSupported === undefined) await getNativeAppInfo();
+  if (activation !== window.__pungdungActivation || !boardChangesSupported ||
+      !appBridge?.isNativeMethodAvailable("recordBoardChange") ||
+      !appBridge.isNativeMethodAvailable("readBoardChanges")) return;
+  // 브리지 Proxy를 직접 반환하면 Promise가 then을 네이티브 메서드로 호출한다.
+  return { bridge: appBridge };
+}
+
+export async function recordNativeBoardChange(change: BoardChange) {
+  if (getRuntimeEnvironment() !== "webview") return false;
+  const activation = window.__pungdungActivation;
+  let recorded = false;
+  try {
+    if (!activation) return false;
+    const ready = await getBoardBridge(activation);
+    if (!ready) return false;
+    const revision = await ready.bridge.recordBoardChange(activation, change);
+    recorded = Number.isSafeInteger(revision) && revision > 0;
+    if (!recorded || activation !== window.__pungdungActivation) return false;
+    // 현재 화면은 자신의 성공 액션에서 이미 반영한다. 앞선 미처리 변경은 건너뛰지 않는다.
+    if (window.__pungdungBoardCursor === revision - 1) {
+      window.__pungdungBoardCursor = revision;
+      window.__pungdungBoardRevision = revision;
+    }
+    return true;
+  } catch {
+    return false;
+  } finally {
+    // 서버 쓰기를 반복하지 않고, 복귀한 문서에서만 재조회한다.
+    if (!recorded) requestBoardRecheck();
+  }
+}
+
+export async function readNativeBoardChanges(activation: number, after: number) {
+  try {
+    const ready = await getBoardBridge(activation);
+    const changes = await ready?.bridge.readBoardChanges(activation, after);
+    return Array.isArray(changes) && changes.every(isBoardChange) ? changes : null;
+  } catch {
+    return null;
   }
 }
 

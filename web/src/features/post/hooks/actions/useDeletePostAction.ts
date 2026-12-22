@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { boardQueries } from "@/features/board";
 
+import { recordNativeBoardChange } from "@/shared/lib/native-app-info";
 import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 import { Toast } from "@/shared/store";
 import { alertStore } from "@/shared/store";
@@ -18,18 +19,22 @@ export function useDeletePostAction() {
   return useMutation({
     ...postMutationOptions.delete(),
     onSuccess: async (_data, variables) => {
-      await queryClient.resetQueries({
-        queryKey: postQueries.lists(),
-        type: "all",
-      });
-      await queryClient.resetQueries({
-        queryKey: boardQueries.all(),
-        type: "all",
-      });
-      await queryClient.invalidateQueries({
-        queryKey: postQueries.detailKey(variables.postId),
-        refetchType: "all",
-      });
+      const recorded = await recordNativeBoardChange({ kind: "deleted", postId: variables.postId });
+      if (!recorded) {
+        await queryClient.resetQueries({
+          queryKey: postQueries.lists(),
+          type: "all",
+        });
+        await queryClient.resetQueries({
+          queryKey: boardQueries.all(),
+          type: "all",
+        });
+        await queryClient.invalidateQueries({
+          queryKey: postQueries.detailKey(variables.postId),
+          refetchType: "all",
+        });
+      }
+
       Toast.show({
         message: "게시글이 삭제되었습니다.",
       });

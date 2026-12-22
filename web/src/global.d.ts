@@ -1,6 +1,8 @@
 export declare global {
   interface Window {
     __pungdungActivation?: number;
+    __pungdungBoardCursor?: number;
+    __pungdungBoardRevision?: number;
     ReactNativeWebView?: {
       postMessage: (message: string) => void;
     };

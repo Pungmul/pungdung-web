@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { postQueries } from "@/features/post";
 
+import { recordNativeBoardChange } from "@/shared/lib/native-app-info";
 import { Toast } from "@/shared/store";
 
 import type { CreateReplyParams } from "../../api/client";
@@ -15,6 +16,7 @@ export function useCreateReplyAction() {
   return useMutation({
     ...commentMutationOptions.createReply(),
     onSuccess: (_data, variables: CreateReplyParams) => {
+      void recordNativeBoardChange({ kind: "comment", postId: variables.postId });
       queryClient.invalidateQueries({
         queryKey: commentQueries.listKey(variables.postId),
       });

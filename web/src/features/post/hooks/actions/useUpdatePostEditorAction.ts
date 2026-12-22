@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { boardQueries } from "@/features/board";
 
+import { recordNativeBoardChange } from "@/shared/lib/native-app-info";
 import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import type { UpdatePostParams } from "../../api/client";
@@ -36,7 +37,21 @@ export function useUpdatePostEditorAction({
   );
 
   const { mutateAsync: updatePost, isPending: isSubmittingPostUpdate } =
-    useMutation(postMutationOptions.update());
+    useMutation({
+      ...postMutationOptions.update(),
+      onSuccess: async ({ postId }) => {
+        if (await recordNativeBoardChange({ kind: "updated", postId })) return;
+        await queryClient.invalidateQueries({
+          queryKey: postQueries.lists(),
+        });
+        await queryClient.invalidateQueries({
+          queryKey: boardQueries.all(),
+        });
+        await queryClient.invalidateQueries({
+          queryKey: postQueries.detailKey(postId),
+        });
+      },
+    });
 
   const submitPostUpdate = useCallback(
     async ({
@@ -49,17 +64,7 @@ export function useUpdatePostEditorAction({
       });
 
       try {
-        const data = await updatePost({ postId, formData });
-
-        await queryClient.invalidateQueries({
-          queryKey: postQueries.lists(),
-        });
-        await queryClient.invalidateQueries({
-          queryKey: boardQueries.all(),
-        });
-        await queryClient.invalidateQueries({
-          queryKey: postQueries.detailKey(data.postId),
-        });
+        await updatePost({ postId, formData });
 
         reset();
         onBeforeLeave?.();
@@ -70,7 +75,7 @@ export function useUpdatePostEditorAction({
         setSubmitUploadUi({ phase: "idle" });
       }
     },
-    [onBeforeLeave, queryClient, reset, router, updatePost]
+    [onBeforeLeave, reset, router, updatePost]
   );
 
   return {
