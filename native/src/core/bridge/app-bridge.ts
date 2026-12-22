@@ -10,6 +10,7 @@ import { saveImage, supportsImageSave } from "../media/image-library";
 import { locationManager, supportsLocation } from "../../permission/location/location-module";
 import { themeStore } from "../../shared/theme";
 import { nativeToasts } from "../../shared/toast/toast-store";
+import { requestStackBack } from "../navigation/useStackBack";
 import { navigateToUrl } from "../navigation/navigate";
 import { boardLayouts } from "./board-layouts";
 import { session } from "../session";
@@ -62,9 +63,7 @@ const appBridge = bridge<AppBridgeState>({
   },
   async goBack(activation) {
     checkScreen(activation);
-    if (!router.canGoBack()) return false;
-    router.back();
-    return true;
+    return requestStackBack(activation);
   },
   syncAppSnapshot,
   async syncAuthSnapshot(activation, auth) {

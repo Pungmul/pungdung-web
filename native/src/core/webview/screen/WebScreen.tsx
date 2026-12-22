@@ -1,5 +1,6 @@
 import { useCallback, useState, useSyncExternalStore, type ReactElement } from "react";
 
+import { useStackBack } from "../../navigation/useStackBack";
 import { resolveWebTarget } from "../../navigation/web-target";
 import { session } from "../../session";
 import { RecoveryView, type Failure } from "../components/RecoveryView";
@@ -13,6 +14,7 @@ type WebScreenProps = {
 };
 
 export function WebScreen(props: WebScreenProps) {
+  useStackBack();
   const generation = useSyncExternalStore(session.subscribe, () => session.getSnapshot().generation);
   const target = resolveWebTarget(props.target) ?? "/home";
   return <RecoverableScreen key={generation + ":" + target} {...props} target={target} />;
