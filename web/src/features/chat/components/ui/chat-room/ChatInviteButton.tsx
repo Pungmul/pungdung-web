@@ -7,7 +7,7 @@ interface ChatInviteButtonProps {
 export const ChatInviteButton = ({ onClick }: ChatInviteButtonProps) => {
   return (
     <button
-      className="flex flex-row items-center gap-[12px] py-[8px] px-[16px] hover:bg-grey-200 w-full"
+      className="flex flex-row items-center gap-[12px] py-[8px] px-[16px] hover-active:bg-grey-200 w-full"
       onClick={onClick}
     >
       <div className="size-[36px] bg-background rounded-full flex items-center justify-center">

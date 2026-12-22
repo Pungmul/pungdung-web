@@ -11,7 +11,7 @@ export function MyInvitationCodeMenuItem() {
     <>
       <button
         type="button"
-        className="block w-full p-[8px] text-left text-[16px] font-semibold text-grey-600 hover:text-grey-800"
+        className="block w-full p-[8px] text-left text-[16px] font-semibold text-grey-600 hover-active:text-grey-800"
         onClick={() => setIsOpen(true)}
       >
         내 초대코드 확인

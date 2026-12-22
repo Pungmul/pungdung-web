@@ -14,7 +14,7 @@ function CommentedPostBoxComponent({ comment }: { comment: MyComment }) {
         href={{
           pathname: `/board/d/${comment.postId}`,
         }}
-        className="relative w-full bg-background flex flex-col px-[28px] md:px-[32px] py-[24px] gap-[8px] hover:bg-grey-100 cursor-pointer"
+        className="relative w-full bg-background flex flex-col px-[28px] md:px-[32px] py-[24px] gap-[8px] hover-active:bg-grey-100 cursor-pointer"
       >
         <div className="relative flex flex-col gap-[12px] w-full overflow-hidden">
           <div className="text-[14px] text-grey-600 line-clamp-1 text-ellipsis">

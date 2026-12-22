@@ -3,6 +3,7 @@ import type { Config } from "tailwindcss";
 import plugin from "tailwindcss/plugin";
 
 const config: Config = {
+  future: { hoverOnlyWhenSupported: true },
   content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   darkMode: "media", // 시스템 설정에 따라 자동 전환
   theme: {
@@ -78,14 +79,9 @@ const config: Config = {
   plugins: [
     scrollbarHide,
     plugin(({ addVariant }) => {
-      // 명시적인 active, focus 스타일이 우선하도록 상태 선택자의 명시도를 낮춘다.
-      addVariant("hover", [
-        "@media (hover: hover) { &:where(:hover) }",
+      addVariant("hover-active", [
+        "@media (hover: hover) and (pointer: fine) { &:where(:hover) }",
         "@media (hover: none) { &:where(:active) }",
-      ]);
-      addVariant("group-hover", [
-        "@media (hover: hover) { :merge(.group):where(:hover) & }",
-        "@media (hover: none) { :merge(.group):where(:active) & }",
       ]);
     }),
   ],
