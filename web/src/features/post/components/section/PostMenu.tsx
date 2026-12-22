@@ -102,6 +102,7 @@ function PostMenuImpl({
                 className="w-12 text-right"
                 onClick={() => {
                   if (!postIdParam) return;
+                  setOpen(false);
                   const currentParams = new URLSearchParams(
                     window.location.search
                   );
@@ -134,6 +135,7 @@ function PostMenuImpl({
                 role="menuitem"
                 className="w-12 text-right text-red-400"
                 onClick={() => {
+                  setOpen(false);
                   Alert.confirm({
                     title: "게시글 삭제",
                     message: "게시글을 삭제하시겠습니까?",
