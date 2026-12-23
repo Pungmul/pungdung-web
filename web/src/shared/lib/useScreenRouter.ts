@@ -13,14 +13,15 @@ type WebRouter = ReturnType<typeof useRouter>;
 
 async function navigate(
   request: () => Promise<NativeNavigationResult>,
-  fallback: () => void
+  fallback: () => void,
+  notifyFailure: boolean
 ): Promise<NavigationResult> {
   const result = getRuntimeEnvironment() === "webview" ? await request() : "unavailable";
   if (result === "unavailable") {
     fallback();
     return "done";
   }
-  if (result === "failed") {
+  if (result === "failed" && notifyFailure) {
     // 응답만 유실됐을 수도 있어 웹에서 같은 이동을 반복하지 않는다.
     Alert.alert({
       title: "화면 이동을 확인하지 못했어요",
@@ -30,14 +31,14 @@ async function navigate(
   return result;
 }
 
-export function useScreenRouter() {
+export function useScreenRouter({ notifyFailure = true } = {}) {
   const router = useRouter();
   return useMemo(() => ({
     push: (...args: Parameters<typeof router.push>) =>
-      navigate(() => openNativeUrl(args[0]), () => router.push(...args)),
+      navigate(() => openNativeUrl(args[0]), () => router.push(...args), notifyFailure),
     replace: (...args: Parameters<typeof router.replace>) =>
-      navigate(() => replaceNativeUrl(args[0]), () => router.replace(...args)),
+      navigate(() => replaceNativeUrl(args[0]), () => router.replace(...args), notifyFailure),
     back: (fallback: (web: WebRouter) => void = (web) => web.back()) =>
-      navigate(goBackInNative, () => fallback(router)),
-  }), [router]);
+      navigate(goBackInNative, () => fallback(router), notifyFailure),
+  }), [router, notifyFailure]);
 }

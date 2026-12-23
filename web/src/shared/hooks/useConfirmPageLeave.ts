@@ -47,6 +47,10 @@ export function useConfirmPageLeave({
   const allowLeave = useCallback(() => {
     setAppLeaveGuard(false);
     allowLeaveRef.current = true;
+    return () => {
+      allowLeaveRef.current = false;
+      if (enabledRef.current) setAppLeaveGuard(true);
+    };
   }, []);
 
   const isEnabled = useCallback(

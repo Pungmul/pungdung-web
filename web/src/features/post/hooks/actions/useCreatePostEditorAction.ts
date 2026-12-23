@@ -11,6 +11,7 @@ import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import type { CreatePostParams } from "../../api/client";
 import { postMutationOptions, postQueries } from "../../queries";
+import { leaveAfterPostSave } from "./leaveAfterPostSave";
 import type { PostEditorSubmitUploadUi } from "../../types/post-editor-submit.types";
 
 export type SubmitCreatePostArgs = Pick<
@@ -25,9 +26,9 @@ export function useCreatePostEditorAction({
   onBeforeLeave,
 }: {
   reset: () => void;
-  onBeforeLeave?: () => void;
+  onBeforeLeave?: () => () => void;
 }) {
-  const router = useScreenRouter();
+  const router = useScreenRouter({ notifyFailure: false });
   const queryClient = useQueryClient();
 
   const [submitUploadUi, setSubmitUploadUi] = useState<PostEditorSubmitUploadUi>(
@@ -69,8 +70,7 @@ export function useCreatePostEditorAction({
         const data = await createPost({ boardId, formData });
 
         reset();
-        onBeforeLeave?.();
-        await router.replace(`/board/d/${data.postId}`);
+        await leaveAfterPostSave(() => router.replace(`/board/d/${data.postId}`), onBeforeLeave);
       } catch {
         alert("게시물 작성에 실패했습니다.");
       } finally {

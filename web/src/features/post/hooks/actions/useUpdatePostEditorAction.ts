@@ -11,6 +11,7 @@ import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import type { UpdatePostParams } from "../../api/client";
 import { postMutationOptions, postQueries } from "../../queries";
+import { leaveAfterPostSave } from "./leaveAfterPostSave";
 import type { PostEditorSubmitUploadUi } from "../../types/post-editor-submit.types";
 
 export type SubmitUpdatePostArgs = Pick<
@@ -25,9 +26,9 @@ export function useUpdatePostEditorAction({
   onBeforeLeave,
 }: {
   reset: () => void;
-  onBeforeLeave?: () => void;
+  onBeforeLeave?: () => () => void;
 }) {
-  const router = useScreenRouter();
+  const router = useScreenRouter({ notifyFailure: false });
   const queryClient = useQueryClient();
 
   const [submitUploadUi, setSubmitUploadUi] = useState<PostEditorSubmitUploadUi>(
@@ -67,8 +68,7 @@ export function useUpdatePostEditorAction({
         await updatePost({ postId, formData });
 
         reset();
-        onBeforeLeave?.();
-        await router.back();
+        await leaveAfterPostSave(() => router.back(), onBeforeLeave);
       } catch {
         alert("게시물 수정에 실패했습니다.");
       } finally {

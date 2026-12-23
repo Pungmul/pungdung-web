@@ -19,7 +19,7 @@ it("앱에서 작성 중일 때만 화면 종료를 막고 저장 성공 직후�
   expect(postMessage).not.toHaveBeenCalled();
   rerender(true);
   expect(postMessage).toHaveBeenLastCalledWith(LEAVE_GUARD_ON);
-  act(() => result.current.allowLeave());
+  act(() => { result.current.allowLeave(); });
   expect(postMessage).toHaveBeenLastCalledWith(LEAVE_GUARD_OFF);
   unmount();
 });

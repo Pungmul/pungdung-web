@@ -103,6 +103,31 @@ it("앱에서 저장하면 작성 이탈 확인을 해제한 뒤 상세 화면�
   expect(router.push).not.toHaveBeenCalled();
 });
 
+it("저장 후 화면 이동에 실패해도 새 초안의 이탈 확인을 복원한다", async () => {
+  mockCreatePost();
+  const { user, postMessage } = await writePost("webview");
+  bridge.replaceUrl.mockRejectedValueOnce(new Error("timeout"));
+  await user.click(screen.getByRole("button", { name: "저장" }));
+  await user.click(await screen.findByRole("button", { name: "머무르기" }));
+  postMessage.mockClear();
+  await user.type(screen.getByPlaceholderText("제목을 입력하세요"), "다음 초안");
+  await waitFor(() => expect(postMessage).toHaveBeenCalledWith(LEAVE_GUARD_ON));
+});
+
+it("저장 후 이동을 재시도하면 새 글을 만들지 않고 저장된 상세로 이동한다", async () => {
+  const create = vi.fn(() => HttpResponse.json({
+    isSuccess: true, code: "SUCCESS", message: "ok", response: { postId: 42 },
+  }));
+  server.use(http.post("/api/posts", create));
+  const { user } = await writePost("webview");
+  bridge.replaceUrl.mockRejectedValueOnce(new Error("timeout"));
+  await user.click(screen.getByRole("button", { name: "저장" }));
+  await user.click(await screen.findByRole("button", { name: "다시 이동" }));
+  await waitFor(() => expect(bridge.replaceUrl).toHaveBeenCalledTimes(2));
+  expect(bridge.replaceUrl).toHaveBeenLastCalledWith("/board/d/42", 7);
+  expect(create).toHaveBeenCalledOnce();
+});
+
 it("앱에서 작성 중 뒤로 가면 이탈 확인을 유지한 채 현재 화면의 종료만 요청한다", async () => {
   const { user, router, postMessage } = await writePost("webview");
   await user.click(screen.getByRole("button", { name: "뒤로 가기" }));
