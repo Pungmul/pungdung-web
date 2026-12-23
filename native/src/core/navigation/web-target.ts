@@ -49,6 +49,13 @@ export function resolveExternalUrl(href: string) {
   }
 }
 
+export function externalNavigationTarget(
+  request: { url: string; isTopFrame?: boolean },
+  foreground: boolean
+) {
+  return foreground && request.isTopFrame === true ? resolveExternalUrl(request.url) : null;
+}
+
 export function tabRouteForTarget(target: string): TabRoute | null {
   const pathname = targetPathname(target);
   return tabPaths[pathname as keyof typeof tabPaths] ?? null;

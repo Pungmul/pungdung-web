@@ -3,14 +3,14 @@ import { router, useFocusEffect, useIsFocused, useTheme } from "expo-router";
 import type { BridgeWebView as WebViewHandle } from "@webview-bridge/react-native";
 import { CLOSE_MODAL_EVENT, MODAL_OPEN, MODAL_CLOSED, APP_USER_AGENT, LEAVE_GUARD_OFF, LEAVE_GUARD_ON } from "@pungdung/bridge-contract";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, BackHandler, Linking, Platform, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, Linking, Platform, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { WebViewProps } from "react-native-webview";
 
 import { themeScript, themeStore } from "../../../shared/theme";
 import { BridgeWebView } from "../../bridge/app-bridge";
 import { navigateToUrl } from "../../navigation/navigate";
-import { resolveExternalUrl, resolveWebTarget, WEB_BASE_URL } from "../../navigation/web-target";
+import { externalNavigationTarget, resolveWebTarget, WEB_BASE_URL } from "../../navigation/web-target";
 import { useScreenLeaveGuard } from "../lib/useScreenLeaveGuard";
 import { SCREEN_PAINTED, useScreenLoading } from "../lib/useScreenLoading";
 import { useWebViewActivation } from "../lib/useWebViewActivation";
@@ -67,8 +67,10 @@ export function SessionWebView({ target, skeleton, onLoadEnd, onAddress, fail }:
   const shouldStart: NonNullable<WebViewProps["onShouldStartLoadWithRequest"]> = request => {
     if (request.url === "about:blank") return true;
     if (resolveWebTarget(request.url)) return true;
-    const external = resolveExternalUrl(request.url);
-    if (external && request.isTopFrame && activation.isForeground()) void Linking.openURL(external).catch(() => {});
+    const external = externalNavigationTarget(request, activation.isForeground());
+    if (external) void Linking.openURL(external).catch(() => {
+      if (activation.isForeground()) Alert.alert("링크를 열 수 없어요", "연결할 수 있는 앱을 확인해 주세요.");
+    });
     return false;
   };
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { redirectSystemPath } from "../../../../native/src/app/+native-intent";
 import {
+  externalNavigationTarget,
   isBoardListTarget,
   isChatRoomTarget,
   isPostDetailTarget,
@@ -99,6 +100,15 @@ describe("네이티브 웹 경로 분류", () => {
     expect(normalizeIncomingLink("https://user:secret@app.pungdung.kr/home")).toBeNull();
     expect(normalizeIncomingLink("pungdung://user@board/d/123")).toBeNull();
     expect(normalizeIncomingLink("blob:https://app.pungdung.kr/abc")).toBeNull();
+  });
+
+  it("활성 화면의 최상위 외부 링크만 기기에 전달하고 프레임 정보가 없으면 거부한다", () => {
+    const url = "https://example.com/tickets";
+    expect(externalNavigationTarget({ url, isTopFrame: true }, true)).toBe(url);
+    expect(externalNavigationTarget({ url, isTopFrame: false }, true)).toBeNull();
+    expect(externalNavigationTarget({ url }, true)).toBeNull();
+    expect(externalNavigationTarget({ url, isTopFrame: true }, false)).toBeNull();
+    expect(externalNavigationTarget({ url: "javascript:void(0)", isTopFrame: true }, true)).toBeNull();
   });
 
   it("외부 앱에는 웹 링크와 전화, 이메일만 전달한다", () => {
