@@ -2,6 +2,7 @@
 
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 
+import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 import { useQuery } from "@tanstack/react-query";
 
 import {
@@ -107,7 +108,9 @@ export function useRoomReadSocket(
   runtimeRef.current.myUserId = myUserId;
 
   const canSendNow = useCallback(() => {
-    return isConnected && runtimeRef.current.pageVisible && !options?.readBlockedRef?.current;
+    // 가려진 WebView도 document.hidden이 false일 수 있다.
+    return isConnected && runtimeRef.current.pageVisible &&
+      window.__pungdungActivation !== 0 && !options?.readBlockedRef?.current;
   }, [isConnected, options?.readBlockedRef]);
 
   const resolvePublishTargetMessageId = useCallback(() => {
@@ -152,7 +155,7 @@ export function useRoomReadSocket(
 
     try {
       await socket.publish(topic, payload);
-      runtime.pending = false;
+      runtime.pending = runtime.targetMessageId !== null && runtime.targetMessageId > targetMessageId;
       logReadSignDebug("publish.success", {
         roomId,
         targetMessageId,
@@ -184,7 +187,7 @@ export function useRoomReadSocket(
       }
 
       const didSend = await publishReadSignNow();
-      if (!didSend) {
+      if (!didSend || runtime.pending || !canSendNow()) {
         return;
       }
 
@@ -447,9 +450,11 @@ export function useRoomReadSocket(
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener(APP_ACTIVE_EVENT, handleVisibilityChange);
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener(APP_ACTIVE_EVENT, handleVisibilityChange);
       clearReadSignCatchUpTimer(runtime);
     };
   }, [readSign, token?.accessToken]);
