@@ -79,6 +79,13 @@ async function createStompFixture() {
   sockjs.on("connection", (connection) => {
     socketConnection = connection;
     connection.on("data", (rawFrame) => {
+      function acknowledgeReceipt() {
+        const receiptId = rawFrame.match(/\nreceipt:([^\n]+)/)?.[1];
+        if (receiptId) {
+          connection.write(createStompFrame("RECEIPT", { "receipt-id": receiptId }));
+        }
+      }
+
       if (rawFrame.startsWith("CONNECT\n")) {
         connection.write(createStompFrame("CONNECTED", { version: "1.2" }));
         return;
@@ -87,16 +94,13 @@ async function createStompFixture() {
       if (rawFrame.startsWith("SUBSCRIBE\n") && rawFrame.includes(`destination:${topic}`)) {
         // MESSAGE를 어느 구독 콜백으로 보낼지 서버가 subscription id를 보관
         subscriptionId = rawFrame.match(/\nid:([^\n]+)/)?.[1] ?? null;
+        acknowledgeReceipt();
         subscribed.resolve();
         return;
       }
 
       if (rawFrame.startsWith("DISCONNECT\n")) {
-        // deactivate가 끝날 수 있도록 receipt를 돌려주고 소켓도 닫음
-        const receiptId = rawFrame.match(/\nreceipt:([^\n]+)/)?.[1];
-        if (receiptId) {
-          connection.write(createStompFrame("RECEIPT", { "receipt-id": receiptId }));
-        }
+        acknowledgeReceipt();
         connection.close();
       }
     });
