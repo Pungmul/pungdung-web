@@ -1,6 +1,9 @@
 import type { LocationBridge, LocationPermission, LocationResult, LocationUpdate } from "@pungdung/bridge-contract";
 
-type LocationObject = { coords: { latitude: number; longitude: number } };
+type LocationObject = {
+  timestamp: number;
+  coords: { latitude: number; longitude: number; accuracy: number | null };
+};
 type LocationOptions = { accuracy: number; mayShowUserSettingsDialog: boolean };
 type LocationSubscription = { remove: () => void };
 type Permission = Omit<LocationPermission, "servicesEnabled"> & { granted: boolean };
@@ -25,6 +28,8 @@ function position({ coords: { latitude, longitude } }: LocationObject): Location
   return { ok: true, position: { latitude, longitude } };
 }
 
+const MAX_HOME_AGE_MS = 5000;
+const MAX_HOME_ACCURACY_METERS = 100;
 const unavailable: LocationResult = { ok: false, reason: "unavailable" };
 
 export function createLocationManager(loadLocationModule: () => Promise<LocationModule>) {
@@ -38,7 +43,25 @@ export function createLocationManager(loadLocationModule: () => Promise<Location
     return { status: state.status, canAskAgain: state.canAskAgain, servicesEnabled };
   }
 
-  let screen: { id: number; send: (update: LocationUpdate) => void } | undefined;
+  let screen: { id: number; send: (update: LocationUpdate) => void; path: (() => string) | undefined } | undefined;
+  let homeFix: { timestamp: number; result: LocationResult } | undefined;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+
+  function clearHomeFix() {
+    clearTimeout(expiry);
+    homeFix = undefined;
+  }
+
+  function rememberHomeFix({ timestamp, coords }: LocationObject, result: LocationResult) {
+    const age = Date.now() - timestamp;
+    const recent = age >= 0 && age < MAX_HOME_AGE_MS;
+    const accurate = coords.accuracy !== null && coords.accuracy > 0 && coords.accuracy <= MAX_HOME_ACCURACY_METERS;
+    if (!recent || !accurate) return;
+    clearHomeFix();
+    homeFix = { timestamp, result };
+    expiry = setTimeout(clearHomeFix, MAX_HOME_AGE_MS - age);
+  }
+
   let watch: { id: number; subscription?: LocationSubscription } | undefined;
   let prompt: Promise<LocationPermission> | undefined;
 
@@ -57,20 +80,31 @@ export function createLocationManager(loadLocationModule: () => Promise<Location
     },
     async getCurrentLocation(id) {
       if (!screen || screen.id !== id) return unavailable;
+      const home = homeFix;
+      clearHomeFix();
       const state = await permission();
+      if (screen?.id !== id) return unavailable;
       if (!state.servicesEnabled) return { ok: false, reason: "disabled" };
       if (state.status !== "granted") return { ok: false, reason: "denied" };
+      if (home && screen.path?.() === "/lightning") {
+        const age = Date.now() - home.timestamp;
+        if (age >= 0 && age < MAX_HOME_AGE_MS) return home.result;
+      }
       const location = await loadLocationModule();
       if (!screen || screen.id !== id) return unavailable;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const result = await Promise.race([
-          location.getCurrentPositionAsync(gpsOptions(location)).then(position),
-          new Promise<LocationResult>((resolve) => {
-            timer = setTimeout(() => resolve({ ok: false, reason: "timeout" }), 5000);
+        const fix = await Promise.race([
+          location.getCurrentPositionAsync(gpsOptions(location)),
+          new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), 5000);
           }),
         ]);
-        return screen?.id === id ? result : unavailable;
+        if (screen?.id !== id) return unavailable;
+        if (!fix) return { ok: false, reason: "timeout" };
+        const result = position(fix);
+        if (screen.path?.() === "/home") rememberHomeFix(fix, result);
+        return result;
       } catch {
         return unavailable;
       } finally {
@@ -117,12 +151,15 @@ export function createLocationManager(loadLocationModule: () => Promise<Location
 
   return {
     methods,
-    activate(id: number, send: (update: LocationUpdate) => void) {
+    activate(id: number, send: (update: LocationUpdate) => void, path?: () => string) {
       stop();
-      screen = { id, send };
+      // 새 탭의 focus가 기존 탭의 blur보다 먼저 올 수도 있다.
+      if (path?.() !== "/lightning" || (screen && screen.path?.() !== "/home")) clearHomeFix();
+      screen = { id, send, path };
     },
-    deactivate(id: number | null) {
+    deactivate(id: number | null, reason?: "blur") {
       if (!screen || screen.id !== id) return;
+      if (reason !== "blur" || screen.path?.() !== "/home") clearHomeFix();
       screen = undefined;
       stop();
     },

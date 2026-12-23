@@ -24,7 +24,7 @@ export function useWebViewActivation(web: RefObject<WebViewHandle | null>, targe
       web.current?.injectJavaScript(
         `window.dispatchEvent(new CustomEvent("${LOCATION_EVENT}", {detail: ${JSON.stringify(update)}})); true;`
       );
-    });
+    }, () => currentPath.current);
     session.setPath(id, currentPath.current);
     web.current?.injectJavaScript(
       `window.__pungdungActivation = ${id};
@@ -34,9 +34,9 @@ export function useWebViewActivation(web: RefObject<WebViewHandle | null>, targe
     );
   }, [name, web]);
 
-  const deactivate = useCallback(() => {
+  const deactivate = useCallback((reason?: "blur") => {
     if (active.current === null) return;
-    locationManager.deactivate(active.current);
+    locationManager.deactivate(active.current, reason);
     session.deactivate(active.current);
     active.current = null;
     web.current?.injectJavaScript("window.__pungdungActivation = 0; true;");
@@ -54,7 +54,7 @@ export function useWebViewActivation(web: RefObject<WebViewHandle | null>, targe
     });
     return () => {
       foreground.current = false;
-      deactivate();
+      deactivate("blur");
       lifecycle.remove();
     };
   }, [activate, deactivate]));

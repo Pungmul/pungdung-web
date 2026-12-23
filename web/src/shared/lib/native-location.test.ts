@@ -73,6 +73,111 @@ describe("네이티브 위치 관리자", () => {
     }
   });
 
+  function openHome() {
+    const manager = createLocationManager(async () => gps);
+    manager.activate(1, vi.fn(), () => "/home");
+    gps.getCurrentPositionAsync.mockResolvedValue({
+      coords: { ...sample.coords, accuracy: 15 }, timestamp: Date.now(),
+    });
+    return manager;
+  }
+
+  it("홈에서 번개 탭으로 전환하면 권한을 다시 확인하고 첫 조회에만 최근 위치를 전달한다", async () => {
+    const manager = openHome();
+    const home = await manager.methods.getCurrentLocation(1);
+    manager.deactivate(1, "blur");
+    manager.activate(2, vi.fn(), () => "/lightning");
+    expect(await manager.methods.getCurrentLocation(2)).toEqual(home);
+    expect(gps.getForegroundPermissionsAsync).toHaveBeenCalledTimes(2);
+    expect(gps.getCurrentPositionAsync).toHaveBeenCalledOnce();
+    await manager.methods.getCurrentLocation(2);
+    expect(gps.getCurrentPositionAsync).toHaveBeenCalledTimes(2);
+    expect(gps.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it("번개 탭이 먼저 활성화되면 뒤늦은 홈 비활성화로 전달할 위치를 잃지 않는다", async () => {
+    const manager = openHome();
+    const home = await manager.methods.getCurrentLocation(1);
+    manager.activate(2, vi.fn(), () => "/lightning");
+    manager.deactivate(1, "blur");
+    expect(await manager.methods.getCurrentLocation(2)).toEqual(home);
+    expect(gps.getCurrentPositionAsync).toHaveBeenCalledOnce();
+  });
+
+  it("탭 전환을 기다리는 동안 5초가 지난 좌표는 다시 측정한다", async () => {
+    vi.useFakeTimers();
+    try {
+      const manager = openHome();
+      await manager.methods.getCurrentLocation(1);
+      manager.deactivate(1, "blur");
+      manager.activate(2, vi.fn(), () => "/lightning");
+      await vi.advanceTimersByTimeAsync(5000);
+      await manager.methods.getCurrentLocation(2);
+      expect(gps.getCurrentPositionAsync).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("홈에서 위치가 오기 전에 번개로 이동하면 늦게 도착한 홈 응답을 버린다", async () => {
+    const manager = openHome();
+    let finish!: (value: typeof sample) => void;
+    gps.getCurrentPositionAsync.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const home = manager.methods.getCurrentLocation(1);
+    await vi.waitFor(() => expect(gps.getCurrentPositionAsync).toHaveBeenCalledOnce());
+    manager.activate(2, vi.fn(), () => "/lightning");
+    finish(sample);
+    expect(await home).toEqual({ ok: false, reason: "unavailable" });
+    await manager.methods.getCurrentLocation(2);
+    expect(gps.getCurrentPositionAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it("홈을 떠난 뒤 권한이 취소되면 번개 탭에 좌표를 전달하지 않는다", async () => {
+    const manager = openHome();
+    await manager.methods.getCurrentLocation(1);
+    manager.deactivate(1, "blur");
+    manager.activate(2, vi.fn(), () => "/lightning");
+    gps.getForegroundPermissionsAsync.mockResolvedValueOnce({ status: "denied", granted: false });
+    expect(await manager.methods.getCurrentLocation(2)).toEqual({ ok: false, reason: "denied" });
+    await manager.methods.getCurrentLocation(2);
+    expect(gps.getCurrentPositionAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["기기에서 오래된 좌표를 받으면", 5001, 10],
+    ["정확도가 낮으면", 0, 150],
+    ["측정 시각이 미래이면", -60000, 10],
+  ] as const)("%s 번개 탭에서 새 위치를 조회한다", async (_, age, accuracy) => {
+    const manager = openHome();
+    gps.getCurrentPositionAsync.mockResolvedValueOnce({
+      coords: { ...sample.coords, accuracy }, timestamp: Date.now() - age,
+    });
+    await manager.methods.getCurrentLocation(1);
+    manager.deactivate(1, "blur");
+    manager.activate(2, vi.fn(), () => "/lightning");
+    await manager.methods.getCurrentLocation(2);
+    expect(gps.getCurrentPositionAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it("다른 탭을 경유하면 홈에서 받은 위치를 다시 쓰지 않는다", async () => {
+    const manager = openHome();
+    await manager.methods.getCurrentLocation(1);
+    manager.deactivate(1, "blur");
+    manager.activate(2, vi.fn(), () => "/board/main");
+    manager.activate(3, vi.fn(), () => "/lightning");
+    await manager.methods.getCurrentLocation(3);
+    expect(gps.getCurrentPositionAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it("백그라운드 진입이나 세션 초기화로 화면이 닫히면 위치를 넘기지 않는다", async () => {
+    const manager = openHome();
+    await manager.methods.getCurrentLocation(1);
+    manager.deactivate(1);
+    manager.activate(2, vi.fn(), () => "/lightning");
+    await manager.methods.getCurrentLocation(2);
+    expect(gps.getCurrentPositionAsync).toHaveBeenCalledTimes(2);
+  });
+
   it("화면 교체 후 이전 구독의 늦은 좌표와 종료 요청을 무시한다", async () => {
     const manager = createLocationManager(async () => gps);
     const send = vi.fn();
