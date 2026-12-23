@@ -32,6 +32,7 @@ describe("번개 탭 첫 진입 위치 복원", () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     delete window.__pungdungActivation;
   });
@@ -121,6 +122,29 @@ describe("번개 탭 첫 진입 위치 복원", () => {
     });
     await waitFor(() => expect(request.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "POST"]));
     expect(JSON.parse(String(request.mock.calls[1]?.[1].body))).toEqual(position);
+  });
+
+  it.each(["웹", "PWA"])("%s에서 저장이 5초 넘게 걸려도 GPS를 다시 요청하지 않고 마커를 유지한다", async (host) => {
+    delete window.__pungdungActivation;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const getCurrentPosition = vi.fn()
+      .mockImplementationOnce((success) => success({ coords: position }))
+      .mockImplementation((_, failure) => failure({ code: 3, message: "timeout" }));
+    vi.stubGlobal("navigator", {
+      userAgent: "Mobile Safari", standalone: host === "PWA",
+      geolocation: { getCurrentPosition },
+    });
+    const client = makeQueryClient();
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      if (init.method === "POST") vi.setSystemTime(Date.now() + 5100);
+      return Response.json({ code: "OK", message: "OK", isSuccess: true, response: null });
+    });
+    renderHook(useSyncUserLocation, {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(client.getQueryData(locationQueryKeys.user())).toEqual(position));
+    expect(getCurrentPosition).toHaveBeenCalledOnce();
+    expect(locationStore.getState()).toMatchObject({ currentLocation: position, locationSource: "gps" });
   });
 
   it("같은 탭에서 이동한 위치는 한 번만 저장하고 출발점에 복귀하면 다시 저장한다", async () => {

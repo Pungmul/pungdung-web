@@ -67,9 +67,12 @@ export const useSyncUserLocation = () => {
         const hasGps = await hydrateResolvedLocation(schoolKeyword, serverLocation, pendingGps);
         if (disposed || !hasGps || !isSuccess || activation !== window.__pungdungActivation) return;
         await syncResolvedLocationToServer(serverLocation, (position) => {
-          queryClient.setQueryData<FetchUserLocationResponse>(queryKey, (previous) =>
-            previous === undefined ? undefined : { ...previous, ...position }
-          );
+          const cachedLocation = queryClient.getQueryState<FetchUserLocationResponse>(queryKey);
+          if (cachedLocation?.data === undefined) return;
+          // 저장 결과로 좌표만 보정한다. 조회 시각을 바꾸면 GPS 동기화가 다시 시작된다.
+          queryClient.setQueryData(queryKey, { ...cachedLocation.data, ...position }, {
+            updatedAt: cachedLocation.dataUpdatedAt,
+          });
         });
       } catch (error) {
         console.error("위치 동기화 실패:", error);
