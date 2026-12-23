@@ -7,12 +7,14 @@ import { Address } from "@/shared/types";
 interface PromotionSummaryCardProps {
   title: string;
   posterImage?: string;
+  titleRef?: React.Ref<HTMLDivElement>;
   address?: Address | null;
   startAt: string;
 }
 
 export const PromotionSummaryCard = ({
   title,
+  titleRef,
   posterImage,
   address,
   startAt,
@@ -31,8 +33,8 @@ export const PromotionSummaryCard = ({
           )}
         </div>
       </div>
-      <div className="flex-grow w-full flex justify-between flex-col items-start py-[12px]">
-        <div className="line-clamp-2 font-semibold text-[16px] lg:text-[23px] leading-[24px] text-grey-800">
+      <div className="min-w-0 flex-1 flex justify-between flex-col items-start py-[12px]">
+        <div ref={titleRef} className="line-clamp-2 max-w-full [overflow-wrap:anywhere] font-semibold text-[16px] lg:text-[23px] leading-[24px] text-grey-800">
           {title}
         </div>
         <div className="w-full flex flex-col gap-[4px] items-start">

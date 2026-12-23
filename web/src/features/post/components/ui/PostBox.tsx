@@ -28,7 +28,7 @@ function PostBoxImpl({
           pathname: `/board/d/${post.postId}`,
         }}
       >
-        <article className="relative w-full bg-background flex flex-col px-[28px] md:px-[32px] py-[24px] gap-[8px] hover:bg-grey-100 cursor-pointer">
+        <article className="relative w-full bg-background flex flex-col px-[28px] md:px-[32px] py-[24px] gap-[8px] hover-active:bg-grey-100 cursor-pointer">
           <div className="relative w-full flex flex-row gap-[12px] items-center">
             <div className="relative flex flex-col gap-[4px] flex-grow overflow-hidden">
               <h2 className="text-[14px] line-clamp-1 text-ellipsis">

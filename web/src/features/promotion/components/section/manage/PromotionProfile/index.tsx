@@ -11,6 +11,7 @@ import { PromotionProfileVertical } from "./PromotionProfileVertical";
 
 export interface PromotionProfileProps {
   posterUrl?: string;
+  titleRef?: React.Ref<HTMLDivElement>;
   title?: string;
   address?: Address | null;
   startAt?: string;

@@ -102,7 +102,7 @@ function MyPageLayout({
             <li>
               <WebViewLink
                 href="/my-page/change-password"
-                className="block text-[16px] text-grey-600 font-semibold p-[8px] hover:text-grey-800"
+                className="block text-[16px] text-grey-600 font-semibold p-[8px] hover-active:text-grey-800"
               >
                 비밀번호 변경
               </WebViewLink>
@@ -111,7 +111,7 @@ function MyPageLayout({
           <li>
             <WebViewLink
               href="/my-page/login-setting"
-              className="block text-[16px] text-grey-600 font-semibold p-[8px] hover:text-grey-800"
+              className="block text-[16px] text-grey-600 font-semibold p-[8px] hover-active:text-grey-800"
             >
               로그인 설정
             </WebViewLink>
@@ -131,7 +131,7 @@ function MyPageLayout({
           <li>
             <WebViewLink
               href="/my-page/dark-mode-setting"
-              className="block text-[16px] text-grey-600 font-semibold p-[8px] hover:text-grey-800"
+              className="block text-[16px] text-grey-600 font-semibold p-[8px] hover-active:text-grey-800"
             >
               다크 모드
             </WebViewLink>
@@ -139,7 +139,7 @@ function MyPageLayout({
           <li>
             <WebViewLink
               href="/my-page/notification-setting"
-              className="block text-[16px] text-grey-600 font-semibold p-[8px] hover:text-grey-800"
+              className="block text-[16px] text-grey-600 font-semibold p-[8px] hover-active:text-grey-800"
             >
               알림 설정
             </WebViewLink>

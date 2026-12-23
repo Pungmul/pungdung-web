@@ -18,8 +18,8 @@ export const ChatMemberItem = ({
   return (
     <div
       className={cn(
-        "flex w-full flex-row items-center gap-[12px] px-[16px] py-[8px] hover:bg-grey-200",
-        onProfileClick && "cursor-pointer"
+        "flex w-full flex-row items-center gap-[12px] px-[16px] py-[8px]",
+        onProfileClick && "cursor-pointer hover-active:bg-grey-200"
       )}
       onClick={() => {
         onProfileClick?.(user);

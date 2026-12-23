@@ -59,7 +59,7 @@ export function ProfileSection({
         <h2 className="text-grey-800 font-semibold text-lg p-[8px]">프로필</h2>
         <WebViewLink
           href="/my-page/edit"
-          className="text-grey-400 p-[8px] hover:text-primary"
+          className="text-grey-400 p-[8px] hover-active:text-primary"
         >
           수정
         </WebViewLink>

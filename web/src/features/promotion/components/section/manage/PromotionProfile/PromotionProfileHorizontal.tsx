@@ -23,6 +23,7 @@ interface PromotionProfileCardProps extends PromotionProfileProps {
 export function PromotionProfileHorizontal({
   posterUrl,
   title,
+  titleRef,
   address,
   startAt,
   onPosterClick,
@@ -41,8 +42,8 @@ export function PromotionProfileHorizontal({
             onClick={onPosterClick}
           />
         </div>
-        <div className="flex-grow w-full flex flex-col items-start justify-end py-[12px] gap-[12px]">
-          <div className="line-clamp-2 font-semibold text-[16px] lg:text-[23px] leading-[24px] text-grey-800">
+        <div className="min-w-0 flex-1 flex flex-col items-start justify-end py-[12px] gap-[12px]">
+          <div ref={titleRef} className="line-clamp-2 max-w-full [overflow-wrap:anywhere] font-semibold text-[16px] lg:text-[23px] leading-[24px] text-grey-800">
             {title}
           </div>
           <div className="w-full border-t border-grey-200" />
