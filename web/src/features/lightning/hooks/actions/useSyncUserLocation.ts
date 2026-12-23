@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -13,6 +13,7 @@ import {
   hydrateResolvedLocation,
   isFiniteLatLng,
   locationQueryKeys,
+  resolveGpsPosition,
   resolveSchoolNameFromGroupName,
   syncResolvedLocationToServer,
   useUserLocation,
@@ -23,6 +24,7 @@ import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
 
 export const useSyncUserLocation = () => {
   const queryClient = useQueryClient();
+  const earlyGps = useRef<{ activation: number; result: Promise<boolean> } | null>(null);
   const myInfoQuery = useQuery(myPageQueries.info());
   const clubListQuery = useQuery(clubQueries.list());
   const { isSuccess, isFetching, isPending } = useUserLocation();
@@ -33,9 +35,9 @@ export const useSyncUserLocation = () => {
   );
 
   useEffect(() => {
-    if (!fallbackReady || isPending || isFetching) {
-      return;
-    }
+    const waiting = !fallbackReady || isPending || isFetching;
+    const inApp = getRuntimeEnvironment() === "webview";
+    if (waiting && !inApp) return;
 
     const queryKey = locationQueryKeys.user();
     let disposed = false;
@@ -43,15 +45,25 @@ export const useSyncUserLocation = () => {
       const activation = window.__pungdungActivation;
       // 사전 로딩된 탭은 실제로 보일 때부터 위치를 조회한다.
       if (activation === 0) return;
+      // 지도 표시는 GPS만 필요하고, 대체 위치와 저장 여부는 서버 응답이 필요하다.
+      if (waiting) {
+        if (activation && earlyGps.current?.activation !== activation) {
+          earlyGps.current = { activation, result: resolveGpsPosition() };
+        }
+        return;
+      }
       try {
-        if (!isSuccess && getRuntimeEnvironment() !== "webview") {
+        if (!isSuccess && !inApp) {
           const granted = await hasGrantedGeolocationPermission();
           if (!granted || disposed) return;
         }
         const cached = queryClient.getQueryData<FetchUserLocationResponse>(queryKey);
         const serverLocation = isFiniteLatLng(cached) ? cached : null;
-        const hasGps = await hydrateResolvedLocation(schoolKeyword, serverLocation);
-        if (!hasGps || !isSuccess || activation !== window.__pungdungActivation) return;
+        const early = earlyGps.current;
+        earlyGps.current = null;
+        const pendingGps = early && early.activation === activation ? early.result : undefined;
+        const hasGps = await hydrateResolvedLocation(schoolKeyword, serverLocation, pendingGps);
+        if (disposed || !hasGps || !isSuccess || activation !== window.__pungdungActivation) return;
         await syncResolvedLocationToServer(serverLocation, (position) => {
           queryClient.setQueryData<FetchUserLocationResponse>(queryKey, (previous) =>
             previous === undefined ? undefined : { ...previous, ...position }

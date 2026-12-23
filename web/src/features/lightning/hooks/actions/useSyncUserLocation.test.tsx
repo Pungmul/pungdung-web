@@ -34,6 +34,34 @@ describe("번개 탭 첫 진입 위치 복원", () => {
     delete window.__pungdungActivation;
   });
 
+  it("서버 위치를 기다리지 않고 활성 탭에 먼저 GPS를 표시하고 응답 후 한 번만 저장한다", async () => {
+    window.__pungdungActivation = 0;
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { finish = resolve; });
+    const request = vi.fn((_url: string, init: RequestInit) =>
+      init.method === "GET" ? pending : Promise.resolve(Response.json({
+        code: "OK", message: "OK", isSuccess: true, response: null,
+      }))
+    );
+    vi.stubGlobal("fetch", request);
+    const client = new QueryClient();
+    renderHook(useSyncUserLocation, {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(request).toHaveBeenCalledOnce());
+    expect(bridge.getCurrentLocation).not.toHaveBeenCalled();
+
+    window.__pungdungActivation = 8;
+    window.dispatchEvent(new Event(APP_ACTIVE_EVENT));
+    await waitFor(() => expect(locationStore.getState().currentLocation).toEqual(position));
+    expect(request).toHaveBeenCalledOnce();
+    finish(Response.json({ code: "OK", message: "OK", isSuccess: true, response: null }));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(request.mock.calls[1]?.[1].method).toBe("POST");
+    expect(bridge.getCurrentLocation).toHaveBeenCalledExactlyOnceWith(8);
+    expect(bridge.requestLocationPermission).not.toHaveBeenCalled();
+  });
+
   it("같은 탭에서 이동한 위치는 한 번만 저장하고 출발점에 복귀하면 다시 저장한다", async () => {
     const destination = { ...position, latitude: 37.57 };
     const writes: unknown[] = [];

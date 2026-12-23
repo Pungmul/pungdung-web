@@ -42,10 +42,7 @@ function keepResolvedOrServerLocation(serverLocation: LocationType | null) {
   });
 }
 
-async function hydrateResolvedLocationOnce(
-  schoolKeyword: string | null,
-  serverLocation: LocationType | null
-) {
+export async function resolveGpsPosition() {
   if (hasRecentGpsPosition()) return true;
   const activation = window.__pungdungActivation;
   const initialLocation = locationStore.getState().currentLocation;
@@ -54,12 +51,22 @@ async function hydrateResolvedLocationOnce(
     return true;
   } catch {
     if (activation !== window.__pungdungActivation) return false;
-    // GPS 실패 시 서버 좌표, 없으면 학교/서울역
+    const state = locationStore.getState();
+    if (state.locationSource === "gps" && state.currentLocation === initialLocation) {
+      state.setLocationView({ currentLocation: null, locationSource: null, locationLabel: null });
+    }
+    return false;
   }
+}
 
-  if (locationStore.getState().locationSource === "gps" && locationStore.getState().currentLocation === initialLocation) {
-    locationStore.getState().setLocationView({ currentLocation: null, locationSource: null, locationLabel: null });
-  }
+async function hydrateResolvedLocationOnce(
+  schoolKeyword: string | null,
+  serverLocation: LocationType | null,
+  gps: Promise<boolean>
+) {
+  const activation = window.__pungdungActivation;
+  if (await gps) return true;
+  if (activation !== window.__pungdungActivation) return false;
   keepResolvedOrServerLocation(serverLocation);
   await applyFallbackIfUnresolved(schoolKeyword);
   return false;
@@ -67,12 +74,13 @@ async function hydrateResolvedLocationOnce(
 
 export async function hydrateResolvedLocation(
   schoolKeyword: string | null,
-  serverLocation: LocationType | null = null
+  serverLocation: LocationType | null = null,
+  pendingGps?: Promise<boolean>
 ) {
   const activation = window.__pungdungActivation;
   if (hydrateInFlight && hydrateInFlight.activation === activation) return hydrateInFlight.promise;
 
-  const promise = hydrateResolvedLocationOnce(schoolKeyword, serverLocation).finally(() => {
+  const promise = hydrateResolvedLocationOnce(schoolKeyword, serverLocation, pendingGps ?? resolveGpsPosition()).finally(() => {
     if (hydrateInFlight?.promise === promise) hydrateInFlight = null;
   });
   hydrateInFlight = { activation, promise };
