@@ -18,8 +18,8 @@ import {
 import { AlertDialog, Header, Space } from "@/shared";
 import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
-import { finishPromotionSurvey } from "../usePromotionSurveyNavigation";
 import { PromotionHeaderTitle } from "../_PromotionHeaderTitle";
+import { finishPromotionSurvey } from "../usePromotionSurveyNavigation";
 
 export function PromotionSurveyRoutePage({
   performaceId,

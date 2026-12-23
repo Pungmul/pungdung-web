@@ -1,7 +1,8 @@
 "use client";
 
-import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 import { useEffect, useState } from "react";
+
+import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 
 import {
   getChatRoomLocalOverridesCache,

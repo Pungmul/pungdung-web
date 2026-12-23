@@ -1,4 +1,5 @@
-import { useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { type QueryKey, useQueryClient } from "@tanstack/react-query";
+
 import type { BoardChange } from "@pungdung/bridge-contract";
 
 import { recordNativeBoardChange } from "../lib/native-app-info";

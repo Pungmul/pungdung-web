@@ -16,9 +16,9 @@ import {
 } from "@/features/promotion";
 
 import { Header, Spinner } from "@/shared";
-import { useOpenPromotionSurvey } from "./usePromotionSurveyNavigation";
 
 import { PromotionHeaderTitle } from "./_PromotionHeaderTitle";
+import { useOpenPromotionSurvey } from "./usePromotionSurveyNavigation";
 
 const Viewer = dynamic(
   () =>

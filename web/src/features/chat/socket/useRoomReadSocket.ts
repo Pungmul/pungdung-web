@@ -2,9 +2,9 @@
 
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 
-import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 import { useQuery } from "@tanstack/react-query";
 
+import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 import {
   useSocketConnection,
   useSocketManagerOptional,

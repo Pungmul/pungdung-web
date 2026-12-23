@@ -1,5 +1,5 @@
-import { Alert } from "@/shared/store/alertStore";
 import type { NativeNavigationResult } from "@/shared/lib/native-app-info";
+import { Alert } from "@/shared/store/alertStore";
 
 export async function leaveAfterPostSave(
   navigate: () => Promise<NativeNavigationResult>,

@@ -9,9 +9,9 @@ import { boardQueries } from "@/features/board";
 import { recordNativeBoardChange } from "@/shared/lib/native-app-info";
 import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
+import { leaveAfterPostSave } from "./leaveAfterPostSave";
 import type { CreatePostParams } from "../../api/client";
 import { postMutationOptions, postQueries } from "../../queries";
-import { leaveAfterPostSave } from "./leaveAfterPostSave";
 import type { PostEditorSubmitUploadUi } from "../../types/post-editor-submit.types";
 
 export type SubmitCreatePostArgs = Pick<

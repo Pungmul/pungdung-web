@@ -1,10 +1,13 @@
 import { useEffect, useRef } from "react";
+
 import { useQueryClient } from "@tanstack/react-query";
+
 import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 
-import { promotionQueries } from "@/features/promotion/queries";
 import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
+
+import { promotionQueries } from "@/features/promotion/queries";
 
 export function useOpenPromotionSurvey(id: string) {
   const router = useScreenRouter();
