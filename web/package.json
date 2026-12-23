@@ -46,11 +46,11 @@
     "es-hangul": "2.3.8",
     "exceljs": "4.4.0",
     "firebase": "11.10.0",
-    "form-data": "4.0.5",
+    "form-data": "4.0.7",
     "formidable": "3.5.4",
     "framer-motion": "12.23.26",
     "global": "4.4.0",
-    "lodash": "4.17.21",
+    "lodash": "4.18.1",
     "next": "15.5.31",
     "next-navigation-guard": "^0.2.0",
     "node-fetch": "3.3.2",
@@ -70,7 +70,7 @@
     "tailwind-scrollbar-hide": "4.0.0",
     "ts-pattern": "5.9.0",
     "use-sync-external-store": "1.6.0",
-    "uuid": "13.0.0",
+    "uuid": "13.0.2",
     "zod": "4.1.12"
   },
   "devDependencies": {
