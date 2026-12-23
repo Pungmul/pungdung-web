@@ -89,4 +89,4 @@ export const lightningBuildSchema = lightningCreateFieldsSchema
 
 export const lightningCreateSchema = lightningBuildSchema;
 
-export type LightningCreateFormData = z.infer<typeof lightningBuildSchema>;
+export type LightningCreateFormData = z.input<typeof lightningBuildSchema>;
