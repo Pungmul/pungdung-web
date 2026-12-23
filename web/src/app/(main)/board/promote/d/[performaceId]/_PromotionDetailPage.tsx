@@ -16,7 +16,7 @@ import {
 } from "@/features/promotion";
 
 import { Header, Spinner } from "@/shared";
-import { useScreenRouter } from "@/shared/lib/useScreenRouter";
+import { useOpenPromotionSurvey } from "./usePromotionSurveyNavigation";
 
 import { PromotionHeaderTitle } from "./_PromotionHeaderTitle";
 
@@ -44,7 +44,7 @@ export function PromotionDetailPage({
   performaceId: string;
   isGuest: boolean;
 }) {
-  const router = useScreenRouter();
+  const openSurvey = useOpenPromotionSurvey(performaceId);
   const profileTitleRef = useRef<HTMLDivElement>(null);
   const { requestLogin } = useLoginRequiredConfirmAction();
   const { data: promotionDetail } = useSuspenseQuery({
@@ -121,7 +121,7 @@ export function PromotionDetailPage({
                 onApply={
                   isGuest
                     ? requestLogin
-                    : () => router.push(`/board/promote/d/${performaceId}/survey`)
+                    : openSurvey
                 }
               />
             </div>

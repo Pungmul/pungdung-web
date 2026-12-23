@@ -1,5 +1,6 @@
 "use client";
 
+import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 import { useEffect, useState } from "react";
 
 import {
@@ -21,25 +22,27 @@ export function useChatRoomLocalOverrides(): Record<
   >({});
 
   useEffect(() => {
-    let active = true;
-    void getChatRoomLocalOverridesCache()
-      .then((record) => {
-        if (!active) return;
-        setLocalOverrides(record?.overrides ?? {});
-      })
-      .catch(() => {
-        if (!active) return;
-        setLocalOverrides({});
+    let revision = 0;
+    function refresh() {
+      const current = ++revision;
+      void getChatRoomLocalOverridesCache().then((record) => {
+        if (current === revision) setLocalOverrides(record?.overrides ?? {});
+      }).catch(() => {
+        // 일시적인 읽기 실패 시 마지막으로 표시한 설정을 유지한다.
       });
-    return () => {
-      active = false;
-    };
-  }, []);
+    }
 
-  useEffect(() => {
-    return subscribeChatRoomLocalOverridesCacheUpdated((record) => {
+    refresh();
+    window.addEventListener(APP_ACTIVE_EVENT, refresh);
+    const unsubscribe = subscribeChatRoomLocalOverridesCacheUpdated((record) => {
+      revision++;
       setLocalOverrides(record.overrides);
     });
+    return () => {
+      revision++;
+      window.removeEventListener(APP_ACTIVE_EVENT, refresh);
+      unsubscribe();
+    };
   }, []);
 
   return localOverrides;

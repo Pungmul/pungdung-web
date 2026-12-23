@@ -18,6 +18,7 @@ import {
 import { AlertDialog, Header, Space } from "@/shared";
 import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
+import { finishPromotionSurvey } from "../usePromotionSurveyNavigation";
 import { PromotionHeaderTitle } from "../_PromotionHeaderTitle";
 
 export function PromotionSurveyRoutePage({
@@ -141,7 +142,7 @@ export function PromotionSurveyRoutePage({
                   queryKey: promotionQueries.upcomingList().queryKey,
                 });
                 alert("설문이 성공적으로 제출되었습니다!");
-                router.replace(`/board/promote/d/${performaceId}`);
+                await finishPromotionSurvey(router, performaceId);
               },
               onError: () => {
                 alert("설문 제출 중 오류가 발생했습니다.");

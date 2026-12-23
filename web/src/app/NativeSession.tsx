@@ -12,7 +12,7 @@ import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
 
 import { myPageQueries } from "@/features/my-page/queries";
 
-function syncCachedProfile({ auth, profile }: AppSnapshot) {
+function syncCachedProfile({ auth, profile }: AppSnapshot, resumed: boolean) {
   if (auth.status !== "authenticated" || !profile) return;
 
   // 수정 화면과 복귀한 마이페이지의 웹뷰는 서로 다른 캐시를 사용한다.
@@ -21,7 +21,12 @@ function syncCachedProfile({ auth, profile }: AppSnapshot) {
   const cached = client.getQueryState(queryKey);
   const member = cached?.data;
   const fullFilePath = profile.profileImageUrl ?? "";
-  if (!member || member.username !== auth.username || member.profile.fullFilePath === fullFilePath) return;
+  if (!member || member.username !== auth.username) return;
+  if (resumed) {
+    // 패명과 동아리 등은 세션 사본에 포함하지 않는다.
+    void client.invalidateQueries({ queryKey, type: "active" }, { cancelRefetch: false });
+  }
+  if (member.profile.fullFilePath === fullFilePath) return;
 
   client.setQueryData(queryKey, {
     ...member,
@@ -35,7 +40,7 @@ export function NativeSession() {
   useEffect(() => {
     if (getRuntimeEnvironment() !== "webview" || pathname === "/logout") return;
     let pending: AbortController | undefined;
-    async function verify() {
+    async function verify(event?: Event) {
       const activation = window.__pungdungActivation;
       if (!activation) return;
       pending?.abort();
@@ -47,7 +52,7 @@ export function NativeSession() {
       }).then((response) => response.ok ? response.json() : UNKNOWN_SESSION)
         .catch(() => UNKNOWN_SESSION);
       if (request.signal.aborted || activation !== window.__pungdungActivation || !isAppSnapshot(snapshot)) return;
-      if (pathname === "/my-page") syncCachedProfile(snapshot);
+      if (pathname === "/my-page") syncCachedProfile(snapshot, event instanceof CustomEvent && event.detail === true);
       await syncNativeSession(activation, snapshot).catch(() => {
         console.warn("앱에 로그인 상태를 전달하지 못했습니다.");
       });

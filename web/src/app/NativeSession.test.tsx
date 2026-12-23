@@ -1,4 +1,5 @@
 import { APP_ACTIVE_EVENT, type AppSnapshot, UNKNOWN_SESSION } from "@pungdung/bridge-contract";
+import { QueryObserver } from "@tanstack/react-query";
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -96,6 +97,34 @@ it("앱 복귀 검증이 시작되면 이전 조회가 뒤늦게 끝나도 무�
   await waitFor(() => expect(syncNativeSession).toHaveBeenCalledWith(2, snapshot));
   await act(async () => { finish(Response.json({ ...snapshot, auth: { ...snapshot.auth, username: "이전" } })); });
   expect(syncNativeSession).toHaveBeenCalledTimes(1);
+  screen.unmount();
+});
+
+it("같은 사진으로 패명만 바꿔도 복귀한 마이페이지의 회원 정보를 다시 읽는다", async () => {
+  vi.stubGlobal("navigator", { userAgent: "Mobile PungdungApp" });
+  const client = getQueryClient();
+  const member = {
+    username: "현재", name: "테스트", phoneNumber: "", email: "", clubName: "이전",
+    profile: {
+      id: 1, fullFilePath: "/me.jpg", originalFilename: "", convertedFileName: "",
+      fileType: "image/jpeg", fileSize: 0, createdAt: "",
+    },
+  };
+  const options = myPageQueries.info();
+  client.setQueryData(options.queryKey, member);
+  const queryFn = vi.fn(async () => ({ ...member, clubName: "변경" }));
+  const observer = new QueryObserver(client, { ...options, queryFn });
+  const unsubscribe = observer.subscribe(() => {});
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    auth: { status: "authenticated", username: member.username, verifiedAt: 20 },
+    profile: { profileImageUrl: "/me.jpg" },
+  })));
+  const screen = render(<NativeSession />);
+  window.__pungdungActivation = 2;
+  act(() => { window.dispatchEvent(new CustomEvent(APP_ACTIVE_EVENT, { detail: true })); });
+  await waitFor(() => expect(client.getQueryData(options.queryKey)?.clubName).toBe("변경"));
+  expect(queryFn).toHaveBeenCalledOnce();
+  unsubscribe();
   screen.unmount();
 });
 
