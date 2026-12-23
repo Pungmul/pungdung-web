@@ -13,6 +13,7 @@ export const useUserLocation = () => {
       typeof window !== "undefined" && window.__pungdungActivation && !isFiniteLatLng(state.data)
         ? 0
         : 1000 * 60 * 5,
+    refetchOnMount: true,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });

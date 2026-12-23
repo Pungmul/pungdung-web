@@ -1,8 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 
 import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { makeQueryClient } from "@/core/config/queryClient";
 
 import { locationQueryKeys, locationStore } from "@/features/location";
 
@@ -44,7 +46,7 @@ describe("번개 탭 첫 진입 위치 복원", () => {
       }))
     );
     vi.stubGlobal("fetch", request);
-    const client = new QueryClient();
+    const client = makeQueryClient();
     renderHook(useSyncUserLocation, {
       wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
@@ -65,7 +67,7 @@ describe("번개 탭 첫 진입 위치 복원", () => {
 
   it("사전 로딩 때 위치가 비어 있어도 홈이 저장한 좌표를 탭 진입 때 다시 읽고 중복 저장하지 않는다", async () => {
     window.__pungdungActivation = 0;
-    const client = new QueryClient();
+    const client = makeQueryClient();
     client.setQueryData(locationQueryKeys.user(), null);
     const request = vi.fn(async (_url: string, init: RequestInit) =>
       Response.json({ code: "OK", message: "OK", isSuccess: true, response: init.method === "GET" ? position : null })
@@ -86,7 +88,7 @@ describe("번개 탭 첫 진입 위치 복원", () => {
   });
 
   it("활성화 이벤트 뒤에 화면이 준비돼도 빈 캐시 대신 서버의 최신 위치를 조회한다", async () => {
-    const client = new QueryClient();
+    const client = makeQueryClient();
     client.setQueryData(locationQueryKeys.user(), { latitude: null, longitude: null });
     const request = vi.fn(async (_url: string, init: RequestInit) =>
       Response.json({ code: "OK", message: "OK", isSuccess: true, response: init.method === "GET" ? position : null })
@@ -100,6 +102,27 @@ describe("번개 탭 첫 진입 위치 복원", () => {
     expect(bridge.getCurrentLocation).toHaveBeenCalledExactlyOnceWith(7);
   });
 
+  it.each(["웹", "PWA"])("%s에서 만료된 위치 캐시로 재진입하면 최신 서버 위치와 비교해 저장한다", async (host) => {
+    delete window.__pungdungActivation;
+    vi.stubGlobal("navigator", {
+      userAgent: "Mobile Safari", standalone: host === "PWA",
+      geolocation: { getCurrentPosition: vi.fn((success) => success({ coords: position })) },
+    });
+    const client = makeQueryClient();
+    client.setQueryData(locationQueryKeys.user(), position, { updatedAt: Date.now() - 6 * 60_000 });
+    const serverPosition = { ...position, latitude: 37.6 };
+    const request = vi.fn(async (_url: string, init: RequestInit) =>
+      Response.json({ code: "OK", message: "OK", isSuccess: true,
+        response: init.method === "GET" ? serverPosition : null })
+    );
+    vi.stubGlobal("fetch", request);
+    renderHook(useSyncUserLocation, {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(request.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "POST"]));
+    expect(JSON.parse(String(request.mock.calls[1]?.[1].body))).toEqual(position);
+  });
+
   it("같은 탭에서 이동한 위치는 한 번만 저장하고 출발점에 복귀하면 다시 저장한다", async () => {
     const destination = { ...position, latitude: 37.57 };
     const writes: unknown[] = [];
@@ -108,7 +131,7 @@ describe("번개 탭 첫 진입 위치 복원", () => {
       return Response.json({ code: "OK", message: "OK", isSuccess: true,
         response: init.method === "GET" ? position : null });
     });
-    const client = new QueryClient();
+    const client = makeQueryClient();
     renderHook(useSyncUserLocation, {
       wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
@@ -140,7 +163,8 @@ describe("번개 탭 첫 진입 위치 복원", () => {
       Response.json({ code: "ERR", message: "오류", isSuccess: false, response: null }, { status: 500 })
     );
     vi.stubGlobal("fetch", fetchLocation);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = makeQueryClient();
+    client.setQueryDefaults(locationQueryKeys.user(), { retry: false });
     renderHook(useSyncUserLocation, {
       wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
@@ -157,7 +181,7 @@ describe("번개 탭 첫 진입 위치 복원", () => {
       Response.json({ code: "OK", message: "OK", isSuccess: true, response: position })
     );
     vi.stubGlobal("fetch", fetchLocation);
-    const client = new QueryClient();
+    const client = makeQueryClient();
     renderHook(useSyncUserLocation, {
       wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
@@ -181,7 +205,7 @@ describe("번개 탭 첫 진입 위치 복원", () => {
     let finish!: (result: { ok: boolean; position: typeof position }) => void;
     bridge.getCurrentLocation.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     vi.stubGlobal("fetch", async () => Response.json({ code: "OK", message: "OK", isSuccess: true, response: position }));
-    const client = new QueryClient();
+    const client = makeQueryClient();
     renderHook(useSyncUserLocation, {
       wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
@@ -205,7 +229,8 @@ describe("번개 탭 첫 진입 위치 복원", () => {
         response: init.method === "GET" ? response : null }, { status })
     );
     vi.stubGlobal("fetch", fetchLocation);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = makeQueryClient();
+    client.setQueryDefaults(locationQueryKeys.user(), { retry: false });
     renderHook(useSyncUserLocation, {
       wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
