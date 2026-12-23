@@ -1,9 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { ViewStoreProvider } from "@/shared/lib/view/view-store-provider";
 
 import { ChatRoomBox } from "./index";
 import type { ChatRoomListItem } from "../../../../types";
+
+const { openNativeUrl, push } = vi.hoisted(() => ({ openNativeUrl: vi.fn(), push: vi.fn() }));
+vi.mock("@/shared/lib/native-app-info", () => ({ openNativeUrl }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, prefetch: vi.fn() }) }));
 
 vi.mock("next/image", () => ({
   default: ({ alt, src }: { alt?: string; src?: string }) => (
@@ -36,20 +42,15 @@ function room(overrides: Partial<ChatRoomListItem> = {}): ChatRoomListItem {
 describe("CHAT-055 | 채팅방 목록 - 로컬 이름/프로필 반영", () => {
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it("변경한 로컬 이름과 프로필 이미지가 목록에 표시됨", () => {
     // 2. 채팅방 목록에서 대상 방 확인
     // 4. 채팅방 헤더의 로컬 정보도 목록과 일치함
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <ChatRoomBox room={room()} />
-      </QueryClientProvider>
-    );
+    renderRoom(room());
 
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/chats/r/room-1");
     expect(screen.getByText("로컬 방")).toBeVisible();
     expect(screen.getByText("0").parentElement).toHaveClass(
       "shrink-0",
@@ -58,6 +59,15 @@ describe("CHAT-055 | 채팅방 목록 - 로컬 이름/프로필 반영", () => {
     expect(
       screen.getByRole("img", { name: "로컬 방의 프로필 이미지" })
     ).toHaveAttribute("src", "https://example.com/avatar.png");
+  });
+
+  it("앱에서 채팅방을 누르면 웹 라우터와 중복 이동하지 않고 브리지로 연다", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Mobile PungdungApp" });
+    openNativeUrl.mockResolvedValueOnce("done");
+    renderRoom(room(), "webview");
+    fireEvent.click(screen.getByRole("link"));
+    await waitFor(() => expect(openNativeUrl).toHaveBeenCalledWith("/chats/r/room-1"));
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("NORMAL 그룹 방은 태그 없이 인원 수만 보여 준다", () => {
@@ -123,13 +133,15 @@ describe("CHAT-055 | 채팅방 목록 - 로컬 이름/프로필 반영", () => {
   });
 });
 
-function renderRoom(value: ChatRoomListItem) {
+function renderRoom(value: ChatRoomListItem, view: "mobile" | "webview" = "mobile") {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <ChatRoomBox room={value} />
+      <ViewStoreProvider initialView={view}>
+        <ChatRoomBox room={value} />
+      </ViewStoreProvider>
     </QueryClientProvider>
   );
 }

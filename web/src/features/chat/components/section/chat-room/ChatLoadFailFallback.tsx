@@ -1,12 +1,13 @@
 "use client";
-import { useRouter } from "next/navigation";
 
 import Button from "@/shared/components/buttons/Button";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 export function ChatLoadFailFallback() {
-  const router = useRouter();
-  const handleBackToInbox = () => {
-    router.replace("/chats/r/inbox");
+  const router = useScreenRouter();
+  const handleBackToInbox = async () => {
+    const href = "/chats/r/inbox";
+    await router.replace(href);
   };
   return (
     <div className="flex flex-col items-center justify-center h-full">

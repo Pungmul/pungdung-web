@@ -15,7 +15,10 @@ import { Swiper, SwiperSlide } from "swiper/react";
 import type { Swiper as SwiperType } from "swiper/types";
 
 import { useBodyScrollLock } from "@/shared/hooks";
-import { downloadRemoteImage } from "@/shared/lib/download-remote-image";
+import { useNativeModal } from "@/shared/hooks/useNativeModal";
+
+import { useImageDownload } from "./useImageDownload";
+import { NativeShareButton } from "../NativeShareButton";
 
 import "swiper/css";
 
@@ -53,12 +56,12 @@ export function ImageViewer({
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const swiperRef = useRef<SwiperType | null>(null);
 
+  useNativeModal(isOpen, onClose, true);
   useBodyScrollLock(isOpen);
 
   useEffect(() => {
     if (!isOpen) return;
 
-    setCurrentIndex(initialIndex);
     swiperRef.current?.slideTo(initialIndex, 0);
   }, [isOpen, initialIndex]);
 
@@ -73,18 +76,7 @@ export function ImageViewer({
     }
   };
 
-  const handleDownload = async () => {
-    if (!currentImage?.url) return;
-
-    try {
-      await downloadRemoteImage({
-        url: currentImage.url,
-        filename: currentImage.name || `image-${currentIndex + 1}`,
-      });
-    } catch (error) {
-      console.error("이미지 다운로드 실패", error);
-    }
-  };
+  const { downloading, download } = useImageDownload();
 
   const goToPrevious = useCallback(() => {
     swiperRef.current?.slidePrev();
@@ -167,6 +159,7 @@ export function ImageViewer({
                 className="w-full h-full"
                 onSwiper={(swiper) => {
                   swiperRef.current = swiper;
+                  setCurrentIndex(swiper.activeIndex);
                 }}
                 onSlideChange={(swiper) => setCurrentIndex(swiper.activeIndex)}
               >
@@ -223,10 +216,18 @@ export function ImageViewer({
               )}
 
             {enableDownload && (
+              <NativeShareButton kind="image" label="이미지 공유" url={currentImage?.url}
+                className="absolute bottom-4 right-20 z-20 rounded-full p-3 bg-primary text-white" />
+            )}
+            {enableDownload && (
               <button
                 type="button"
-                onClick={handleDownload}
-                className="absolute bottom-4 right-4 z-20 rounded-full p-3 bg-primary text-white"
+                disabled={downloading}
+                aria-busy={downloading}
+                onClick={() => {
+                  if (currentImage?.url) void download(currentImage.url, currentImage.name || `image-${currentIndex + 1}`);
+                }}
+                className="absolute bottom-4 right-4 z-20 rounded-full p-3 bg-primary text-white disabled:opacity-50"
                 aria-label="이미지 다운로드"
               >
                 <span className="size-5 flex items-center justify-center">

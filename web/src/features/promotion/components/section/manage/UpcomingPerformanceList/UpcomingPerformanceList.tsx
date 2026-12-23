@@ -1,6 +1,5 @@
 "use client";
 import Image from "next/image";
-import Link from "next/link";
 
 import { useSuspenseQuery } from "@tanstack/react-query";
 
@@ -8,6 +7,7 @@ import dayjs from "dayjs";
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
 
 import { LinkChipButton, ListEmptyView } from "@/shared/components";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 import type { Address } from "@/shared/types";
 
 import { promotionQueries } from "../../../../queries/promotion.query";
@@ -83,7 +83,7 @@ const UpcomingPerformanceItem = ({
   publicKey: string;
 }) => {
   return (
-    <Link
+    <WebViewLink
       href={`/board/r/${responseId}?targetPerformanceKey=${publicKey}`}
       className="w-full flex flex-row gap-[12px] bg-background px-[24px] py-[16px]"
     >
@@ -162,6 +162,6 @@ const UpcomingPerformanceItem = ({
           </div>
         </div>
       </div>
-    </Link>
+    </WebViewLink>
   );
 };

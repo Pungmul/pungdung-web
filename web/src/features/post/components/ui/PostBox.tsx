@@ -1,9 +1,9 @@
 import React from "react";
-import Link from "next/link";
 
 import { HandThumbUpIcon } from "@heroicons/react/24/outline";
 
 import { CommentOutline, EyeIcon } from "@/shared/components/Icons";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 import { getTimeSincePosted } from "@/shared/lib";
 
 import { PostThumbnail } from "./PostThumbnail";
@@ -22,7 +22,7 @@ function PostBoxImpl({
 
   return (
     <li>
-      <Link
+      <WebViewLink
         key={post.postId}
         href={{
           pathname: `/board/d/${post.postId}`,
@@ -86,7 +86,7 @@ function PostBoxImpl({
             </span>
           </div>
         </article>
-      </Link>
+      </WebViewLink>
     </li>
   );
 }

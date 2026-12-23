@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 
 import { XMarkIcon } from "@heroicons/react/24/outline";
 
 import { useLoginRequiredConfirmAction } from "@/features/auth";
+
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 import { getBoardRoute } from "../../lib";
 import { frequentBoardItemKey, useFrequentBoard } from "../../store";
@@ -29,7 +30,7 @@ export function BoardListNav({ isGuest = false }: { isGuest?: boolean }) {
         <ul className="flex list-none flex-col gap-1">
           {FIXED_BOARDS.map((board) => (
             <li key={board.href}>
-              <Link
+              <WebViewLink
                 href={board.href}
                 prefetch={false}
                 onClick={(event) => {
@@ -41,7 +42,7 @@ export function BoardListNav({ isGuest = false }: { isGuest?: boolean }) {
                 className="block rounded-md p-3 text-xs font-bold hover:bg-grey-100"
               >
                 {board.name}
-              </Link>
+              </WebViewLink>
             </li>
           ))}
         </ul>
@@ -51,9 +52,9 @@ export function BoardListNav({ isGuest = false }: { isGuest?: boolean }) {
             <ul className="flex list-none flex-col gap-1">
               {boardList.slice(0, 5).map((board) => (
                 <li key={frequentBoardItemKey(board)} className="flex items-center justify-between gap-2 rounded-md pl-3 pr-2 hover:bg-grey-100">
-                  <Link href={getBoardRoute(board.id, board.tabId)} prefetch={false} className="min-w-0 flex-1 truncate py-3 text-xs font-bold">
+                  <WebViewLink href={getBoardRoute(board.id, board.tabId)} prefetch={false} className="min-w-0 flex-1 truncate py-3 text-xs font-bold">
                     {board.name}
-                  </Link>
+                  </WebViewLink>
                   <button type="button" aria-label={`${board.name} 삭제`} onClick={() => removeBoard(board)} className="flex size-6 shrink-0 items-center justify-center text-grey-400">
                     <XMarkIcon className="size-3" aria-hidden />
                   </button>

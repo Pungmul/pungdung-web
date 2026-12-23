@@ -1,5 +1,7 @@
 import dayjs from "dayjs";
 
+import { exportNativeWorkbook } from "@/shared/lib/native-workbook";
+
 import type {
   PromotionApplicationDetail,
   PromotionDetail,
@@ -20,6 +22,7 @@ export async function exportToExcel(
   statistics: PromotionQuestionStatistics[],
   workbookMeta: PromotionExcelWorkbookMeta
 ): Promise<void> {
+  const activation = window.__pungdungActivation;
   const { Workbook } = await import("exceljs");
   const workbook = new Workbook();
 
@@ -183,12 +186,14 @@ export async function exportToExcel(
   const blob = new Blob([buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
+  const filename = `${workbookMeta.title}_통계_${dayjs().format(
+    "YYYY-MM-DD_HH-mm-ss"
+  )}.xlsx`;
+  if (await exportNativeWorkbook(blob, filename, activation)) return;
   const url = window.URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${workbookMeta.title}_통계_${dayjs().format(
-    "YYYY-MM-DD_HH-mm-ss"
-  )}.xlsx`;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

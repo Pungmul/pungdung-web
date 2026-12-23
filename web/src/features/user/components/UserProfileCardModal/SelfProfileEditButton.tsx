@@ -1,16 +1,16 @@
 "use client";
 
 import React from "react";
-import { useRouter } from "next/navigation";
 
 import { cn } from "@/shared/lib";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 type SelfProfileEditButtonProps = {
   close: () => void;
 };
 
 export function SelfProfileEditButton({ close }: SelfProfileEditButtonProps) {
-  const router = useRouter();
+  const router = useScreenRouter();
 
   return (
     <button

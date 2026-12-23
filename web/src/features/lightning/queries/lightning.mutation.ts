@@ -5,7 +5,6 @@ import {
   deleteLightningMeeting,
   exitLightningMeeting,
   joinLightningMeeting,
-  updateUserLocation,
 } from "../api/client";
 
 const root = lightningQueryInternal.all();
@@ -31,12 +30,5 @@ export const lightningMutationOptions = {
       mutationKey: [...root, "deleteMeeting"],
       mutationFn: (variables: Parameters<typeof deleteLightningMeeting>[0]) =>
         deleteLightningMeeting(variables),
-    }),
-
-  updateUserLocation: () =>
-    mutationOptions({
-      mutationKey: [...root, "updateUserLocation"],
-      mutationFn: (variables: Parameters<typeof updateUserLocation>[0]) =>
-        updateUserLocation(variables),
     }),
 };

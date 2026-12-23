@@ -27,31 +27,20 @@ function NearLightningSectionFallback({ hasHeader }: { hasHeader: boolean }) {
   );
 }
 
-function NearLightningSectionReady({
-  header,
-  footer,
-}: NearLightningContentProps) {
-  return (
-    <>
-      {header}
-      <NearLightningContentImpl />
-      {footer}
-    </>
-  );
-}
-
 export function NearLightningContent({
   header,
   footer,
 }: NearLightningContentProps) {
   return (
-    <NearLightningContentErrorBoundary>
-      <Suspense
-        clientOnly
-        fallback={<NearLightningSectionFallback hasHeader={header != null} />}
-      >
-        <NearLightningSectionReady header={header} footer={footer} />
-      </Suspense>
-    </NearLightningContentErrorBoundary>
+    <Suspense
+      clientOnly
+      fallback={<NearLightningSectionFallback hasHeader={header != null} />}
+    >
+      {header}
+      <NearLightningContentErrorBoundary>
+        <NearLightningContentImpl />
+        {footer}
+      </NearLightningContentErrorBoundary>
+    </Suspense>
   );
 }

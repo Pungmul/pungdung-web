@@ -1,12 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useRouter } from "next/navigation";
 
 import { useFormContext } from "react-hook-form";
 
 import { BottomFixedButton, Spinner } from "@/shared";
-import { useView } from "@/shared/lib/view/view-store-provider";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { LIGHTNING_BUILD_MESSAGE } from "../../../constants";
 import { useCreateLightning } from "../../../hooks/actions";
@@ -25,8 +24,7 @@ const MESSAGE = LIGHTNING_BUILD_MESSAGE.COMPLETE;
  * 제출 직전 `idle`도 스피너로 취급합니다.
  */
 export function LightningBuildCompleteStep() {
-  const router = useRouter();
-  const view = useView();
+  const router = useScreenRouter();
   const hasSubmittedRef = useRef(false);
   const form = useFormContext<LightningCreateFormData>();
   const { setBuildStep, allowLeave } = useLightningBuildContext();
@@ -66,14 +64,8 @@ export function LightningBuildCompleteStep() {
   /** 인터셉트 모달은 `push`로 부모 경로만 바꿔도 슬롯이 안 비는 경우가 있어, 헤더 닫기와 동일하게 `back` 처리 */
   const exitAfterSuccess = useCallback(() => {
     allowLeave();
-    if (view === "webview") {
-      window.ReactNativeWebView?.postMessage(
-        JSON.stringify({ action: "pop" })
-      );
-      return;
-    }
-    router.back();
-  }, [allowLeave, router, view]);
+    return router.back();
+  }, [allowLeave, router]);
 
   const errorMessage = useMemo(
     () => (mutationError ? getLightningCreateErrorMessage(mutationError) : null),

@@ -30,6 +30,14 @@ export function useRefreshBoardPosts(boardId: number, rootBoardId: number = boar
     try {
       await queryClient.cancelQueries({ queryKey, exact: true });
       const originalQuery = queryClient.getQueryCache().find({ queryKey, exact: true });
+      const initialState = originalQuery?.state;
+      // 당겨서 새로고침은 직접 fetch하므로 복귀 시 쿼리 취소만으로는 늦은 응답을 막지 못한다.
+      const hasNewerList = () => {
+        const current = queryClient.getQueryCache().find({ queryKey, exact: true });
+        return current !== originalQuery ||
+          current?.state.dataUpdateCount !== initialState?.dataUpdateCount ||
+          (current?.state.isInvalidated && !initialState?.isInvalidated);
+      };
       const previous = queryClient.getQueryData<BoardPostData>(queryKey);
       const first = await fetchPostList(boardId, 1, PAGE_SIZE);
       const freshPages = [first];
@@ -63,13 +71,9 @@ export function useRefreshBoardPosts(boardId: number, rootBoardId: number = boar
           (await fetchPostList(boardId, finalPageNumber, PAGE_SIZE));
         posts = [...posts.slice(0, (finalPageNumber - 1) * PAGE_SIZE), ...finalPage.list];
       }
-      if (queryClient.getQueryCache().find({ queryKey, exact: true }) !== originalQuery) {
-        return;
-      }
+      if (hasNewerList()) return;
       await queryClient.cancelQueries({ queryKey, exact: true });
-      if (queryClient.getQueryCache().find({ queryKey, exact: true }) !== originalQuery) {
-        return;
-      }
+      if (hasNewerList()) return;
       queryClient.setQueryData(queryKey, toBoardPostData(first, posts));
       await queryClient.invalidateQueries({
         queryKey: boardQueries.boardInfo(rootBoardId).queryKey,

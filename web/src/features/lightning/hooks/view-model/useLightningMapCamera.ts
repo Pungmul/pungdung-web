@@ -18,7 +18,7 @@ export const useLightningMapCamera = ({
 
   const panToCenter = useCallback(
     ({ latitude, longitude }: GeoCoordinates) => {
-      if (!mapRef.current) return;
+      if (!mapRef.current || bottomSheetRef.current?.isEntering()) return;
 
       const targetLatLon = new window.kakao.maps.LatLng(latitude, longitude);
 

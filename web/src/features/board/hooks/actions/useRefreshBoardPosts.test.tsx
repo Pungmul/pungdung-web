@@ -52,6 +52,24 @@ describe("게시판 당겨서 새로고침", () => {
     expect(result.current.error).toBeInstanceOf(Error);
   });
 
+  it("복귀 시 갱신된 목록을 먼저 시작한 당겨서 새로고침이 덮어쓰지 않는다", async () => {
+    let resolvePage!: (page: Page) => void;
+    mocks.fetchPostList.mockReturnValue(new Promise<Page>((resolve) => { resolvePage = resolve; }));
+    const { client, result } = setup([50, 49]);
+    let pending!: Promise<void>;
+    await act(async () => {
+      pending = result.current.refresh();
+      await vi.waitFor(() => expect(mocks.fetchPostList).toHaveBeenCalled());
+    });
+    const restored = { pages: [createPage([51, 50, 49], 1, 3)], pageParams: [1] };
+    client.setQueryData(key, restored);
+    await act(async () => {
+      resolvePage(createPage([50, 49], 1, 2));
+      await pending;
+    });
+    expect(client.getQueryData(key)).toEqual(restored);
+  });
+
   it("새로고침 중 세션 캐시가 지워지면 이전 목록을 다시 저장하지 않는다", async () => {
     let resolvePage: (page: Page) => void = () => {};
     mocks.fetchPostList.mockReturnValue(new Promise<Page>((resolve) => { resolvePage = resolve; }));

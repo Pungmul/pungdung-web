@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
+import { LEAVE_GUARD_OFF, LEAVE_GUARD_ON } from "@pungdung/bridge-contract";
 import { useNavigationGuard } from "next-navigation-guard";
 
+import { getNativePort } from "@/shared/lib/native-port";
 import { Alert } from "@/shared/store";
 
 export type ConfirmPageLeaveAlert = {
@@ -12,6 +14,11 @@ export type ConfirmPageLeaveAlert = {
   confirmText?: string;
   cancelText?: string;
 };
+
+function setAppLeaveGuard(enabled: boolean) {
+  const port = getNativePort();
+  port?.postMessage(enabled ? LEAVE_GUARD_ON : LEAVE_GUARD_OFF);
+}
 
 // 화면 안 이동은 Alert
 // 탭 닫기, 새로고침은 브라우저 beforeunload
@@ -26,11 +33,24 @@ export function useConfirmPageLeave({
   const allowLeaveRef = useRef(false);
   const alertRef = useRef(alert);
 
-  enabledRef.current = enabled;
-  alertRef.current = alert;
+  useLayoutEffect(() => {
+    enabledRef.current = enabled;
+    alertRef.current = alert;
+  }, [enabled, alert]);
+
+  useEffect(() => {
+    if (!enabled || allowLeaveRef.current) return;
+    setAppLeaveGuard(true);
+    return () => setAppLeaveGuard(false);
+  }, [enabled]);
 
   const allowLeave = useCallback(() => {
+    setAppLeaveGuard(false);
     allowLeaveRef.current = true;
+    return () => {
+      allowLeaveRef.current = false;
+      if (enabledRef.current) setAppLeaveGuard(true);
+    };
   }, []);
 
   const isEnabled = useCallback(

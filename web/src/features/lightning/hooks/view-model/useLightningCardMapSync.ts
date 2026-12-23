@@ -83,6 +83,9 @@ export const useLightningCardMapSync = ({
   useEffect(() => {
     if (!enabled) return;
 
+    // 모바일 첫 진입은 현재 위치를 유지하고 카드 선택 후부터 지도를 동기화한다.
+    if (bottomSheetRef.current && activeLightningIdRef.current === null) return;
+
     if (activeLightningIdRef.current !== null) {
       const target = resolveLightningMapTargetById(
         lightningLookup,
@@ -97,6 +100,7 @@ export const useLightningCardMapSync = ({
 
     moveToLightningIndex(swiperRef.current?.swiper.activeIndex ?? 0, 0);
   }, [
+    bottomSheetRef,
     enabled,
     lightningLookup,
     moveToLightningId,

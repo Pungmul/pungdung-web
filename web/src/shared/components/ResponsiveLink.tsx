@@ -1,28 +1,38 @@
 "use client";
 
-import { CSSProperties } from "react";
+import { type CSSProperties, useState } from "react";
 import Link, { LinkProps } from "next/link";
 import { useRouter } from "next/navigation";
 
-import { useView } from "@/shared/lib/view/view-store-provider";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
+import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
 
 interface CustomLinkProps extends LinkProps {
   className?: string;
   draggable?: boolean;
   children: React.ReactNode;
   style?: CSSProperties;
+  onPointerDown?: React.PointerEventHandler<HTMLElement>;
+  onFocus?: React.FocusEventHandler<HTMLElement>;
 }
 
 function resolveHrefForBridge(href: LinkProps["href"]): string {
   if (typeof href === "string") {
     return href;
   }
-  const pathname = href.pathname ?? "";
-  const search =
-    typeof href.search === "string"
-      ? href.search
-      : "";
-  return `${pathname}${search}`;
+  const params = new URLSearchParams();
+  if (typeof href.query === "object" && href.query) {
+    for (const [key, value] of Object.entries(href.query)) {
+      for (const part of Array.isArray(value) ? value : [value]) {
+        if (part != null) params.append(key, String(part));
+      }
+    }
+  }
+  const search = href.search || (typeof href.query === "string" ? href.query : params.toString());
+  const hash = href.hash || "";
+  const path = href.href || href.pathname || "";
+  return path + (search ? "?" + search.replace(/^\?/, "") : "") +
+    (hash ? "#" + hash.replace(/^#/, "") : "");
 }
 
 export const WebViewLink: React.FC<CustomLinkProps> = ({
@@ -30,63 +40,49 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
   className,
   children,
   style,
-  prefetch = false,
+  prefetch,
+  replace = false,
+  onClick,
   onMouseEnter,
   onTouchStart,
+  onPointerDown,
+  onFocus,
   ...props
 }) => {
-  const view = useView();
+  const screen = useScreenRouter();
+  const [navigating, setNavigating] = useState(false);
   const router = useRouter();
   const { draggable = false, ...linkRest } = props;
 
   const resolvedHref = resolveHrefForBridge(href);
   const prefetchOnIntent = () => {
+    if (prefetch === false || getRuntimeEnvironment() === "webview") return;
     void router.prefetch(resolvedHref);
   };
-
-  if (view === "webview") {
-    const handleClick = () => {
-      const bridge =
-        typeof window !== "undefined" ? window.ReactNativeWebView : undefined;
-      if (bridge?.postMessage) {
-        bridge.postMessage(
-          JSON.stringify({
-            action: "push",
-            href: resolvedHref,
-          })
-        );
-        return;
-      }
-      router.push(resolvedHref);
-    };
-
-    return (
-      <div
-        role="link"
-        tabIndex={0}
-        className={[className, "cursor-pointer"].filter(Boolean).join(" ")}
-        onClick={handleClick}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            handleClick();
-          }
-        }}
-        draggable={draggable}
-        style={style}
-      >
-        {children}
-      </div>
-    );
-  }
 
   return (
     <Link
       href={href}
-      prefetch={prefetch}
+      prefetch={getRuntimeEnvironment() === "webview" || prefetch === undefined ? false : prefetch}
+      replace={replace}
       className={className}
       style={style}
       draggable={draggable}
+      aria-busy={navigating || undefined}
+      onClick={async (event) => {
+        onClick?.(event);
+        if (event.defaultPrevented || getRuntimeEnvironment() !== "webview" ||
+            event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        if (navigating) return;
+        const navigate = replace ? screen.replace : screen.push;
+        setNavigating(true);
+        try {
+          await navigate(resolvedHref, props.scroll === undefined ? undefined : { scroll: props.scroll });
+        } finally {
+          setNavigating(false);
+        }
+      }}
       onMouseEnter={(e) => {
         prefetchOnIntent();
         onMouseEnter?.(e);
@@ -95,6 +91,8 @@ export const WebViewLink: React.FC<CustomLinkProps> = ({
         prefetchOnIntent();
         onTouchStart?.(e);
       }}
+      onPointerDown={onPointerDown}
+      onFocus={onFocus}
       {...linkRest}
     >
       {children}

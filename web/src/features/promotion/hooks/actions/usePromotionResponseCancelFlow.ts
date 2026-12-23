@@ -1,18 +1,18 @@
 "use client";
 
 import { useCallback } from "react";
-import { useRouter } from "next/navigation";
 
 import { useMutation } from "@tanstack/react-query";
 
 import { getQueryClient } from "@/core";
 
 import { Alert } from "@/shared";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { promotionMutationOptions, promotionQueries } from "../../queries";
 
 export function usePromotionResponseCancelFlow(responseId: string) {
-  const router = useRouter();
+  const router = useScreenRouter();
   const queryClient = getQueryClient();
   const cancelOpts = promotionMutationOptions.cancelResponse();
 
@@ -23,7 +23,7 @@ export function usePromotionResponseCancelFlow(responseId: string) {
       await queryClient.invalidateQueries({
         queryKey: promotionQueries.upcomingList().queryKey,
       });
-      router.replace(`/board/promote/upcoming`);
+      await router.replace(`/board/promote/upcoming`);
     },
     onError: (error: unknown) => {
       Alert.alert({

@@ -10,7 +10,7 @@ const THEME_OPTIONS: Array<{ value: ThemePreference; label: string }> = [
 ];
 
 export function DarkModePreferenceSection() {
-  const { preference, effectiveTheme, setPreference } = useThemePreference();
+  const { preference, effectiveTheme, setPreference, saveFailed, saving } = useThemePreference();
 
   return (
     <section className="w-full px-[32px] py-[24px]">
@@ -30,7 +30,8 @@ export function DarkModePreferenceSection() {
                 key={option.value}
                 role="radio"
                 aria-checked={isSelected}
-                onClick={() => setPreference(option.value)}
+                disabled={saving}
+                onClick={() => void setPreference(option.value)}
                 className="flex items-center justify-between rounded-[8px] border border-grey-300 bg-background px-[12px] py-[10px] text-left"
               >
                 <span className="text-[14px] font-medium text-grey-700">
@@ -48,6 +49,11 @@ export function DarkModePreferenceSection() {
             );
           })}
         </div>
+        {saveFailed && (
+          <p role="alert" className="mt-3 text-sm text-grey-800">
+            테마를 저장하지 못했어요. 다시 선택해 주세요.
+          </p>
+        )}
       </div>
     </section>
   );

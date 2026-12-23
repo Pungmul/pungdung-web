@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 import { formatRelativeDate } from "@/shared/lib/parseDateString";
 
 import {
@@ -19,7 +19,7 @@ const ChatRoomBox = ({ room }: { room: ChatRoomListItem }) => {
   const memberCount = chatRoomBoxMemberCount(room);
 
   return (
-    <Link
+    <WebViewLink
       className="flex w-full min-w-0 flex-row items-center cursor-pointer bg-background hover-active:bg-grey-100 px-[28px] py-[12px] gap-[12px]"
       href={`/chats/r/${room.chatRoomUUID}`}
       onPointerDown={() => prefetchChatRoom(room.chatRoomUUID)}
@@ -56,7 +56,7 @@ const ChatRoomBox = ({ room }: { room: ChatRoomListItem }) => {
           unreadCount={room.unreadCount}
         />
       </div>
-    </Link>
+    </WebViewLink>
   );
 };
 

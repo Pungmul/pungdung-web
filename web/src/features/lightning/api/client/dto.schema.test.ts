@@ -1,17 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  type CreateLightningRequest,
-  type LightningMeetingDto,
   cancelLightningMeetingBodySchema,
+  type CreateLightningRequest,
   createLightningRequestSchema,
   deleteLightningMeetingRequestSchema,
   exitLightningMeetingRequestSchema,
   fetchLightningDataResponseSchema,
   fetchNearLightningResponseSchema,
-  fetchUserLocationResponseSchema,
   fetchUserParticipationStatusResponseSchema,
   joinLightningMeetingRequestSchema,
+  type LightningMeetingDto,
   lightningMeetingSchema,
   voidResponseSchema,
 } from "./dto.schema";
@@ -224,28 +223,6 @@ describe("createLightningRequestSchema", () => {
       meetingType: "FREE" as const,
     };
     const parsed = createLightningRequestSchema.safeParse(rest);
-    expect(parsed.success).toBe(false);
-  });
-});
-
-describe("fetchUserLocationResponseSchema", () => {
-  it("추가 키가 있어도 latitude·longitude만 검증하고 통과시킨다", () => {
-    const parsed = fetchUserLocationResponseSchema.safeParse({
-      latitude: 10,
-      longitude: 20,
-      extra: "ignored",
-    });
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.latitude).toBe(10);
-      expect(parsed.data.longitude).toBe(20);
-    }
-  });
-
-  it("latitude가 없으면 실패한다", () => {
-    const parsed = fetchUserLocationResponseSchema.safeParse({
-      longitude: 20,
-    });
     expect(parsed.success).toBe(false);
   });
 });

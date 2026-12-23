@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 import { PencilIcon } from "@heroicons/react/24/outline";
@@ -8,6 +7,7 @@ import { PencilIcon } from "@heroicons/react/24/outline";
 import { useLoginRequiredConfirmAction } from "@/features/auth";
 
 import { useScrollHideComponent } from "@/shared";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 export function PostingButton({
   boardID,
@@ -32,7 +32,7 @@ export function PostingButton({
       className={`fixed pointer-events-none bottom-3 flex justify-center w-full p-2 z-30 transition-transform duration-500 will-change-transform ${isVisible ? "max-md:-translate-y-5 md:translate-y-0" : "translate-y-[120%]"
         }`}
     >
-      <Link
+      <WebViewLink
         className="pointer-events-auto px-3 py-2 bg-background rounded-full flex items-center justify-center border border-grey-300 shadow-md"
         href={{
           pathname: `/board/p`,
@@ -56,7 +56,7 @@ export function PostingButton({
         >
           <PencilIcon className="size-full text-primary" />
         </div>
-      </Link>
+      </WebViewLink>
     </div>
   );
 }

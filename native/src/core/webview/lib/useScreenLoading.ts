@@ -1,0 +1,37 @@
+import { useEffect, useState } from "react";
+
+export const SCREEN_PAINTED = JSON.stringify({ type: "pungdung:board-painted" });
+const SCREEN_PAINT_SCRIPT = `
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    window.ReactNativeWebView.postMessage(${JSON.stringify(SCREEN_PAINTED)});
+  }));
+  true;`;
+const PAINT_SIGNAL_TIMEOUT_MS = 1000;
+
+export function useScreenLoading(hasSkeleton: boolean) {
+  const [phase, setPhase] = useState<"loading" | "waitingForPaint" | "fading" | null>(
+    hasSkeleton ? "loading" : null,
+  );
+
+  useEffect(() => {
+    if (phase !== "waitingForPaint") return;
+    // 웹의 프레임 응답이 누락되어도 로드된 화면을 계속 가리지 않는다.
+    const timeout = setTimeout(() => setPhase("fading"), PAINT_SIGNAL_TIMEOUT_MS);
+    return () => clearTimeout(timeout);
+  }, [phase]);
+
+  return {
+    phase,
+    onLoad(inject: (script: string) => void) {
+      if (phase !== "loading") return;
+      setPhase("waitingForPaint");
+      inject(SCREEN_PAINT_SCRIPT);
+    },
+    onPaint() {
+      setPhase(current => current === "waitingForPaint" ? "fading" : current);
+    },
+    onError() {
+      setPhase(null);
+    },
+  } as const;
+}

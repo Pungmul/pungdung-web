@@ -1,11 +1,9 @@
-export type ToastType = "success" | "error" | "warning" | "info";
+import type { ToastItem } from "@pungdung/bridge-contract";
 
+export type { ToastItem };
+export type ToastType = ToastItem["type"];
 export interface ToastConfig {
   message: string;
   type?: ToastType;
   duration?: number;
 }
-
-export type ToastItem = Required<ToastConfig> & {
-  id: string;
-};

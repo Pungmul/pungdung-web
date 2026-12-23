@@ -2,12 +2,15 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { useRefreshBoardChange } from "@/shared/hooks/useRefreshBoardChange";
+
 import { postMutationOptions, postQueries } from "../../queries";
 import { updatePostDetailLike } from "../../services";
 import type { PostArticleDetail } from "../../types";
 
 export function useLikePostAction() {
   const queryClient = useQueryClient();
+  const refreshBoardChange = useRefreshBoardChange();
 
   return useMutation({
     ...postMutationOptions.like(),
@@ -17,9 +20,7 @@ export function useLikePostAction() {
         (oldData: PostArticleDetail | null | undefined) =>
           updatePostDetailLike(oldData, data)
       );
-      void queryClient.invalidateQueries({
-        queryKey: postQueries.lists(),
-      });
+      refreshBoardChange({ kind: "liked", postId }, [postQueries.lists()]);
     },
   });
 }

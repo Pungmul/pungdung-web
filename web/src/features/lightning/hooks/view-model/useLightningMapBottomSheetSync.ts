@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 
 import type { RefObject } from "react";
 
@@ -19,19 +19,14 @@ export const useLightningMapBottomSheetSync = ({
   mapRef,
   isMapReady,
 }: UseLightningMapBottomSheetSyncProps) => {
-  const syncedMapRef = useRef<kakao.maps.Map | null>(null);
-
   const syncBottomSheetLevelToMap = useCallback(() => {
     if (!isMapReady || !mapRef.current || !bottomSheetRef.current) return;
-    if (syncedMapRef.current === mapRef.current) return;
 
     const map = mapRef.current;
 
-    bottomSheetRef.current.onLevelChange((oldLevel, newLevel) => {
+    return bottomSheetRef.current.onLevelChange((oldLevel, newLevel) => {
       map.panBy(0, (newLevel - oldLevel) / 2);
     });
-
-    syncedMapRef.current = map;
   }, [bottomSheetRef, isMapReady, mapRef]);
 
   useKakaoMapsEffect(syncBottomSheetLevelToMap);

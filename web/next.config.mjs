@@ -9,9 +9,11 @@ if (!imageHostname || !/^[a-z0-9.-]+$/.test(imageHostname)) {
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: { EXPO_PUBLIC_IMAGE_HOSTNAME: imageHostname },
   // 카카오톡 링크 수집기도 최초 HTML head에서 공유 정보를 읽을 수 있게 한다.
   htmlLimitedBots: new RegExp(`${HTML_LIMITED_BOT_UA_RE.source}|kakaotalk-scrap|kakaobot`, "i"),
   transpilePackages: [
+    "@pungdung/bridge-contract",
     "@pungdung/worker-socket-bridge",
     "@pungdung/design-tokens",
   ],

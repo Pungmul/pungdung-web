@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 import { EllipsisHorizontalIcon } from "@heroicons/react/24/outline";
 
 import { cn } from "@/shared";
+import { useNativeModal } from "@/shared/hooks/useNativeModal";
 
 type JoinedFriendMenuItem = {
   label: string;
@@ -36,6 +37,7 @@ const MENU_GAP_PX = 4;
 
 export function JoinedFriendMenu({ items }: JoinedFriendMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
+  useNativeModal(isOpen, () => setIsOpen(false));
   const [position, setPosition] = useState<MenuPosition | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
@@ -82,7 +84,6 @@ export function JoinedFriendMenu({ items }: JoinedFriendMenuProps) {
 
   useLayoutEffect(() => {
     if (!isOpen) {
-      setPosition(null);
       return;
     }
 
@@ -167,6 +168,7 @@ export function JoinedFriendMenu({ items }: JoinedFriendMenuProps) {
         aria-label="친구 메뉴"
         onClick={(event) => {
           event.stopPropagation();
+          setPosition(null);
           setIsOpen((previous) => !previous);
         }}
       >

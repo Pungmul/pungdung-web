@@ -1,12 +1,9 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import { locationQueryKeys } from "@/features/location";
-
 import { lightningQueryInternal } from "./lightning-query-internal";
 import {
   fetchLightningData,
   fetchLightningMeeting,
-  fetchUserLocation,
   fetchUserParticipationStatus,
 } from "../api/client";
 
@@ -42,16 +39,5 @@ export const lightningQueries = {
       gcTime: 30 * 1000,
       staleTime: 10 * 1000,
       refetchOnMount: true,
-    }),
-
-  /** 위치 쿼리 키는 `@/features/location`과 동일하게 맞춘다. */
-  userLocation: () =>
-    queryOptions({
-      queryKey: locationQueryKeys.user(),
-      queryFn: fetchUserLocation,
-      staleTime: 1000 * 60 * 5,
-      refetchOnWindowFocus: false,
-      refetchOnMount: false,
-      refetchOnReconnect: false,
     }),
 };

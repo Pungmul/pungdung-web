@@ -1,5 +1,6 @@
 import { VIEW_TYPE_COOKIE_NAME } from "@/shared/lib/view/constants";
 import { isViewType } from "@/shared/lib/view/isViewType";
+import { isWebViewUserAgent } from "@/shared/lib/view/isWebViewUserAgent";
 
 import { enqueueCookieMutation } from "../cookie";
 import type { MiddlewareHandler } from "../types";
@@ -11,13 +12,7 @@ const resolveViewTypeFromUserAgent = (
 ): "webview" | "mobile" | "desktop" => {
   const normalizedUserAgent = userAgent.toLowerCase();
 
-  if (
-    normalizedUserAgent.includes("react-native") ||
-    normalizedUserAgent.includes("wv") ||
-    normalizedUserAgent.includes("webview")
-  ) {
-    return "webview";
-  }
+  if (isWebViewUserAgent(userAgent)) return "webview";
 
   if (
     normalizedUserAgent.includes("mobile") ||
@@ -37,12 +32,12 @@ const resolveViewTypeFromUserAgent = (
 export const viewTypeCookieHandler: MiddlewareHandler = (ctx) => {
   const currentViewType = ctx.requestCookies.get(VIEW_TYPE_COOKIE_NAME)?.value;
 
-  if (currentViewType && isViewType(currentViewType)) {
+  const userAgent = ctx.req.headers.get("user-agent") ?? "";
+  if (currentViewType && isViewType(currentViewType) &&
+      (currentViewType === "webview") === isWebViewUserAgent(userAgent)) {
     return null;
   }
 
-  // 쿠키가 없거나 잘못된 값일 때만 UA 기반으로 최초 세팅
-  const userAgent = ctx.req.headers.get("user-agent") ?? "";
   const resolvedViewType = resolveViewTypeFromUserAgent(userAgent);
 
   enqueueCookieMutation(ctx, {

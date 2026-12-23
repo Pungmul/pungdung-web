@@ -1,6 +1,7 @@
 import { FlatCompat } from "@eslint/eslintrc";
 import simpleImportSort from "eslint-plugin-simple-import-sort";
 import storybook from "eslint-plugin-storybook";
+import { createRequire } from "node:module";
 import { dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -9,6 +10,8 @@ const __dirname = dirname(__filename);
 
 const compat = new FlatCompat({
   baseDirectory: __dirname,
+  // Expo의 플러그인이 웹의 Next 프리셋에 섞이지 않도록 한다.
+  resolvePluginsRelativeTo: dirname(createRequire(import.meta.url).resolve("eslint-config-next")),
 });
 
 const eslintConfig = [

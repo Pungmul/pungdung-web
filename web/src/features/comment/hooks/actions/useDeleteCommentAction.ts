@@ -1,9 +1,10 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 
 import { postQueries } from "@/features/post";
 
+import { useRefreshBoardChange } from "@/shared/hooks/useRefreshBoardChange";
 import { Toast } from "@/shared/store";
 
 import { commentMutationOptions, commentQueries } from "../../queries";
@@ -14,17 +15,15 @@ export interface DeleteCommentVariables {
 }
 
 export function useDeleteCommentAction() {
-  const queryClient = useQueryClient();
+  const refreshBoardChange = useRefreshBoardChange();
 
   return useMutation({
     ...commentMutationOptions.delete(),
     onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({
-        queryKey: commentQueries.listKey(variables.postId),
-      });
-      queryClient.invalidateQueries({
-        queryKey: postQueries.detailKey(variables.postId),
-      });
+      refreshBoardChange({ kind: "comment", postId: variables.postId }, [
+        commentQueries.listKey(variables.postId),
+        postQueries.detailKey(variables.postId),
+      ]);
       Toast.show({ message: "삭제되었습니다.", type: "success" });
     },
     onError: (error: Error) => {

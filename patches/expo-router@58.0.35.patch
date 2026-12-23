@@ -1,0 +1,15 @@
+diff --git a/build/react-navigation/stack/views/Stack/CardStack.js b/build/react-navigation/stack/views/Stack/CardStack.js
+--- a/build/react-navigation/stack/views/Stack/CardStack.js
++++ b/build/react-navigation/stack/views/Stack/CardStack.js
+@@ -309,8 +309,9 @@
+                 let activityState;
+                 const lastActiveState = state.activeStates[index];
+                 const activeAfterTransition = index >= self.length - activeScreensLimit;
+-                if (lastActiveState === STATE_INACTIVE && !activeAfterTransition) {
+-                    // screen was inactive before and it will still be inactive after the transition
++                // Only the top two opaque cards participate in a push or a pop.
++                // Following the top gesture for deeper cards reattaches them all during back navigation.
++                if (!activeAfterTransition && (index < self.length - 2 || lastActiveState === STATE_INACTIVE)) {
+                     activityState = STATE_INACTIVE;
+                 } else {
+                     const sceneForActivity = scenes[self.length - 1];

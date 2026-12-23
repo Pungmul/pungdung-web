@@ -4,14 +4,13 @@ vi.mock("../api/client", () => ({
   updateUserLocation: vi.fn(),
 }));
 
-import { updateUserLocation } from "../api/client";
-import { locationStore } from "../store/locationStore";
-
 import {
   alignStoreToServerLocation,
   persistCurrentLocationToServer,
   syncResolvedLocationToServer,
 } from "./persist-current-location";
+import { updateUserLocation } from "../api/client";
+import { locationStore } from "../store/locationStore";
 
 const updateUserLocationMock = vi.mocked(updateUserLocation);
 
@@ -25,7 +24,7 @@ describe("persistCurrentLocationToServer", () => {
     });
   });
 
-  it("좌표가 같으면 PATCH하지 않는다", async () => {
+  it("좌표가 같으면 저장하지 않는다", async () => {
     const location = { latitude: 37.5, longitude: 127.0 };
     locationStore.getState().setResolvedLocation(location, "gps", null);
 
@@ -65,7 +64,24 @@ describe("persistCurrentLocationToServer", () => {
     expect(updateUserLocationMock).toHaveBeenLastCalledWith({ latitude: 37.51, longitude: 127 });
   });
 
-  it("GPS가 아니면 PATCH하지 않는다", async () => {
+  it("다른 전송을 기다리는 동안 화면이 교체되면 대기하던 위치를 저장하지 않는다", async () => {
+    updateUserLocationMock.mockResolvedValue(undefined);
+    window.__pungdungActivation = 1;
+    try {
+      locationStore.getState().setResolvedLocation({ latitude: 37.5, longitude: 127 }, "gps", null);
+      const first = persistCurrentLocationToServer(null);
+      locationStore.getState().setResolvedLocation({ latitude: 37.51, longitude: 127 }, "gps", null);
+      const pending = persistCurrentLocationToServer(null);
+      window.__pungdungActivation = 2;
+      await expect(first).resolves.toBe("written");
+      await expect(pending).resolves.toBe("skipped");
+      expect(updateUserLocationMock).toHaveBeenCalledOnce();
+    } finally {
+      delete window.__pungdungActivation;
+    }
+  });
+
+  it("GPS가 아니면 저장하지 않는다", async () => {
     locationStore
       .getState()
       .setResolvedLocation({ latitude: 37.6, longitude: 126.9 }, "school", "상명대");
@@ -76,7 +92,7 @@ describe("persistCurrentLocationToServer", () => {
     expect(updateUserLocationMock).not.toHaveBeenCalled();
   });
 
-  it("PATCH 실패면 failed다", async () => {
+  it("저장 실패면 failed다", async () => {
     locationStore
       .getState()
       .setResolvedLocation({ latitude: 37.6, longitude: 126.9 }, "gps", null);
@@ -98,7 +114,7 @@ describe("syncResolvedLocationToServer", () => {
     });
   });
 
-  it("PATCH 실패여도 GPS 출처는 유지한다", async () => {
+  it("저장 실패여도 GPS 출처는 유지한다", async () => {
     locationStore
       .getState()
       .setResolvedLocation({ latitude: 37.6, longitude: 126.9 }, "gps", null);

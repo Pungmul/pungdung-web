@@ -1,26 +1,25 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 
 import { postQueries } from "@/features/post";
 
+import { useRefreshBoardChange } from "@/shared/hooks/useRefreshBoardChange";
 import { Toast } from "@/shared/store";
 
 import type { CreateReplyParams } from "../../api/client";
 import { commentMutationOptions, commentQueries } from "../../queries";
 
 export function useCreateReplyAction() {
-  const queryClient = useQueryClient();
+  const refreshBoardChange = useRefreshBoardChange();
 
   return useMutation({
     ...commentMutationOptions.createReply(),
     onSuccess: (_data, variables: CreateReplyParams) => {
-      queryClient.invalidateQueries({
-        queryKey: commentQueries.listKey(variables.postId),
-      });
-      queryClient.invalidateQueries({
-        queryKey: postQueries.detailKey(variables.postId),
-      });
+      refreshBoardChange({ kind: "comment", postId: variables.postId }, [
+        commentQueries.listKey(variables.postId),
+        postQueries.detailKey(variables.postId),
+      ]);
     },
     onError: (error: Error) => {
       Toast.show({

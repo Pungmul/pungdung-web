@@ -1,7 +1,7 @@
 "use client";
 
 import React, { memo, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -9,7 +9,10 @@ import { EllipsisVerticalIcon } from "@heroicons/react/24/outline";
 
 import { useLoginRequiredConfirmAction } from "@/features/auth";
 
+import { NativeShareButton } from "@/shared/components/ui/NativeShareButton";
 import { useClickOutside } from "@/shared/hooks";
+import { useNativeModal } from "@/shared/hooks/useNativeModal";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 import { alertStore } from "@/shared/store";
 
 import { useDeletePostAction } from "../../hooks/actions";
@@ -24,12 +27,13 @@ function PostMenuImpl({
   isGuest?: boolean;
 }) {
   // 현재 상세 글 id·수정 화면 이동용 라우팅
-  const router = useRouter();
+  const router = useScreenRouter();
   const { postId: postIdParam } = useParams<{ postId: string }>();
 
   // 케밥 메뉴: 열림 상태 + 바깥 클릭 시 닫기
   const [isOpen, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  useNativeModal(isOpen, () => setOpen(false));
   useClickOutside({
     ref: containerRef,
     enabled: isOpen,
@@ -69,7 +73,8 @@ function PostMenuImpl({
   };
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative flex items-center">
+      <NativeShareButton kind="link" label="게시글 공유" className="p-1.5" />
       <button
         type="button"
         aria-label="게시글 메뉴"
@@ -97,6 +102,7 @@ function PostMenuImpl({
                 className="w-12 text-right"
                 onClick={() => {
                   if (!postIdParam) return;
+                  setOpen(false);
                   const currentParams = new URLSearchParams(
                     window.location.search
                   );
@@ -129,6 +135,7 @@ function PostMenuImpl({
                 role="menuitem"
                 className="w-12 text-right text-red-400"
                 onClick={() => {
+                  setOpen(false);
                   Alert.confirm({
                     title: "게시글 삭제",
                     message: "게시글을 삭제하시겠습니까?",

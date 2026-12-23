@@ -110,7 +110,7 @@ describe("공연 공유 이미지", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(response.headers.get("Cache-Control")).toBe("no-store");
       const image = sharp(await response.arrayBuffer());
-      expect((await image.stats()).channels[0].min).toBeLessThan(100);
+      expect((await image.stats()).channels[0]?.min).toBeLessThan(100);
     }
   );
 });

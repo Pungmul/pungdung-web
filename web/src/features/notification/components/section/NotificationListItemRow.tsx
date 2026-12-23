@@ -1,8 +1,7 @@
-import Link from "next/link";
-
 import { TicketIcon } from "@heroicons/react/24/solid";
 
 import { BoardIconFilled, ThunderIconFilled } from "@/shared/components/Icons";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 import { formatNotificationReceivedAt } from "../../lib/format-notification-received-at";
 import { NOTIFICATION_LINK_TYPE } from "../../lib/resolve-notification-href";
@@ -61,8 +60,8 @@ export function NotificationListItemRow({
   }
 
   return (
-    <Link href={notification.href} className={className}>
+    <WebViewLink href={notification.href} className={className}>
       {content}
-    </Link>
+    </WebViewLink>
   );
 }

@@ -46,9 +46,6 @@ export function PromotionPostingFormBody({
     <>
       <Header
         title="공연 등록"
-        onLeftClick={() => {
-          window.history.back();
-        }}
         rightBtn={
           isPending ? (
             <Spinner size={24} />

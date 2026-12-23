@@ -1,8 +1,11 @@
 "use client";
-import React, { forwardRef, useEffect, useId, useState } from "react";
+import React, { forwardRef, useEffect, useId, useSyncExternalStore } from "react";
 import ReactDOM from "react-dom";
 
 import { XMarkIcon } from "@heroicons/react/24/outline";
+
+import { useBodyScrollLock } from "@/shared/hooks/useBodyScrollLock";
+import { useNativeModal } from "@/shared/hooks/useNativeModal";
 
 import { cn } from "../../../lib";
 
@@ -17,6 +20,8 @@ interface ModalProps {
   headerClassName?: string;
   overflow?: "visible" | "hidden" | "auto";
 }
+
+const subscribe = () => () => {};
 
 const Modal = forwardRef<HTMLDivElement, ModalProps>(
   (
@@ -33,26 +38,16 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
     },
     ref
   ) => {
-    const [isClient, setIsClient] = useState(false);
+    const isClient = useSyncExternalStore(subscribe, () => true, () => false);
+    useBodyScrollLock(isOpen);
+    useNativeModal(isOpen, onClose);
     const titleId = useId();
     const hasTitle = Boolean(title?.trim());
     const labelledBy = hasHeader && hasTitle ? titleId : undefined;
     const dialogLabel = labelledBy ? undefined : (hasTitle ? title : "대화 상자");
 
     useEffect(() => {
-      setIsClient(true);
-
-      if (isOpen) {
-        document.body.style.overflow = "hidden";
-      } else {
-        document.body.style.overflow = "";
-      }
-
-      if (!isOpen) {
-        return () => {
-          document.body.style.overflow = "";
-        };
-      }
+      if (!isOpen) return;
 
       const handleKeyDown = (event: KeyboardEvent) => {
         if (event.key === "Escape") {
@@ -63,7 +58,6 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
       document.addEventListener("keydown", handleKeyDown);
 
       return () => {
-        document.body.style.overflow = "";
         document.removeEventListener("keydown", handleKeyDown);
       };
     }, [isOpen, onClose]);

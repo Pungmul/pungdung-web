@@ -1,7 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type UseFormReturn } from "react-hook-form";
 
@@ -9,6 +7,7 @@ import { chatQueries } from "@/features/chat";
 import { userQueries } from "@/features/user";
 
 import { Toast } from "@/shared";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { transformEditProfileData } from "../../lib";
 import { myPageQueries } from "../../queries";
@@ -35,7 +34,7 @@ export const useEditProfileSubmit = ({
   isClubNameLocked,
   isClubLocked,
 }: UseEditProfileSubmitParams) => {
-  const router = useRouter();
+  const router = useScreenRouter();
   const queryClient = useQueryClient();
 
   const { mutate: updateProfile, isPending } = useMutation(
@@ -84,7 +83,7 @@ export const useEditProfileSubmit = ({
           type: "success",
           duration: 3000,
         });
-        router.back();
+        await router.back();
       },
       onError: (error) => {
         Toast.show({

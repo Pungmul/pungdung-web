@@ -1,5 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 
+import { postRecovery } from "@/shared/lib/postRecovery";
+
 import { fetchCommentList } from "../api/client";
 
 const commentKey = ["comment"] as const;
@@ -12,5 +14,6 @@ export const commentQueries = {
     queryOptions({
       queryKey: commentQueries.listKey(postId),
       queryFn: () => fetchCommentList(postId),
+      ...postRecovery,
     }),
 };

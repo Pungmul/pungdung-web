@@ -49,7 +49,7 @@ function bottomTabIconClassName(isActive: boolean) {
 
 function bottomTabMobileLabelClassName(isActive: boolean) {
   return cn(
-    "text-center text-[9px] font-normal leading-normal",
+    "text-center text-[9px] font-normal leading-[14px]",
     isActive ? "text-grey-800" : "text-grey-400"
   );
 }
@@ -103,10 +103,10 @@ export function BottomTabs({
   isAuthenticated,
 }: TabsContentProps) {
   return (
-    <nav className="sticky bottom-0 z-30 w-full flex-shrink-0 bg-background px-7 py-2 md:hidden">
+    <nav className="sticky bottom-0 z-30 w-full flex-shrink-0 bg-background px-7 pt-3 pb-1 md:hidden">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 bottom-full h-2 max-md:block md:hidden bg-[linear-gradient(to_top,color-mix(in_srgb,var(--color-grey-800)_10%,transparent)_0%,color-mix(in_srgb,var(--color-grey-800)_6%,transparent)_45%,transparent_100%)]"
+        className="pointer-events-none absolute inset-x-0 bottom-full h-2 max-md:block md:hidden bg-[linear-gradient(to_top,color-mix(in_srgb,var(--color-tab-bar-shadow)_10%,transparent)_0%,color-mix(in_srgb,var(--color-tab-bar-shadow)_6%,transparent)_45%,transparent_100%)]"
       />
       <ul className="list-none flex w-full flex-row items-center justify-between">
         <li>

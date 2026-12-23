@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 
 import { QueryErrorResetBoundary, useQueryClient } from "@tanstack/react-query";
 
@@ -20,10 +20,11 @@ import {
 } from "@/features/chat";
 
 import { Button, Spinner } from "@/shared";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 function ChatRoomSuspenseFallback() {
   const params = useParams();
-  const router = useRouter();
+  const router = useScreenRouter();
 
   const queryClient = useQueryClient();
 
@@ -50,7 +51,7 @@ function ChatRoomSuspenseFallback() {
         roomType={roomFromList.type}
         group={roomFromList.group}
         memberCount={roomFromList.chatRoomMemberIds.length}
-        onBack={() => router.push("/chats/r/inbox")}
+        onBack={() => router.back((web) => web.push("/chats/r/inbox"))}
         onOpenDrawer={() => { }}
       />
       <div className="flex flex-1 justify-center items-center min-h-0">

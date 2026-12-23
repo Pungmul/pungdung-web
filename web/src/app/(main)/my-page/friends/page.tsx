@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-
 import { ChevronRightIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 
 import {
@@ -20,6 +18,7 @@ import {
   Space,
   Spinner,
 } from "@/shared";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 export default function FriendsPage() {
   const { lists, showInitialSpinner, isError, refetch } =
@@ -35,7 +34,7 @@ export default function FriendsPage() {
       <div className="relative mx-auto flex h-full w-full min-w-[360px] max-w-[768px] flex-col bg-background">
         <Header title="친구 관리" />
         <Space h={16} />
-        <Link
+        <WebViewLink
           href="/my-page/friends/find"
           className="relative mx-6 flex h-12 flex-row items-center rounded-xl bg-grey-200 py-3 pl-12 pr-6"
         >
@@ -44,7 +43,7 @@ export default function FriendsPage() {
           <span className="ml-auto size-4 flex items-center justify-center">
             <ChevronRightIcon className="size-full text-grey-500" />
           </span>
-        </Link>
+        </WebViewLink>
         <Space h={16} />
 
         <div className="sticky top-0 z-10 bg-grey-100/85 px-6 pb-2 pt-1 backdrop-blur-sm">

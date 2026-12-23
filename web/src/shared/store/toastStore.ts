@@ -1,10 +1,14 @@
 import { create } from "zustand";
 
-import { ToastConfig, ToastItem } from "../types/toast";
+import { MAX_TOAST_COUNT } from "@pungdung/bridge-contract";
+
+import { sendNativeToast } from "../lib/native-app-info";
+import { getRuntimeEnvironment } from "../lib/view/isWebViewUserAgent";
+import type { ToastConfig, ToastItem } from "../types/toast";
 
 const DEFAULT_TOAST_DURATION = 5000;
-const MAX_TOAST_COUNT = 5;
 
+const pendingFallbacks = new Set<string>();
 const timerMap = new Map<string, ReturnType<typeof setTimeout>>();
 
 let toastIdSeed = 0;
@@ -48,6 +52,28 @@ export const toastStore = create<ToastState>(() => ({
   },
 }));
 
+function showWebToast(toast: ToastItem) {
+  toastStore.setState((state) => {
+    const nextToasts = [...state.toasts, toast].slice(-MAX_TOAST_COUNT);
+    const visibleToastIds = new Set(nextToasts.map(({ id }) => id));
+
+    state.toasts.forEach(({ id }) => {
+      if (!visibleToastIds.has(id)) {
+        clearToastTimer(id);
+      }
+    });
+
+    return { toasts: nextToasts };
+  });
+
+  if (toast.duration > 0) {
+    const timer = setTimeout(() => {
+      removeToast(toast.id);
+    }, toast.duration);
+    timerMap.set(toast.id, timer);
+  }
+}
+
 export const Toast = {
   show: ({
     message,
@@ -61,27 +87,18 @@ export const Toast = {
       duration,
     };
 
-    toastStore.setState((state) => {
-      const nextToasts = [...state.toasts, toast].slice(-MAX_TOAST_COUNT);
-      const visibleToastIds = new Set(nextToasts.map(({ id }) => id));
-
-      state.toasts.forEach(({ id }) => {
-        if (!visibleToastIds.has(id)) {
-          clearToastTimer(id);
-        }
-      });
-
-      return { toasts: nextToasts };
+    if (getRuntimeEnvironment() !== "webview") return showWebToast(toast);
+    pendingFallbacks.add(toast.id);
+    void sendNativeToast({ action: "show", toast }).catch(() => false).then((handled) => {
+      if (pendingFallbacks.delete(toast.id) && !handled) showWebToast(toast);
     });
-
-    if (duration > 0) {
-      const timer = setTimeout(() => {
-        removeToast(toast.id);
-      }, duration);
-      timerMap.set(toast.id, timer);
-    }
   },
   hide: (id?: string) => {
+    if (id) pendingFallbacks.delete(id);
+    else pendingFallbacks.clear();
     toastStore.getState().hide(id);
+    if (getRuntimeEnvironment() === "webview") {
+      void sendNativeToast({ action: "hide", ...(id ? { id } : {}) }).catch(() => {});
+    }
   },
 };

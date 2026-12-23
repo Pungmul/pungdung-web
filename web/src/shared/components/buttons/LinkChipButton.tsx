@@ -1,10 +1,10 @@
 import React from "react";
-import Link from "next/link";
 
 import { cn } from "@/shared";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 interface LinkChipButtonProps extends React.ComponentPropsWithoutRef<
-  typeof Link
+  typeof WebViewLink
 > {
   filled?: boolean;
 }
@@ -16,7 +16,7 @@ function LinkChipButton({
   ...props
 }: LinkChipButtonProps) {
   return (
-    <Link
+    <WebViewLink
       className={cn(
         "px-[12px] py-[8px] rounded-[20px] text-[14px] border-[2px] leading-[16px] text-center",
         filled
@@ -27,7 +27,7 @@ function LinkChipButton({
       {...props}
     >
       {children}
-    </Link>
+    </WebViewLink>
   );
 }
 

@@ -1,6 +1,6 @@
 import { memo } from "react";
-import Link from "next/link";
 
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 import { getTimeSincePosted } from "@/shared/lib";
 
 import { MyComment } from "../../types";
@@ -10,7 +10,7 @@ function CommentedPostBoxComponent({ comment }: { comment: MyComment }) {
 
   return (
     <li>
-      <Link
+      <WebViewLink
         href={{
           pathname: `/board/d/${comment.postId}`,
         }}
@@ -67,7 +67,7 @@ function CommentedPostBoxComponent({ comment }: { comment: MyComment }) {
             </div>
           </div>
         </div>
-      </Link>
+      </WebViewLink>
     </li>
   );
 }

@@ -36,3 +36,8 @@ minimumReleaseAgeExclude:
   - expo-modules-autolinking@57.0.4
   - expo-modules-core@57.0.2
   - expo@57.0.2
+
+patchedDependencies:
+  expo-modules-jsi@58.0.24: patches/expo-modules-jsi@58.0.24.patch
+  expo-router@58.0.35: patches/expo-router@58.0.35.patch
+  react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch

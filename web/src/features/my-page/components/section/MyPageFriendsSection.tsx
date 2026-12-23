@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
-
 import { SkeletonView } from "@/shared";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 import { useFriendsSectionSummary } from "@/features/my-page/hooks/view-model";
 import { getMyPageFriendsTrailingContentState } from "@/features/my-page/lib/get-my-page-friends-trailing-content-state";
@@ -40,7 +39,7 @@ export function MyPageFriendsSection() {
   };
 
   return (
-    <Link
+    <WebViewLink
       href="/my-page/friends"
       className="text-[16px] text-grey-600 font-semibold p-[8px] hover-active:text-grey-800 flex flex-row items-center justify-between gap-[8px]"
     >
@@ -53,6 +52,6 @@ export function MyPageFriendsSection() {
         ) : null}
       </span>
       {renderTrailingContent()}
-    </Link>
+    </WebViewLink>
   );
 }

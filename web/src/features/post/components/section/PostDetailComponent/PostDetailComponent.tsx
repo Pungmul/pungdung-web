@@ -17,6 +17,7 @@ import { Header, LinkChipButton, ListEmptyView } from "@/shared/components";
 import { useBodyScrollLock, useViewportHeightVar } from "@/shared/hooks";
 import { cn, useView } from "@/shared/lib";
 
+import { PostLoadFailure } from "./PostLoadFailure";
 import { usePostDetailPageViewModel } from "../../../hooks/view-model";
 import type { PostArticleDetail } from "../../../types";
 import { ReportPostModal } from "../../overlay/ReportPostModal";
@@ -43,8 +44,9 @@ export function PostDetailComponent({
   });
   useBodyScrollLock(useMobileKeyboardShell);
 
-  const { post, isLoading, boardName, isWriter, isDeletedPostError } =
-    usePostDetailPageViewModel(postId);
+  const {
+    post, isLoading, boardName, isWriter, isDeletedPostError, hasLoadError, retryPost,
+  } = usePostDetailPageViewModel(postId);
   const canShowComments = Boolean(post && !isDeletedPostError);
   const { data: comments = [], isError: isCommentListError } = useQuery({
     ...commentQueries.list(postId),
@@ -60,12 +62,16 @@ export function PostDetailComponent({
   const postBody = (
     <>
       <div className="h-4" />
-      <PostDetailMainContent
-        isLoading={isLoading}
-        isDeletedPostError={isDeletedPostError}
-        post={post}
-        isGuest={isGuest}
-      />
+      {hasLoadError ? (
+        <PostLoadFailure key={postId} onRetry={() => void retryPost()} />
+      ) : (
+        <PostDetailMainContent
+          isLoading={isLoading}
+          isDeletedPostError={isDeletedPostError}
+          post={post}
+          isGuest={isGuest}
+        />
+      )}
       <div className="h-4" />
     </>
   );

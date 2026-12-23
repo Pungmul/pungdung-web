@@ -105,22 +105,26 @@ describe("PostMenu", () => {
     });
   });
 
-  it("작성자 수정 클릭 시 documentId 포함 편집 경로로 이동한다", async () => {
+  it("수정 클릭 시 메뉴를 닫고 documentId를 포함한 편집 경로로 이동한다", async () => {
     await renderOpenMenu(true);
 
     await userEvent.click(screen.getByRole("menuitem", { name: "수정" }));
 
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "게시글 메뉴" })).toHaveAttribute("aria-expanded", "false");
     expect(menuMocks.routerPush).toHaveBeenCalledWith(
       expect.stringContaining("documentId=55"),
       { scroll: false }
     );
   });
 
-  it("삭제 확인에 동의하면 게시글 삭제 mutation이 실행된다", async () => {
+  it("삭제를 누르면 메뉴를 닫고 확인에 동의한 경우에만 삭제한다", async () => {
     await renderOpenMenu(true);
 
     await userEvent.click(screen.getByRole("menuitem", { name: "삭제" }));
 
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(menuMocks.mutateDelete).not.toHaveBeenCalled();
     expect(menuMocks.alertConfirm).toHaveBeenCalledTimes(1);
     const payload = menuMocks.alertConfirm.mock.calls[0]?.[0];
     expect(payload).toMatchObject({ title: "게시글 삭제" });

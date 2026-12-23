@@ -1,15 +1,24 @@
-export type ThemePreference = "light" | "dark" | "system";
-export type EffectiveTheme = "light" | "dark";
+import { type AppTheme, isThemePreference, type ThemePreference } from "@pungdung/bridge-contract";
+
+export { type EffectiveTheme, isThemePreference, resolveEffectiveTheme, type ThemePreference } from "@pungdung/bridge-contract";
+
+declare global {
+  interface Window {
+    __pungdungTheme?: AppTheme;
+  }
+}
+
+export function getAppTheme() {
+  const theme = typeof window !== "undefined" ? window.__pungdungTheme : undefined;
+  if (!theme || (theme.preference !== null && !isThemePreference(theme.preference))) return null;
+  return theme.effectiveTheme === "dark" || theme.effectiveTheme === "light" ? theme : null;
+}
 
 export const THEME_PREFERENCE_STORAGE_KEY = "theme-preference";
 export const THEME_PREFERENCE_COOKIE_NAME = "theme-preference";
 export const THEME_PREFERENCE_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 
 const DARK_MODE_MEDIA_QUERY = "(prefers-color-scheme: dark)";
-
-export function isThemePreference(value: string | null): value is ThemePreference {
-  return value === "light" || value === "dark" || value === "system";
-}
 
 export function readThemePreferenceFromDocumentCookie(): ThemePreference | null {
   if (typeof document === "undefined") {
@@ -114,17 +123,6 @@ export function isSystemDarkMode(): boolean {
   }
 
   return window.matchMedia(DARK_MODE_MEDIA_QUERY).matches;
-}
-
-export function resolveEffectiveTheme(
-  preference: ThemePreference,
-  systemDark: boolean,
-): EffectiveTheme {
-  if (preference === "system") {
-    return systemDark ? "dark" : "light";
-  }
-
-  return preference;
 }
 
 export function applyThemePreferenceToDocumentRoot(

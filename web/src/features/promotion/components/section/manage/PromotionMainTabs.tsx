@@ -1,8 +1,8 @@
 "use client";
-import Link from "next/link";
-
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import { AnimatePresence, motion } from "framer-motion";
+
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 import { PROMOTION_TABS, type TabItem } from "../../../constants";
 
@@ -65,7 +65,7 @@ export function PromotionMainTabs({
             );
           })}
         </div>
-        <Link
+        <WebViewLink
           href="/board/promote/upcoming"
           className="inline-flex items-center gap-1 text-grey-500 text-[14px] md:text-[16px] flex-shrink-0 px-1"
         >
@@ -73,7 +73,7 @@ export function PromotionMainTabs({
           <span className="inline-flex size-5 items-center justify-center">
             <ChevronRightIcon className="size-full text-grey-500" />
           </span>
-        </Link>
+        </WebViewLink>
       </nav>
     </AnimatePresence>
   );

@@ -47,7 +47,10 @@ export function DesktopPostDetail({
           ) : null}
           <div className="w-full h-full overflow-auto">
             {isLoading ? (
-              <PostContentSkeleton />
+              <>
+                <div className="h-4" />
+                <PostContentSkeleton />
+              </>
             ) : isDeletedPostError ? (
               <ListEmptyView
                 message="삭제되었거나 볼 수 없는 게시글입니다."

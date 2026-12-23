@@ -1,6 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
-
 import { useMutation } from "@tanstack/react-query";
 
 import { PlusIcon } from "@heroicons/react/24/solid";
@@ -8,12 +6,13 @@ import { PlusIcon } from "@heroicons/react/24/solid";
 import { getQueryClient } from "@/core";
 
 import { Spinner } from "@/shared";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { promotionMutationOptions } from "../../queries/promotion.mutation";
 import { promotionQueries } from "../../queries/promotion.query";
 
 export function AddNewPromotionPostBox() {
-  const router = useRouter();
+  const router = useScreenRouter();
   const queryClient = getQueryClient();
 
   const { mutate: createPromotion, isPending: isCreatePromotionPending } =

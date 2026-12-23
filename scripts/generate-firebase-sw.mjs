@@ -48,7 +48,8 @@ function parseAppRoot(argv) {
 async function main() {
   const appRoot = parseAppRoot(process.argv);
   const requireFromApp = createRequire(path.join(appRoot, "package.json"));
-  const { loadEnvConfig } = requireFromApp("@next/env");
+  const requireFromNext = createRequire(requireFromApp.resolve("next/package.json"));
+  const { loadEnvConfig } = requireFromNext("@next/env");
   loadEnvConfig(appRoot, shouldUseDevelopmentEnvFiles());
 
   const missing = ENV_KEYS.filter((key) => {

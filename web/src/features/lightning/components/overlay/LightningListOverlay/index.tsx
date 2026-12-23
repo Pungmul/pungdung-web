@@ -66,14 +66,12 @@ export function LightningListOverlay({
           bottomSheetRef={bottomSheetRef}
           mapPanToCurrentRef={mapPanToCurrentRef}
         >
-          {({ expandSheet }) => (
-            <LightningCardList
-              ref={swiperRef}
-              lightningList={lightningList}
-              callSheetUp={expandSheet}
-              onSelectLightningAtIndex={handleSelectLightningAtIndex}
-            />
-          )}
+          <LightningCardList
+            ref={swiperRef}
+            lightningList={lightningList}
+            callSheetUp={() => bottomSheetRef.current?.expand()}
+            onSelectLightningAtIndex={handleSelectLightningAtIndex}
+          />
         </LightningBottomSheet>
       }
       desktop={

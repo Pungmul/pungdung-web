@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { useOnlineStatus } from "@/shared/hooks";
 import { notifyOnlineRecovery } from "@/shared/lib/online-recovery";
+import { shouldRefetchPostsAutomatically } from "@/shared/lib/postRecovery";
 
 import { Button } from "./buttons";
 
@@ -27,7 +28,12 @@ export function OfflineNotice() {
   }, []);
 
   const recoverActiveQueries = useCallback(() => {
-    void queryClient.invalidateQueries({ type: "active" }).then(() => {
+    // 변경 이력을 읽는 WebView에서는 같은 목록을 먼저 조회하지 않는다.
+    const recoverPosts = shouldRefetchPostsAutomatically();
+    void queryClient.invalidateQueries({
+      type: "active",
+      predicate: (query) => recoverPosts || !query.meta?.nativeBoardSync,
+    }).then(() => {
       notifyOnlineRecovery();
     });
   }, [queryClient]);

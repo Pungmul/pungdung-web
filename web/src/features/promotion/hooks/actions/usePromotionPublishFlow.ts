@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useRouter } from "next/navigation";
 
 import { Alert, Toast } from "@/shared";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { usePublishPromotionForm } from "./usePublishPromotionForm";
 import { useSavePromotionFormDraft } from "./useSavePromotionFormDraft";
@@ -33,7 +33,7 @@ export function usePromotionPublishFlow({
   onBeforeLeave?: () => void;
   onVersionConflict?: () => Promise<void> | void;
 }) {
-  const router = useRouter();
+  const router = useScreenRouter();
   const [isPublishing, setIsPublishing] = useState(false);
   const { mutateAsync: saveAsync } = useSavePromotionFormDraft();
   const { mutateAsync: publishAsync } = usePublishPromotionForm();
@@ -77,7 +77,7 @@ export function usePromotionPublishFlow({
         // 이동 중 버튼이 다시 활성화되면 이미 게시된 폼을 또 제출할 수 있음
         // 화면을 떠나며 사라질 상태라 성공 시 isPublishing을 되돌리지 않음
         onBeforeLeave?.();
-        router.replace(`/board/promote/d/${data.publicKey}`);
+        await router.replace(`/board/promote/d/${data.publicKey}`);
       } catch (error) {
         try {
           await reportActionError("publish", error);

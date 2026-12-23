@@ -1,7 +1,7 @@
 import Image from "next/image";
-import Link from "next/link";
 
 import { SkeletonView, Space } from "@/shared";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 import { formatMyPageClubSummaryLine } from "@/features/my-page/lib/format-my-page-club-summary-line";
 
@@ -57,12 +57,12 @@ export function ProfileSection({
     <section className="flex flex-col list-none">
       <div className="flex flex-row justify-between items-center">
         <h2 className="text-grey-800 font-semibold text-lg p-[8px]">프로필</h2>
-        <Link
+        <WebViewLink
           href="/my-page/edit"
           className="text-grey-400 p-[8px] hover-active:text-primary"
         >
           수정
-        </Link>
+        </WebViewLink>
       </div>
       <Space h={16} />
       <div className="flex flex-row items-end justify-between px-2 gap-6 md:gap-12">

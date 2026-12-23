@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
 
 import { useMutation, useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
 
@@ -17,15 +16,17 @@ import {
 } from "@/features/promotion";
 
 import { AlertDialog, Header, Space } from "@/shared";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { PromotionHeaderTitle } from "../_PromotionHeaderTitle";
+import { finishPromotionSurvey } from "../usePromotionSurveyNavigation";
 
 export function PromotionSurveyRoutePage({
   performaceId,
 }: {
   performaceId: string;
 }) {
-  const router = useRouter();
+  const router = useScreenRouter();
   const profileTitleRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
   const [{ data: promotionDetail }, { data: appliedList }] = useSuspenseQueries({
@@ -141,7 +142,7 @@ export function PromotionSurveyRoutePage({
                   queryKey: promotionQueries.upcomingList().queryKey,
                 });
                 alert("설문이 성공적으로 제출되었습니다!");
-                router.replace(`/board/promote/d/${performaceId}`);
+                await finishPromotionSurvey(router, performaceId);
               },
               onError: () => {
                 alert("설문 제출 중 오류가 발생했습니다.");

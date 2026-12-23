@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 
@@ -19,6 +18,7 @@ import {
 import { Header, Spinner } from "@/shared";
 
 import { PromotionHeaderTitle } from "./_PromotionHeaderTitle";
+import { useOpenPromotionSurvey } from "./usePromotionSurveyNavigation";
 
 const Viewer = dynamic(
   () =>
@@ -44,7 +44,7 @@ export function PromotionDetailPage({
   performaceId: string;
   isGuest: boolean;
 }) {
-  const router = useRouter();
+  const openSurvey = useOpenPromotionSurvey(performaceId);
   const profileTitleRef = useRef<HTMLDivElement>(null);
   const { requestLogin } = useLoginRequiredConfirmAction();
   const { data: promotionDetail } = useSuspenseQuery({
@@ -121,7 +121,7 @@ export function PromotionDetailPage({
                 onApply={
                   isGuest
                     ? requestLogin
-                    : () => router.push(`/board/promote/d/${performaceId}/survey`)
+                    : openSurvey
                 }
               />
             </div>

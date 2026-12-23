@@ -1,19 +1,19 @@
 "use client";
 
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 
 import type { RefObject } from "react";
 
 type UseMapPanToCurrentLocationRefProps = {
   mapPanToCurrentRef: RefObject<(() => void) | null>;
-  panToCurrentLocation: () => void;
+  panToCurrentLocation: (() => void) | null;
 };
 
 export const useMapPanToCurrentLocationRef = ({
   mapPanToCurrentRef,
   panToCurrentLocation,
 }: UseMapPanToCurrentLocationRefProps) => {
-  useEffect(() => {
+  useLayoutEffect(() => {
     mapPanToCurrentRef.current = panToCurrentLocation;
 
     return () => {

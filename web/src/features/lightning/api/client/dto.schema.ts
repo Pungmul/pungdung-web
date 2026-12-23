@@ -161,23 +161,6 @@ export const cancelLightningMeetingBodySchema = z.object({
   meetingId: z.number(),
 });
 
-export const fetchUserLocationResponseSchema = z.looseObject({
-  latitude: z.number(),
-  longitude: z.number(),
-});
-
-export type FetchUserLocationResponse = z.infer<
-  typeof fetchUserLocationResponseSchema
->;
-
-export const updateUserLocationRequestSchema = z.object({
-  latitude: z.number(),
-  longitude: z.number(),
-});
-export type UpdateUserLocationRequest = z.infer<
-  typeof updateUserLocationRequestSchema
->;
-
 export const cancelLightningMeetingResponseSchema = z.object({
   message: z.string(),
 });

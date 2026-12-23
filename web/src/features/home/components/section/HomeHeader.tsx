@@ -1,15 +1,15 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-
 import { useSuspenseQuery } from "@tanstack/react-query";
 
 import { myPageQueries } from "@/features/my-page";
 
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
+
 import { NotificationIcon } from "@/features/notification/components";
 
 export function HomeHeader() {
-  const router = useRouter();
+  const router = useScreenRouter();
   const { data: myInfo } = useSuspenseQuery(myPageQueries.info());
 
   return (

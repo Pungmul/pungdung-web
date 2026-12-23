@@ -1,20 +1,16 @@
 "use client";
 
-import Link from "next/link";
-
 import { FreeMode, Navigation } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
 
 import { useNearLightningQuery } from "@/features/home";
-import { useUserLocation } from "@/features/location";
 
 import { ThunderIconFilled } from "@/shared/components/Icons";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 import { NearLightningCard } from "../../../ui/nearby/NearLightningCard";
 
 export function NearLightningContent() {
-  useUserLocation();
-
   const { data: nearLightning } = useNearLightningQuery();
 
   return (
@@ -41,7 +37,7 @@ export function NearLightningContent() {
             key={"add-card-slide"}
             className="!w-[280px] !aspect-[16/9]"
           >
-            <Link
+            <WebViewLink
               href={
                 "/lightning" +
                 (nearLightning && nearLightning.length > 0 ? "" : "/build")
@@ -66,7 +62,7 @@ export function NearLightningContent() {
                   ? "번개 더 찾아보기"
                   : "번개 만들기"}
               </span>
-            </Link>
+            </WebViewLink>
           </SwiperSlide>
         </>
       </Swiper>

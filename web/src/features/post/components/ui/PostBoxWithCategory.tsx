@@ -1,9 +1,9 @@
 import { memo } from "react";
-import Link from "next/link";
 
 import { HandThumbUpIcon } from "@heroicons/react/24/outline";
 
 import { CommentOutline, EyeIcon } from "@/shared/components/Icons";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 import { getTimeSincePosted } from "@/shared/lib";
 
 import { PostThumbnail } from "./PostThumbnail";
@@ -22,7 +22,7 @@ export const PostBoxWithCategory = memo(
     ).timeSincePostedText;
 
     return (
-      <Link
+      <WebViewLink
         key={post.postId}
         href={{
           pathname: `/board/d/${post.postId}`,
@@ -82,7 +82,7 @@ export const PostBoxWithCategory = memo(
             </div>
           </div>
         </div>
-      </Link>
+      </WebViewLink>
     );
   }
 );

@@ -1,14 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
 
 import { authMutationOptions, authQueries } from "../../queries";
 import type { ChangePasswordFormData } from "../../types/schemas";
 
 export function useChangePasswordAction() {
-  const router = useRouter();
+  const router = useScreenRouter();
   const queryClient = useQueryClient();
   const {
     mutate: changePassword,
@@ -26,7 +26,7 @@ export function useChangePasswordAction() {
         onSuccess: async () => {
           await queryClient.invalidateQueries(authQueries.passwordInfo());
           alert("비밀번호가 변경되었습니다.");
-          router.replace("/my-page");
+          await router.replace("/my-page");
         },
         onError: (error) => {
           console.error(error);

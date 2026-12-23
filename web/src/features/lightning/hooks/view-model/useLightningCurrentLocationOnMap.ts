@@ -29,48 +29,39 @@ export const useLightningCurrentLocationOnMap = ({
 
   const [isLocationLoaded, setIsLocationLoaded] = useState(false);
   const GPSmarkerRef = useRef<kakao.maps.Marker | null>(null);
+  const markerActivation = useRef<number | undefined>(undefined);
 
   const panToCurrentLocation = useCallback(() => {
-    const location = currentLocation ?? MAP_LOCATION_FALLBACK;
+    const location = locationStore.getState().currentLocation ?? MAP_LOCATION_FALLBACK;
     panToCenter(location);
-  }, [currentLocation, panToCenter]);
+  }, [panToCenter]);
 
   const syncCurrentLocationMarker = useCallback(() => {
     if (!isMapReady || !mapRef.current) return;
 
-    const locationPoint = currentLocation ?? MAP_LOCATION_FALLBACK;
-
-    const currentLatLon = new window.kakao.maps.LatLng(
-      locationPoint.latitude,
-      locationPoint.longitude
-    );
-
-    // GPS가 아닐 때는 내 위치 마커를 두지 않고 지도 중심만 맞춘다
-    if (currentLocation == null || locationSource !== "gps") {
-      mapRef.current.setCenter(currentLatLon);
-      GPSmarkerRef.current?.setMap(null);
-      setIsLocationLoaded(true);
-
-      return () => {
-        GPSmarkerRef.current?.setMap(null);
-      };
-    }
-
-    if (!GPSmarkerRef.current) {
-      mapRef.current.setCenter(currentLatLon);
-      const { marker } = createGPSMarker({ locationPoint });
-      GPSmarkerRef.current = marker;
+    if (!currentLocation || locationSource !== "gps") {
+      GPSmarkerRef.current = null;
+      panToCurrentLocation();
     } else {
-      GPSmarkerRef.current.setPosition(currentLatLon);
+      const activation = window.__pungdungActivation;
+      const shouldCenter = !GPSmarkerRef.current || markerActivation.current !== activation;
+      if (!GPSmarkerRef.current) {
+        GPSmarkerRef.current = createGPSMarker({ locationPoint: currentLocation }).marker;
+      } else {
+        GPSmarkerRef.current.setPosition(
+          new window.kakao.maps.LatLng(currentLocation.latitude, currentLocation.longitude)
+        );
+      }
+      markerActivation.current = activation;
+      if (shouldCenter) panToCurrentLocation();
+      GPSmarkerRef.current.setMap(mapRef.current);
     }
-
-    GPSmarkerRef.current.setMap(mapRef.current);
     setIsLocationLoaded(true);
 
     return () => {
       GPSmarkerRef.current?.setMap(null);
     };
-  }, [currentLocation, isMapReady, locationSource, mapRef]);
+  }, [currentLocation, isMapReady, locationSource, mapRef, panToCurrentLocation]);
 
   useKakaoMapsEffect(syncCurrentLocationMarker);
 

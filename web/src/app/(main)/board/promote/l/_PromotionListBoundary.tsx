@@ -10,17 +10,9 @@ import {
   reportPageRouteAppError,
 } from "@/core/config/report-app-error";
 
-import { PromotionPostBoxSkeleton } from "@/features/promotion";
-
 import { Button } from "@/shared";
 
-function PromotionListSuspenseFallback() {
-  return (
-    <ul className="relative grid grid-cols-2 md:grid-cols-3 gap-[12px] w-full bg-background px-[24px] md:px-0 list-none">
-      <PromotionPostBoxSkeleton length={9} />
-    </ul>
-  );
-}
+import { PromotionListSkeleton } from "../../PromotionListSkeleton";
 
 function PromotionListErrorFallback({
   reset: resetBoundary,
@@ -53,7 +45,7 @@ export default function PromotionListBoundary({
           }}
           fallback={PromotionListErrorFallback}
         >
-          <Suspense clientOnly fallback={<PromotionListSuspenseFallback />}>
+          <Suspense clientOnly fallback={<PromotionListSkeleton />}>
             {children}
           </Suspense>
         </ErrorBoundary>

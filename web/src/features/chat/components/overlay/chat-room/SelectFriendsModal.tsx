@@ -1,6 +1,5 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -12,6 +11,7 @@ import {
 
 import { cn } from "@/shared";
 import { Button, Modal, SearchInput, Spinner } from "@/shared/components";
+import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
 import { friendStore } from "@/features/friends/store";
 
@@ -135,9 +135,9 @@ const SelectFriendsModal = ({
             "완료"
           )}
         </Button>
-        <Link href="/my-page/friends" className="px-1">
+        <WebViewLink href="/my-page/friends" className="px-1">
           <u className="text-grey-500 text-sm">친구를 새롭게 추가하시나요?</u>
-        </Link>
+        </WebViewLink>
       </div>
     </Modal>
   );

@@ -60,3 +60,8 @@ export function deriveBoardTabState({
       selectedTabId !== String(selectedCategoryId),
   };
 }
+
+export function boardTabLabel(category: BoardChildCategory, categories: BoardChildCategory[]) {
+  const duplicate = categories.some(other => other.id !== category.id && other.name === category.name);
+  return duplicate && category.description ? category.description : category.name;
+}

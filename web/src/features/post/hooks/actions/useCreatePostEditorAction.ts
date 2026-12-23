@@ -1,12 +1,15 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useRouter } from "next/navigation";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { boardQueries } from "@/features/board";
 
+import { recordNativeBoardChange } from "@/shared/lib/native-app-info";
+import { useScreenRouter } from "@/shared/lib/useScreenRouter";
+
+import { leaveAfterPostSave } from "./leaveAfterPostSave";
 import type { CreatePostParams } from "../../api/client";
 import { postMutationOptions, postQueries } from "../../queries";
 import type { PostEditorSubmitUploadUi } from "../../types/post-editor-submit.types";
@@ -23,9 +26,9 @@ export function useCreatePostEditorAction({
   onBeforeLeave,
 }: {
   reset: () => void;
-  onBeforeLeave?: () => void;
+  onBeforeLeave?: () => () => void;
 }) {
-  const router = useRouter();
+  const router = useScreenRouter({ notifyFailure: false });
   const queryClient = useQueryClient();
 
   const [submitUploadUi, setSubmitUploadUi] = useState<PostEditorSubmitUploadUi>(
@@ -34,9 +37,24 @@ export function useCreatePostEditorAction({
     }
   );
 
-  const { mutateAsync: createPost, isPending: isSubmittingPost } = useMutation(
-    postMutationOptions.create()
-  );
+  const { mutateAsync: createPost, isPending: isSubmittingPost } =
+    useMutation({
+      ...postMutationOptions.create(),
+      onSuccess: async ({ postId }) => {
+        if (await recordNativeBoardChange({ kind: "created", postId })) return;
+        await queryClient.resetQueries({
+          queryKey: postQueries.lists(),
+          type: "all",
+        });
+        await queryClient.resetQueries({
+          queryKey: boardQueries.all(),
+          type: "all",
+        });
+        await queryClient.invalidateQueries({
+          queryKey: postQueries.detailKey(postId),
+        });
+      },
+    });
 
   const submitPost = useCallback(
     async ({
@@ -51,28 +69,15 @@ export function useCreatePostEditorAction({
       try {
         const data = await createPost({ boardId, formData });
 
-        await queryClient.resetQueries({
-          queryKey: postQueries.lists(),
-          type: "all",
-        });
-        await queryClient.resetQueries({
-          queryKey: boardQueries.all(),
-          type: "all",
-        });
-        await queryClient.invalidateQueries({
-          queryKey: postQueries.detailKey(data.postId),
-        });
-
         reset();
-        onBeforeLeave?.();
-        router.replace(`/board/d/${data.postId}`);
+        await leaveAfterPostSave(() => router.replace(`/board/d/${data.postId}`), onBeforeLeave);
       } catch {
         alert("게시물 작성에 실패했습니다.");
       } finally {
         setSubmitUploadUi({ phase: "idle" });
       }
     },
-    [createPost, onBeforeLeave, queryClient, reset, router]
+    [createPost, onBeforeLeave, reset, router]
   );
 
   return { submitPost, isSubmittingPost, submitUploadUi, setSubmitUploadUi };

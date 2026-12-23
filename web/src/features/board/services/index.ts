@@ -3,6 +3,7 @@ export {
   deriveBoardPostListHasNextPage,
 } from "./derive-board-post-list";
 export {
+  boardTabLabel,
   deriveBoardTabState,
   type DeriveBoardTabStateParams,
   type DeriveBoardTabStateResult,

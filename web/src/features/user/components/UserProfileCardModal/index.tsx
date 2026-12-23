@@ -3,6 +3,7 @@
 import React, { memo } from "react";
 import Image from "next/image";
 
+import { useNativeModal } from "@/shared/hooks/useNativeModal";
 import { cn } from "@/shared/lib";
 
 import { ProfileRelationshipFooter } from "./ProfileRelationshipFooter";
@@ -13,6 +14,7 @@ import { useUserProfileCardModalScreen } from "../../hooks/view-model/useUserPro
 function UserProfileCardModalImpl() {
   const screen = useUserProfileCardModalScreen();
 
+  useNativeModal(screen.isVisible, () => { if (screen.isVisible) screen.close(); });
   if (!screen.isVisible) {
     return null;
   }
