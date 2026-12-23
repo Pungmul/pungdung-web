@@ -87,6 +87,7 @@ describe("네이티브 위치 관리자", () => {
     const home = await manager.methods.getCurrentLocation(1);
     manager.deactivate(1, "blur");
     manager.activate(2, vi.fn(), () => "/lightning");
+    manager.prepareLightningLocation(2);
     expect(await manager.methods.getCurrentLocation(2)).toEqual(home);
     expect(gps.getForegroundPermissionsAsync).toHaveBeenCalledTimes(2);
     expect(gps.getCurrentPositionAsync).toHaveBeenCalledOnce();
@@ -95,11 +96,48 @@ describe("네이티브 위치 관리자", () => {
     expect(gps.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   });
 
+  it("다른 탭에서는 측정하지 않고 번개 탭 전환 때 시작한 측정만 첫 브리지 요청에 전달한다", async () => {
+    const manager = openHome();
+    manager.prepareLightningLocation(1);
+    expect(gps.getForegroundPermissionsAsync).not.toHaveBeenCalled();
+    manager.activate(2, vi.fn(), () => "/lightning");
+    manager.prepareLightningLocation(2);
+    await vi.waitFor(() => expect(gps.getCurrentPositionAsync).toHaveBeenCalledOnce());
+    expect(await manager.methods.getCurrentLocation(2)).toEqual({
+      ok: true, position: { latitude: 37, longitude: 127 },
+    });
+    expect(gps.getCurrentPositionAsync).toHaveBeenCalledOnce();
+    await manager.methods.getCurrentLocation(2);
+    expect(gps.getCurrentPositionAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it("번개 탭 진입 직후 화면을 떠나면 준비 중이던 좌표를 다음 화면에서 사용하지 않는다", async () => {
+    const manager = openHome();
+    manager.activate(2, vi.fn(), () => "/lightning");
+    manager.prepareLightningLocation(2);
+    manager.deactivate(2, "blur");
+    manager.activate(3, vi.fn(), () => "/lightning");
+    expect(await manager.methods.getCurrentLocation(2)).toEqual({ ok: false, reason: "unavailable" });
+    expect(await manager.methods.getCurrentLocation(3)).toMatchObject({ ok: true });
+    expect(gps.getCurrentPositionAsync).toHaveBeenCalledOnce();
+  });
+
+  it("번개 화면이 준비되는 사이 권한이 취소되면 미리 받은 좌표도 전달하지 않는다", async () => {
+    const manager = openHome();
+    manager.activate(2, vi.fn(), () => "/lightning");
+    manager.prepareLightningLocation(2);
+    await vi.waitFor(() => expect(gps.getCurrentPositionAsync).toHaveBeenCalledOnce());
+    gps.getForegroundPermissionsAsync.mockResolvedValue({ status: "denied", granted: false });
+    expect(await manager.methods.getCurrentLocation(2)).toEqual({ ok: false, reason: "denied" });
+    expect(gps.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+  });
+
   it("번개 탭이 먼저 활성화되면 뒤늦은 홈 비활성화로 전달할 위치를 잃지 않는다", async () => {
     const manager = openHome();
     const home = await manager.methods.getCurrentLocation(1);
     manager.activate(2, vi.fn(), () => "/lightning");
     manager.deactivate(1, "blur");
+    manager.prepareLightningLocation(2);
     expect(await manager.methods.getCurrentLocation(2)).toEqual(home);
     expect(gps.getCurrentPositionAsync).toHaveBeenCalledOnce();
   });
