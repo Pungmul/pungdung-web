@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createImageSaver } from "../../../../native/src/core/media/image-save";
+import { isProfileImageUrl } from "@pungdung/bridge-contract";
+import { createImageSaver, imageSource } from "../../../../native/src/core/media/image-save";
 
 const photo = "https://pungmul-s3-bucket.s3.ap-northeast-2.amazonaws.com/posts/image.jpg";
 const allowed = { granted: true, canAskAgain: false };
@@ -19,6 +20,21 @@ function setup() {
 }
 
 describe("앱 이미지 저장", () => {
+  it("호스트 교체 시 프로필과 저장, 공유가 동일한 HTTPS 이미지 호스트만 허용한다", () => {
+    vi.stubEnv("EXPO_PUBLIC_IMAGE_HOSTNAME", "images.example.com");
+    try {
+      const url = "https://images.example.com/posts/a.jpg";
+      expect(isProfileImageUrl(url)).toBe(true);
+      expect(imageSource(url)).toBe(url);
+      for (const blocked of [photo, "http://images.example.com/a.jpg", "https://images.example.com.evil.test/a.jpg"]) {
+        expect(isProfileImageUrl(blocked)).toBe(false);
+        expect(imageSource(blocked)).toBeNull();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("이미 허용한 기기는 권한을 요청하지 않고 사진을 저장한 뒤 임시 파일을 지운다", async () => {
     const app = setup();
     expect(await app.saveImage(1, photo)).toBe("saved");

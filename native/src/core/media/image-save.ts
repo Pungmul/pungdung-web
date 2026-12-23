@@ -1,15 +1,13 @@
-import type { SaveImageResult } from "@pungdung/bridge-contract";
+import { isServiceImageUrl, type SaveImageResult } from "@pungdung/bridge-contract";
 
 import { WEB_BASE_URL } from "../navigation/web-target";
-
-const IMAGE_ORIGIN = "https://pungmul-s3-bucket.s3.ap-northeast-2.amazonaws.com";
 
 export function imageSource(href: string) {
   const url = new URL(href, WEB_BASE_URL);
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   const isStaticImage = url.origin === new URL(WEB_BASE_URL).origin &&
     !url.pathname.startsWith("/api/") && /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp|tiff?)$/i.test(url.pathname);
-  if (url.username || url.password || (url.origin !== IMAGE_ORIGIN && !isStaticImage)) return null;
+  if (url.username || url.password || (!isServiceImageUrl(url) && !isStaticImage)) return null;
   return url.href;
 }
 

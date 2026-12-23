@@ -51,6 +51,13 @@ export function resolveEffectiveTheme(preference: ThemePreference, systemDark: b
   return preference === "system" ? (systemDark ? "dark" : "light") : preference;
 }
 
+// Next는 IMAGE_HOSTNAME을 빌드 시 주입하고 Expo는 공개 환경 변수를 사용한다.
+export function isServiceImageUrl(url: URL) {
+  const host = process.env.EXPO_PUBLIC_IMAGE_HOSTNAME ?? "pungmul-s3-bucket.s3.ap-northeast-2.amazonaws.com";
+  return /^[a-z0-9.-]+$/.test(host) && url.protocol === "https:" && url.host === host &&
+    !url.username && !url.password;
+}
+
 // 웹의 Next Image와 동일하게 서비스 내부 경로와 프로필 버킷만 허용한다.
 export function isProfileImageUrl(value: unknown): value is string {
   if (typeof value !== "string" || !value || value !== value.trim()) return false;
@@ -58,9 +65,7 @@ export function isProfileImageUrl(value: unknown): value is string {
     if (value.startsWith("/")) {
       return !value.startsWith("//") && new URL(value, "https://app.pungdung.kr").origin === "https://app.pungdung.kr";
     }
-    const url = new URL(value);
-    return url.protocol === "https:" && url.host === "pungmul-s3-bucket.s3.ap-northeast-2.amazonaws.com" &&
-      !url.username && !url.password;
+    return isServiceImageUrl(new URL(value));
   } catch {
     return false;
   }
