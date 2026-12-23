@@ -45,24 +45,9 @@ const CLUB_REFINE = {
   path: ["club"] as PropertyKey[],
 };
 
-function appendPersonalRefines<
-  S extends z.ZodObject<{
-    name: z.ZodString;
-    nickname: z.ZodOptional<z.ZodString>;
-    club: z.ZodType<number | null | undefined>;
-    clubAge: z.ZodString;
-    tellNumber: z.ZodString;
-    inviteCode: z.ZodType<string>;
-  }>
->(schema: S) {
-  return schema
-    .refine((data) => isValidNickname(data.nickname), NICKNAME_REFINE)
-    .refine((data) => isClubSelected(data.club), CLUB_REFINE);
-}
-
 /** `clubIds`는 API `clubList`의 `clubId` 목록과 동일하게 맞춘다. */
-export function buildPersonalSchema(clubIds: number[]) {
-  const base = z.object({
+export function buildPersonalFieldsSchema(clubIds: number[]) {
+  return z.object({
     name: nameField,
     nickname: z.string().optional(),
     club: createClubFieldSchema(clubIds),
@@ -70,7 +55,12 @@ export function buildPersonalSchema(clubIds: number[]) {
     tellNumber: tellNumberField,
     inviteCode: invitationCodeSchema,
   });
-  return appendPersonalRefines(base);
+}
+
+export function buildPersonalSchema(clubIds: number[]) {
+  return buildPersonalFieldsSchema(clubIds)
+    .refine((data) => isValidNickname(data.nickname), NICKNAME_REFINE)
+    .refine((data) => isClubSelected(data.club), CLUB_REFINE);
 }
 
 async function loadClubIds(

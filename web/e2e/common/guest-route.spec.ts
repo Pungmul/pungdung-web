@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 import { E2E_PROMOTION_TITLE } from "../fixtures/promotion/responses";
-import { mockAppShellHttp } from "../helpers/route-mocks";
 import { mockPromotionHttp } from "../helpers/promotion-route-mocks";
+import { mockAppShellHttp } from "../helpers/route-mocks";
 
 test.describe("게스트 라우트", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
@@ -34,9 +34,12 @@ test.describe("게스트 라우트", () => {
     page,
   }) => {
     await mockAppShellHttp(page);
-    await page.goto("/board/p?boardId=1");
-    await expect(page).toHaveURL(/\/login/);
-    await expect(page).toHaveURL(/reason=auth_required/);
+    const destination = "/board/p?boardId=1";
+    const login = await page.goto(destination);
+    expect(login?.url()).toContain("reason=auth_required");
+    await expect(page).toHaveURL(
+      (url) => url.pathname === "/login" && url.searchParams.get("next") === destination
+    );
     await expect(
       page.getByText("로그인 후 이용할 수 있는 페이지입니다.", { exact: true })
     ).toBeVisible();

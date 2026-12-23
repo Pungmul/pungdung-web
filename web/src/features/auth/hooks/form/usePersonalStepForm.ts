@@ -8,7 +8,10 @@ import { useFormContext, useFormState, useWatch } from "react-hook-form";
 import { clubQueries } from "@/features/club";
 
 import { SIGN_UP_FORM_FIELD } from "../../constants";
-import { buildPersonalSchema, type PersonalFormData } from "../../types/schemas";
+import {
+  buildPersonalFieldsSchema,
+  type PersonalFormData,
+} from "../../types/schemas";
 
 const PERSONAL_FIELDS = SIGN_UP_FORM_FIELD.PERSONAL;
 
@@ -17,7 +20,7 @@ export function usePersonalStepForm() {
 
   const personalPickSchema = useMemo(
     () =>
-      buildPersonalSchema(clubList.map((c) => c.clubId)).pick({
+      buildPersonalFieldsSchema(clubList.map((c) => c.clubId)).pick({
         name: true,
         club: true,
         clubAge: true,

@@ -3,6 +3,8 @@ import { expect, type Page, test } from "@playwright/test";
 import { E2E_ACCESS_TOKEN } from "../helpers/auth";
 import { mockAppShellHttp } from "../helpers/route-mocks";
 
+// Next.js가 로컬 리다이렉트에 사용하는 호스트와 쿠키 발급 호스트를 맞춘다.
+const CALLBACK_URL = "http://localhost:3100/kakao/callback";
 const E2E_REFRESH_TOKEN = "FAKE_E2E_REFRESH_TOKEN";
 const E2E_SIGN_UP_TOKEN = "FAKE_E2E_KAKAO_SIGN_UP_TOKEN";
 
@@ -19,15 +21,11 @@ test("AUTH-009 | 카카오 callback 미가입 - 가입 분기 화면", async ({
   await mockAppShellHttp(page);
 
   await test.step("미가입 callback이면 카카오 가입 약관 화면으로 이동", async () => {
-    const callback = new URL("http://127.0.0.1:3100/kakao/callback");
+    const callback = new URL(CALLBACK_URL);
     callback.searchParams.set("need_register", "true");
     callback.searchParams.set("sign_up_token", E2E_SIGN_UP_TOKEN);
 
     await page.goto(callback.href);
-    // callback Location이 localhost면 127.0.0.1 쿠키가 안 따라감
-    // 가입 게이트는 쿠키를 심은 호스트에서 염
-    await page.goto("http://127.0.0.1:3100/kakao/sign-up");
-
     await expect(page).toHaveURL(/\/kakao\/sign-up$/);
     await expect(page.getByText("회원가입", { exact: true })).toBeVisible();
     await expect(page.getByText("약관동의", { exact: true })).toBeVisible();
@@ -51,12 +49,12 @@ test("AUTH-008 | 카카오 callback 기존 회원 - 세션과 목적 경로", as
   await mockAppShellHttp(page);
 
   await test.step("기존 회원 callback이면 홈과 세션 쿠키", async () => {
-    const callback = new URL("/kakao/callback", "http://127.0.0.1:3100");
+    const callback = new URL(CALLBACK_URL);
     callback.searchParams.set("token", E2E_ACCESS_TOKEN);
     callback.searchParams.set("refresh_token", E2E_REFRESH_TOKEN);
     callback.searchParams.set("redirectURL", "/home");
 
-    await page.goto(`${callback.pathname}${callback.search}`);
+    await page.goto(callback.href);
 
     await expect(page).toHaveURL(/\/home$/);
     await expect

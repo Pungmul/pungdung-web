@@ -1,12 +1,10 @@
 import { z } from "zod";
 
-import { buildPersonalSchema } from "@/features/auth/types/schemas";
+import { buildPersonalFieldsSchema } from "@/features/auth/types/schemas";
 
 function buildEditProfilePartialSchema(clubIds: number[]) {
-  return buildPersonalSchema(clubIds)
-    .safeExtend({
-      profileImage: z.string().optional(),
-    })
+  return buildPersonalFieldsSchema(clubIds)
+    .extend({ profileImage: z.string() })
     .partial();
 }
 
