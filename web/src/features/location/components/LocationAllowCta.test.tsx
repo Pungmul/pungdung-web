@@ -63,6 +63,20 @@ describe("앱 위치 권한 설정 복귀", () => {
     delete window.__pungdungActivation;
   });
 
+  it("최초 허용 직후 GPS가 시간 초과되면 권한을 다시 묻지 않고 재시도한다", async () => {
+    bridge.getLocationPermission.mockResolvedValueOnce({ ...denied, canAskAgain: true }).mockResolvedValue(allowed);
+    bridge.requestLocationPermission.mockResolvedValue(allowed);
+    bridge.getCurrentLocation.mockResolvedValueOnce({ ok: false, reason: "timeout" });
+    const onAllowed = vi.fn();
+    renderCta(onAllowed);
+    await clickShare();
+    expect(await screen.findByRole("alert")).toHaveTextContent("요청 시간");
+    await clickShare();
+    await waitFor(() => expect(onAllowed).toHaveBeenCalledOnce());
+    expect(bridge.requestLocationPermission).toHaveBeenCalledOnce();
+    expect(bridge.getCurrentLocation).toHaveBeenCalledTimes(2);
+  });
+
   it("최초 거절 후 설정을 열고 허용해서 돌아오면 좌표와 화면을 한 번 갱신한다", async () => {
     bridge.getLocationPermission.mockResolvedValueOnce({ ...denied, status: "undetermined", canAskAgain: true });
     bridge.requestLocationPermission.mockResolvedValue(denied);

@@ -8,6 +8,7 @@ import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 
 import { clubQueries } from "@/features/club";
 import {
+  type FetchUserLocationResponse,
   hasGrantedGeolocationPermission,
   hydrateResolvedLocation,
   isFiniteLatLng,
@@ -24,7 +25,7 @@ export const useSyncUserLocation = () => {
   const queryClient = useQueryClient();
   const myInfoQuery = useQuery(myPageQueries.info());
   const clubListQuery = useQuery(clubQueries.list());
-  const { data: serverUserLocation, isSuccess, isFetching, isPending } = useUserLocation();
+  const { isSuccess, isFetching, isPending } = useUserLocation();
   const fallbackReady = myInfoQuery.isFetched && clubListQuery.isFetched;
   const schoolKeyword = resolveSchoolNameFromGroupName(
     myInfoQuery.data?.groupName,
@@ -36,7 +37,7 @@ export const useSyncUserLocation = () => {
       return;
     }
 
-    const serverLocation = isFiniteLatLng(serverUserLocation) ? serverUserLocation : null;
+    const queryKey = locationQueryKeys.user();
     let disposed = false;
     async function syncLocation() {
       const activation = window.__pungdungActivation;
@@ -47,12 +48,15 @@ export const useSyncUserLocation = () => {
           const granted = await hasGrantedGeolocationPermission();
           if (!granted || disposed) return;
         }
+        const cached = queryClient.getQueryData<FetchUserLocationResponse>(queryKey);
+        const serverLocation = isFiniteLatLng(cached) ? cached : null;
         const hasGps = await hydrateResolvedLocation(schoolKeyword, serverLocation);
         if (!hasGps || !isSuccess || activation !== window.__pungdungActivation) return;
-        const result = await syncResolvedLocationToServer(serverLocation);
-        if (result === "written") {
-          void queryClient.invalidateQueries({ queryKey: locationQueryKeys.user(), refetchType: "none" });
-        }
+        await syncResolvedLocationToServer(serverLocation, (position) => {
+          queryClient.setQueryData<FetchUserLocationResponse>(queryKey, (previous) =>
+            previous === undefined ? undefined : { ...previous, ...position }
+          );
+        });
       } catch (error) {
         console.error("위치 동기화 실패:", error);
       }
@@ -71,7 +75,6 @@ export const useSyncUserLocation = () => {
     isPending,
     isSuccess,
     isFetching,
-    serverUserLocation,
   ]);
 
 };

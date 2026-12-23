@@ -34,6 +34,29 @@ describe("번개 탭 첫 진입 위치 복원", () => {
     delete window.__pungdungActivation;
   });
 
+  it("같은 탭에서 이동한 위치는 한 번만 저장하고 출발점에 복귀하면 다시 저장한다", async () => {
+    const destination = { ...position, latitude: 37.57 };
+    const writes: unknown[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      if (init.method === "POST") writes.push(JSON.parse(String(init.body)));
+      return Response.json({ code: "OK", message: "OK", isSuccess: true,
+        response: init.method === "GET" ? position : null });
+    });
+    const client = new QueryClient();
+    renderHook(useSyncUserLocation, {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(locationStore.getState().currentLocation).toEqual(position));
+    for (const [index, next] of [destination, destination, position].entries()) {
+      bridge.getCurrentLocation.mockResolvedValue({ ok: true, position: next });
+      window.__pungdungActivation = 8 + index;
+      window.dispatchEvent(new Event(APP_ACTIVE_EVENT));
+      await waitFor(() => expect(bridge.getCurrentLocation).toHaveBeenCalledTimes(index + 2));
+      await waitFor(() => expect(locationStore.getState().currentLocation).toEqual(next));
+    }
+    await waitFor(() => expect(writes).toEqual([destination, position]));
+  });
+
   it.each([
     { host: "웹", state: "prompt", reads: 0 },
     { host: "PWA", state: "prompt", reads: 0 },

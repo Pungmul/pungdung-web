@@ -126,7 +126,12 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
     } catch (error) {
       const denied = error && typeof error === "object" && "reason" in error && error.reason === "denied";
       if (!denied) setNotice(getGeolocationUserMessage(error) ?? "현재 위치를 확인할 수 없습니다.");
-      setRevision((value) => value + 1);
+      if (error && typeof error === "object" && "reason" in error &&
+          (error.reason === "timeout" || error.reason === "unavailable")) {
+        setAccess("retry");
+      } else {
+        setRevision((value) => value + 1);
+      }
     } finally {
       setBusy(false);
     }

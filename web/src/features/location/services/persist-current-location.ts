@@ -28,7 +28,8 @@ export function alignStoreToServerLocation(
 }
 
 export async function persistCurrentLocationToServer(
-  serverLocation: LocationType | null
+  serverLocation: LocationType | null,
+  onWritten?: (position: LocationType) => void
 ): Promise<PersistCurrentLocationResult> {
   const activation = window.__pungdungActivation;
   const { currentLocation: resolved, locationSource } = locationStore.getState();
@@ -40,7 +41,7 @@ export async function persistCurrentLocationToServer(
     const previous = pendingWrite;
     const result = await previous.promise;
     if (activation !== window.__pungdungActivation) return "skipped";
-    return persistCurrentLocationToServer(result === "written" ? previous.location : serverLocation);
+    return persistCurrentLocationToServer(result === "written" ? previous.location : serverLocation, onWritten);
   }
 
   if (isFiniteLatLng(serverLocation) && isWithin200Meters(serverLocation, resolved)) {
@@ -52,14 +53,17 @@ export async function persistCurrentLocationToServer(
     .catch((): PersistCurrentLocationResult => "failed");
   pendingWrite = { location: resolved, promise };
   try {
-    return await promise;
+    const result = await promise;
+    if (result === "written") onWritten?.(resolved);
+    return result;
   } finally {
     if (pendingWrite?.promise === promise) pendingWrite = null;
   }
 }
 
 export async function syncResolvedLocationToServer(
-  serverLocation?: LocationType | null
+  serverLocation?: LocationType | null,
+  onWritten?: (position: LocationType) => void
 ): Promise<PersistCurrentLocationResult> {
   if (serverLocation === undefined) {
     const activation = window.__pungdungActivation;
@@ -67,5 +71,5 @@ export async function syncResolvedLocationToServer(
     if (activation !== window.__pungdungActivation) return "skipped";
     serverLocation = isFiniteLatLng(location) ? location : null;
   }
-  return persistCurrentLocationToServer(serverLocation);
+  return persistCurrentLocationToServer(serverLocation, onWritten);
 }
