@@ -46,8 +46,10 @@ describe("탭 사전 로딩", () => {
     act(() => finish("/", "/home?from=login"));
     expect(result.current.ready).toBe(false);
     act(() => finish("/chat", "/chats/r/inbox"));
-    act(() => finish("/board", "/board/main"));
+    expect(result.current.next).toBe("/lightning");
     act(() => finish("/lightning", "/lightning"));
+    expect(result.current.next).toBe("/board");
+    act(() => finish("/board", "/board/main"));
     expect(result.current.ready).toBe(false);
     act(() => finish("/my-page", "/my-page"));
     expect(result.current.ready).toBe(true);
@@ -58,9 +60,10 @@ describe("탭 사전 로딩", () => {
     const { result } = renderHook(useTabPreload);
     const { finish } = result.current;
     act(() => finish("/chat", null));
+    expect(result.current.next).toBe("/lightning");
+    act(() => finish("/lightning", "/lightning"));
     expect(result.current.next).toBe("/board");
     act(() => finish("/board", "/board/main"));
-    act(() => finish("/lightning", "/lightning"));
     act(() => finish("/my-page", "/my-page"));
     expect(result.current.ready).toBe(false);
     act(() => finish("/", "/home"));
@@ -83,7 +86,7 @@ describe("탭 사전 로딩", () => {
     expect(result.current).toBe(initial);
 
     act(() => initial.finish("/chat", "/chats/r/inbox"));
-    expect(result.current.next).toBe("/board");
+    expect(result.current.next).toBe("/lightning");
     expect(result.current.finish).toBe(initial.finish);
   });
 

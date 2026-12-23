@@ -3,7 +3,7 @@ import { createContext, useCallback, useMemo, useState, useSyncExternalStore } f
 import { session } from "../session";
 import { tabRouteForTarget, type TabRoute } from "./web-target";
 
-const order: TabRoute[] = ["/chat", "/board", "/lightning", "/my-page"];
+const order: TabRoute[] = ["/chat", "/lightning", "/board", "/my-page"];
 type TabResults = Partial<Record<TabRoute, "loaded" | "fallback">>;
 
 export function useTabPreload() {
