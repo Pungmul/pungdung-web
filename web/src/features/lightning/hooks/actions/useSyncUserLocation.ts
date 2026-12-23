@@ -27,7 +27,7 @@ export const useSyncUserLocation = () => {
   const earlyGps = useRef<{ activation: number; result: Promise<boolean> } | null>(null);
   const myInfoQuery = useQuery(myPageQueries.info());
   const clubListQuery = useQuery(clubQueries.list());
-  const { isSuccess, isFetching, isPending } = useUserLocation();
+  const { isSuccess, isFetching, isPending, refetch, dataUpdatedAt, errorUpdatedAt } = useUserLocation();
   const fallbackReady = myInfoQuery.isFetched && clubListQuery.isFetched;
   const schoolKeyword = resolveSchoolNameFromGroupName(
     myInfoQuery.data?.groupName,
@@ -41,15 +41,17 @@ export const useSyncUserLocation = () => {
 
     const queryKey = locationQueryKeys.user();
     let disposed = false;
-    async function syncLocation() {
+    async function syncLocation(event?: Event) {
       const activation = window.__pungdungActivation;
       // 사전 로딩된 탭은 실제로 보일 때부터 위치를 조회한다.
       if (activation === 0) return;
-      // 지도 표시는 GPS만 필요하고, 대체 위치와 저장 여부는 서버 응답이 필요하다.
-      if (waiting) {
+      // 홈 웹뷰가 위치를 저장해도 미리 열린 번개 탭의 빈 캐시는 바뀌지 않는다.
+      const refresh = event && inApp && !isFiniteLatLng(queryClient.getQueryData(queryKey));
+      if (waiting || refresh) {
         if (activation && earlyGps.current?.activation !== activation) {
           earlyGps.current = { activation, result: resolveGpsPosition() };
         }
+        if (refresh) void refetch({ cancelRefetch: false });
         return;
       }
       try {
@@ -84,6 +86,9 @@ export const useSyncUserLocation = () => {
     fallbackReady,
     queryClient,
     schoolKeyword,
+    refetch,
+    dataUpdatedAt,
+    errorUpdatedAt,
     isPending,
     isSuccess,
     isFetching,

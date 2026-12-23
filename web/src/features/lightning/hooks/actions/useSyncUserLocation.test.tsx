@@ -4,7 +4,7 @@ import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { locationStore } from "@/features/location";
+import { locationQueryKeys, locationStore } from "@/features/location";
 
 import { useSyncUserLocation } from "./useSyncUserLocation";
 
@@ -48,7 +48,8 @@ describe("번개 탭 첫 진입 위치 복원", () => {
     renderHook(useSyncUserLocation, {
       wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
-    await waitFor(() => expect(request).toHaveBeenCalledOnce());
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(request).not.toHaveBeenCalled();
     expect(bridge.getCurrentLocation).not.toHaveBeenCalled();
 
     window.__pungdungActivation = 8;
@@ -60,6 +61,43 @@ describe("번개 탭 첫 진입 위치 복원", () => {
     expect(request.mock.calls[1]?.[1].method).toBe("POST");
     expect(bridge.getCurrentLocation).toHaveBeenCalledExactlyOnceWith(8);
     expect(bridge.requestLocationPermission).not.toHaveBeenCalled();
+  });
+
+  it("사전 로딩 때 위치가 비어 있어도 홈이 저장한 좌표를 탭 진입 때 다시 읽고 중복 저장하지 않는다", async () => {
+    window.__pungdungActivation = 0;
+    const client = new QueryClient();
+    client.setQueryData(locationQueryKeys.user(), null);
+    const request = vi.fn(async (_url: string, init: RequestInit) =>
+      Response.json({ code: "OK", message: "OK", isSuccess: true, response: init.method === "GET" ? position : null })
+    );
+    vi.stubGlobal("fetch", request);
+    renderHook(useSyncUserLocation, {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(request).not.toHaveBeenCalled();
+
+    window.__pungdungActivation = 8;
+    window.dispatchEvent(new Event(APP_ACTIVE_EVENT));
+    await waitFor(() => expect(locationStore.getState().locationSource).toBe("gps"));
+    await waitFor(() => expect(client.getQueryData(locationQueryKeys.user())).toEqual(position));
+    expect(request.mock.calls.map(([, init]) => init.method)).toEqual(["GET"]);
+    expect(bridge.getCurrentLocation).toHaveBeenCalledExactlyOnceWith(8);
+  });
+
+  it("활성화 이벤트 뒤에 화면이 준비돼도 빈 캐시 대신 서버의 최신 위치를 조회한다", async () => {
+    const client = new QueryClient();
+    client.setQueryData(locationQueryKeys.user(), { latitude: null, longitude: null });
+    const request = vi.fn(async (_url: string, init: RequestInit) =>
+      Response.json({ code: "OK", message: "OK", isSuccess: true, response: init.method === "GET" ? position : null })
+    );
+    vi.stubGlobal("fetch", request);
+    renderHook(useSyncUserLocation, {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(client.getQueryData(locationQueryKeys.user())).toEqual(position));
+    expect(request.mock.calls.map(([, init]) => init.method)).toEqual(["GET"]);
+    expect(bridge.getCurrentLocation).toHaveBeenCalledExactlyOnceWith(7);
   });
 
   it("같은 탭에서 이동한 위치는 한 번만 저장하고 출발점에 복귀하면 다시 저장한다", async () => {
@@ -134,6 +172,7 @@ describe("번개 탭 첫 진입 위치 복원", () => {
     window.__pungdungActivation = 9;
     window.dispatchEvent(new Event(APP_ACTIVE_EVENT));
     await waitFor(() => expect(locationStore.getState().currentLocation).toEqual(next));
+    expect(fetchLocation).toHaveBeenCalledOnce();
     expect(bridge.getCurrentLocation.mock.calls).toEqual([[8], [9]]);
     expect(bridge.requestLocationPermission).not.toHaveBeenCalled();
   });
