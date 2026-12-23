@@ -2,13 +2,13 @@
 
 import { useCallback } from "react";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 
 import { josa } from "es-hangul";
 import type { MouseEvent } from "react";
 
 import { Alert } from "@/shared";
-import { recordNativeBoardChange } from "@/shared/lib/native-app-info";
+import { useRefreshBoardChange } from "@/shared/hooks/useRefreshBoardChange";
 import { Toast } from "@/shared/store";
 
 import { commentMutationOptions, commentQueries } from "../../queries";
@@ -33,14 +33,13 @@ export function useCommentLikeAcknowledgement({
     (isLiked
       ? "추천을 취소하시겠습니까?"
       : "이 댓글을 추천하시겠습니까?");
-  const queryClient = useQueryClient();
+  const refreshBoardChange = useRefreshBoardChange();
   const { mutate: likeComment } = useMutation({
     ...commentMutationOptions.like(),
     onSuccess: (_data, variables) => {
-      void recordNativeBoardChange({ kind: "commentLiked", postId: variables.postId });
-      queryClient.invalidateQueries({
-        queryKey: commentQueries.listKey(variables.postId),
-      });
+      refreshBoardChange({ kind: "commentLiked", postId: variables.postId }, [
+        commentQueries.listKey(variables.postId),
+      ]);
     },
     onError: (error: Error) => {
       Toast.show({

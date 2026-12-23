@@ -78,7 +78,7 @@ async function getBoardBridge(activation: number) {
   return { bridge: appBridge };
 }
 
-export async function recordNativeBoardChange(change: BoardChange) {
+export async function recordNativeBoardChange(change: BoardChange, reflected?: Promise<boolean>) {
   if (getRuntimeEnvironment() !== "webview") return false;
   const activation = window.__pungdungActivation;
   let recorded = false;
@@ -89,10 +89,11 @@ export async function recordNativeBoardChange(change: BoardChange) {
     const revision = await ready.bridge.recordBoardChange(activation, change);
     recorded = Number.isSafeInteger(revision) && revision > 0;
     if (!recorded || activation !== window.__pungdungActivation) return false;
-    // 현재 화면은 자신의 성공 액션에서 이미 반영한다. 앞선 미처리 변경은 건너뛰지 않는다.
-    if (window.__pungdungBoardCursor === revision - 1) {
+    // RN 기록과 현재 문서의 조회 성공은 별개다. 실패한 번호는 복귀 시 다시 읽는다.
+    window.__pungdungBoardRevision = Math.max(window.__pungdungBoardRevision ?? 0, revision);
+    if (reflected && !await reflected) return true;
+    if (activation === window.__pungdungActivation && window.__pungdungBoardCursor === revision - 1) {
       window.__pungdungBoardCursor = revision;
-      window.__pungdungBoardRevision = revision;
     }
     return true;
   } catch {

@@ -10,6 +10,8 @@ import { OfflineNotice } from "@/shared/components/OfflineNotice";
 import { BOARD_SYNC_FALLBACK_KEY } from "@/shared/lib/boardSyncFallback";
 import { recordNativeBoardChange } from "@/shared/lib/native-app-info";
 import { boardQueries } from "@/features/board/queries";
+import * as commentApi from "@/features/comment/api/client";
+import { useCreateCommentAction } from "@/features/comment/hooks/actions/useCreateCommentAction";
 import { commentQueries } from "@/features/comment/queries";
 import * as postApi from "@/features/post/api/client";
 import { useUpdatePostEditorAction } from "@/features/post/hooks/actions/useUpdatePostEditorAction";
@@ -83,6 +85,28 @@ afterEach(() => {
 });
 
 describe("네이티브 스택에서 게시글 변경 반영", () => {
+  it("댓글 저장 뒤 목록 조회가 실패하면 복귀 시 저장을 반복하지 않고 조회만 복구한다", async () => {
+    const client = screen();
+    const key = commentQueries.listKey(42);
+    const load = vi.fn().mockRejectedValueOnce(new Error("server")).mockResolvedValueOnce("새 값");
+    const create = vi.spyOn(commentApi, "createComment").mockResolvedValue({});
+    observe(client, key, load);
+    show(client);
+    const wrapper = ({ children }: PropsWithChildren) =>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(useCreateCommentAction, { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ postId: 42, comment: "댓글", anonymity: false });
+    });
+    await waitFor(() => expect(client.getQueryState(key)?.status).toBe("error"));
+    expect(window.__pungdungBoardCursor).toBe(0);
+    act(() => activate(0));
+    await waitFor(() => expect(client.getQueryData(key)).toBe("새 값"));
+    expect(window.__pungdungBoardCursor).toBe(1);
+    expect(create).toHaveBeenCalledOnce();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it("수정 완료를 기록하고 돌아갈 때 서로 다른 상세와 목록 화면이 각각 한 번씩 다시 읽는다", async () => {
     const board = screen();
     const article = screen();
