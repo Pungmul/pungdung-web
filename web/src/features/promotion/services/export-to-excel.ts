@@ -23,8 +23,8 @@ export async function exportToExcel(
   workbookMeta: PromotionExcelWorkbookMeta
 ): Promise<void> {
   const activation = window.__pungdungActivation;
-  const { Workbook } = await import("exceljs");
-  const workbook = new Workbook();
+  const { default: ExcelJS } = await import("exceljs/dist/exceljs.min.js");
+  const workbook = new ExcelJS.Workbook();
 
   // 시트 1: 신청자별 답변
   const responseSheet = workbook.addWorksheet("신청자별 답변");
