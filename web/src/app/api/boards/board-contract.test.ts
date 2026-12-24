@@ -25,10 +25,10 @@ describe("게시판 프록시 계약", () => {
     expect(mocks.fetchPublic).toHaveBeenCalledWith("https://example.com/api/boards/14/info");
   });
 
-  it.each([[1, ""], [2, "/add"]])("%i페이지를 올바른 경로로 요청한다", async (page, suffix) => {
+  it.each([1, 2])("%i페이지도 recentPostList를 반환하는 동일한 경로로 요청한다", async (page) => {
     await getList(new Request(`http://localhost/api?page=${page}&size=10`), params);
     expect(String(mocks.fetchPublic.mock.calls[0]?.[0])).toBe(
-      `https://example.com/api/boards/14${suffix}?page=${page}&size=10`
+      `https://example.com/api/boards/14?page=${page}&size=10`
     );
   });
 

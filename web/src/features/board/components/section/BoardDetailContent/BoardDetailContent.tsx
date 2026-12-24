@@ -42,10 +42,10 @@ export function BoardDetailContent({
   const pull = useBoardPullToRefresh(refresh, isRefreshing);
 
   const posts = postList.data.pages.flatMap((page) => page.list);
-  const hasNextPageForList = postList.hasNextPage;
+  const hasNextPageForList = postList.hasNextPage && !isRefreshing;
   const { loadMore } = useDebouncedFetchNextPage({
     fetchNextPage: postList.fetchNextPage,
-    hasNextPage: hasNextPageForList && !isRefreshing,
+    hasNextPage: hasNextPageForList,
     isFetchingNextPage: postList.isFetchingNextPage,
   });
 
@@ -77,12 +77,20 @@ export function BoardDetailContent({
         key={`board-post-list-${postListBoardId}`}
         posts={posts}
         isLoading={postList.isFetchingNextPage}
-        hasNextPage={hasNextPageForList && !isRefreshing}
+        hasNextPage={hasNextPageForList && !postList.isFetchNextPageError}
         onLoadMore={loadMore}
         ListEmptyComponent={
           <BoardPostListEmpty boardId={postListBoardId} isGuest={isGuest} />
         }
       />
+      {hasNextPageForList && postList.isFetchNextPageError && (
+        <div role="status" className="py-4 text-center text-sm text-grey-600">
+          다음 게시글을 불러오지 못했어요.
+          <button type="button" className="ml-2 font-semibold underline" onClick={loadMore}>
+            다시 시도
+          </button>
+        </div>
+      )}
     </>
   );
 }
