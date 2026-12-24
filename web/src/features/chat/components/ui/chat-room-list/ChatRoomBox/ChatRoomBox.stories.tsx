@@ -19,6 +19,7 @@ const storyQueryClient = new QueryClient({
 const meta = {
   title: "features/chat/ChatRoomBox",
   component: ChatRoomBox,
+  parameters: { nextjs: { appDirectory: true } },
   args: {
     room: personalRoom,
   },

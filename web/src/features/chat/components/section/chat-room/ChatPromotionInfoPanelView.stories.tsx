@@ -5,6 +5,7 @@ import { ChatPromotionInfoPanelView } from "./ChatPromotionInfoPanelView";
 const meta = {
   title: "features/chat/ChatPromotionInfoPanel",
   component: ChatPromotionInfoPanelView,
+  parameters: { nextjs: { appDirectory: true } },
   args: {
     href: "/board/promote/d/pk-8",
     posterUrl: "/example/poster.jpg",
