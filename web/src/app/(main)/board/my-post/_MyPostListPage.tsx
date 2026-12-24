@@ -32,7 +32,9 @@ export function MyPostListPage() {
         posts={posts}
         isLoading={infinite.isFetchingNextPage}
         hasNextPage={infinite.hasNextPage}
-        onLoadMore={loadMore}
+        pageCount={infinite.data.pages.length}
+        isLoadMoreError={infinite.isFetchNextPageError}
+        onLoadMore={infinite.isRefetching ? undefined : loadMore}
         ListEmptyComponent={<MyPostListEmpty />}
       />
   );

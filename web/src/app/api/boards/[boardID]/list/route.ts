@@ -17,8 +17,7 @@ export async function GET(
     const page = url.searchParams.get("page");
     const size = url.searchParams.get("size");
 
-    const suffix = page && Number(page) > 1 ? "/add" : "";
-    const proxyUrl = new URL(`${process.env.BASE_URL}/api/boards/${boardID}${suffix}`);
+    const proxyUrl = new URL(`${process.env.BASE_URL}/api/boards/${boardID}`);
 
     if (page) proxyUrl.searchParams.set("page", page);
 

@@ -26,7 +26,9 @@ export function HotPostList() {
       posts={posts}
       isLoading={infinite.isFetchingNextPage}
       hasNextPage={infinite.hasNextPage}
-      onLoadMore={loadMore}
+      pageCount={infinite.data.pages.length}
+      isLoadMoreError={infinite.isFetchNextPageError}
+      onLoadMore={infinite.isRefetching ? undefined : loadMore}
       ListEmptyComponent={
         <ListEmptyView message="아직 뜨는 인기글이 없어요." />
       }

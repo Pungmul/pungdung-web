@@ -42,10 +42,10 @@ export function BoardDetailContent({
   const pull = useBoardPullToRefresh(refresh, isRefreshing);
 
   const posts = postList.data.pages.flatMap((page) => page.list);
-  const hasNextPageForList = postList.hasNextPage;
+  const hasNextPageForList = postList.hasNextPage && !isRefreshing;
   const { loadMore } = useDebouncedFetchNextPage({
     fetchNextPage: postList.fetchNextPage,
-    hasNextPage: hasNextPageForList && !isRefreshing,
+    hasNextPage: hasNextPageForList,
     isFetchingNextPage: postList.isFetchingNextPage,
   });
 
@@ -77,8 +77,10 @@ export function BoardDetailContent({
         key={`board-post-list-${postListBoardId}`}
         posts={posts}
         isLoading={postList.isFetchingNextPage}
-        hasNextPage={hasNextPageForList && !isRefreshing}
-        onLoadMore={loadMore}
+        hasNextPage={hasNextPageForList}
+        pageCount={postList.data.pages.length}
+        isLoadMoreError={postList.isFetchNextPageError}
+        onLoadMore={postList.isRefetching ? undefined : loadMore}
         ListEmptyComponent={
           <BoardPostListEmpty boardId={postListBoardId} isGuest={isGuest} />
         }

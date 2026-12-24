@@ -44,11 +44,13 @@ export function SearchResultPage({
         ) : (
           <>
             <PostList
-              key="board-post-list"
+              key={`${boardID}:${keyword}`}
               posts={posts}
               isLoading={searchPostList.isFetchingNextPage || false}
-              hasNextPage={searchPostList.hasNextPage || false}
-              onLoadMore={loadMore}
+              hasNextPage={searchPostList.hasNextPage && !searchPostList.isPlaceholderData}
+              pageCount={searchPostList.data.pages.length}
+              isLoadMoreError={searchPostList.isFetchNextPageError}
+              onLoadMore={searchPostList.isRefetching ? undefined : loadMore}
               ListEmptyComponent={
                 <DefaultSearchListEmptyComponent keyword={keyword || ""} />
               }
