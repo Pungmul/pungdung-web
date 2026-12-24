@@ -49,15 +49,14 @@ export function PostWithCategoryNameList({
           />
         ))}
         {isLoading && <PostBoxSkeleton length={3} />}
-        <li>
-          <ObserveTrigger
-            trigger={onLoadMore}
-            unmountCondition={!hasNextPage}
-            triggerCondition={{
-              rootMargin: "0px 0px 60px 0px",
-            }}
-          />
-        </li>
+        {hasNextPage && !isLoading && (
+          <li>
+            <ObserveTrigger
+              trigger={onLoadMore}
+              triggerCondition={{ rootMargin: "0px 0px 60px 0px" }}
+            />
+          </li>
+        )}
       </ul>
     </div>
   );
