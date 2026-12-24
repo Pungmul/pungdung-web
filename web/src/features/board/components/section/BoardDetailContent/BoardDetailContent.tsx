@@ -80,7 +80,7 @@ export function BoardDetailContent({
         hasNextPage={hasNextPageForList}
         pageCount={postList.data.pages.length}
         isLoadMoreError={postList.isFetchNextPageError}
-        onLoadMore={loadMore}
+        onLoadMore={postList.isRefetching ? undefined : loadMore}
         ListEmptyComponent={
           <BoardPostListEmpty boardId={postListBoardId} isGuest={isGuest} />
         }

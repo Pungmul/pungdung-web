@@ -6,7 +6,7 @@ import ObserveTrigger from "@/shared/components/ObserveTrigger";
 
 interface PostListLoadMoreProps {
   isError: boolean;
-  onLoadMore: () => void;
+  onLoadMore: (() => void) | undefined;
 }
 
 const triggerCondition = { rootMargin: "0px 0px 60px 0px" };
@@ -23,12 +23,19 @@ export function PostListLoadMore({ isError, onLoadMore }: PostListLoadMoreProps)
     return (
       <li className="py-4 text-center text-sm text-grey-600">
         <span role="status">다음 게시글을 불러오지 못했어요.</span>
-        <button type="button" className="ml-2 font-semibold underline" onClick={onLoadMore}>
+        <button
+          type="button"
+          className="ml-2 font-semibold underline disabled:opacity-50"
+          disabled={!onLoadMore}
+          onClick={onLoadMore}
+        >
           다시 시도
         </button>
       </li>
     );
   }
+
+  if (!onLoadMore) return null;
 
   return (
     <li>

@@ -53,9 +53,14 @@ it.each([
     list: Array.from({ length: 10 }, (_, postId) => ({ postId })),
   };
   client.setQueryData([...options.queryKey], { pages: [first], pageParams: [1] });
+  let finishRefresh!: () => void;
+  const refreshing = new Promise<void>(resolve => { finishRefresh = resolve; });
   let retry = false;
   load.mockImplementation(async (page: number) => {
-    if (page === 1) return { ...first, list: first.list.slice(1) };
+    if (page === 1) {
+      await refreshing;
+      return { ...first, list: first.list.slice(1) };
+    }
     await new Promise(resolve => setTimeout(resolve, 20));
     if (!retry) throw new Error("502");
     return { ...first, pageNum: 2, list: [{ postId: 11 }], hasNextPage: false };
@@ -73,7 +78,15 @@ it.each([
   try {
     await screen.findByRole("button", { name: "다시 시도" });
     expect(load.mock.calls.map(([page]) => page)).toEqual([2]);
-    await act(async () => { await client.refetchQueries({ queryKey: options.queryKey }); });
+    const refetch = client.refetchQueries({ queryKey: options.queryKey });
+    const button = screen.getByRole("button", { name: "다시 시도" });
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(true));
+    fireEvent.click(button);
+    expect(load.mock.calls.map(([page]) => page)).toEqual([2, 1]);
+    await act(async () => {
+      finishRefresh();
+      await refetch;
+    });
     await waitFor(() => expect(screen.getAllByText("글")).toHaveLength(9));
     expect(load.mock.calls.map(([page]) => page)).toEqual([2, 1]);
     retry = true;

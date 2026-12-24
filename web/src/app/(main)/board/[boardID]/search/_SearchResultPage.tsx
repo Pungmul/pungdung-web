@@ -50,7 +50,7 @@ export function SearchResultPage({
               hasNextPage={searchPostList.hasNextPage && !searchPostList.isPlaceholderData}
               pageCount={searchPostList.data.pages.length}
               isLoadMoreError={searchPostList.isFetchNextPageError}
-              onLoadMore={loadMore}
+              onLoadMore={searchPostList.isRefetching ? undefined : loadMore}
               ListEmptyComponent={
                 <DefaultSearchListEmptyComponent keyword={keyword || ""} />
               }

@@ -15,7 +15,7 @@ interface PostListProps {
   hasNextPage: boolean;
   pageCount: number;
   isLoadMoreError: boolean;
-  onLoadMore: () => void;
+  onLoadMore: (() => void) | undefined;
   ListEmptyComponent?: ReactNode;
 }
 
