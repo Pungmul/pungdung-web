@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 
 import { ListEmptyView } from "@/shared/components";
-import ObserveTrigger from "@/shared/components/ObserveTrigger";
 
+import { PostListLoadMore } from "./PostListLoadMore";
 import type { PostSummary } from "../../types";
 import { PostBox } from "../ui/PostBox";
 import { PostBoxSkeleton } from "../ui/PostBoxSkeleton";
@@ -13,6 +13,8 @@ interface PostListProps {
   posts: PostSummary[];
   isLoading: boolean;
   hasNextPage: boolean;
+  pageCount: number;
+  isLoadMoreError: boolean;
   onLoadMore: () => void;
   ListEmptyComponent?: ReactNode;
 }
@@ -25,6 +27,8 @@ export function PostList({
   posts,
   isLoading,
   hasNextPage,
+  pageCount,
+  isLoadMoreError,
   onLoadMore,
   ListEmptyComponent = defaultListEmpty,
 }: PostListProps) {
@@ -51,12 +55,11 @@ export function PostList({
         ))}
         {isLoading && <PostBoxSkeleton length={3} />}
         {hasNextPage && !isLoading && (
-          <li>
-            <ObserveTrigger
-              trigger={onLoadMore}
-              triggerCondition={{ rootMargin: "0px 0px 60px 0px" }}
-            />
-          </li>
+          <PostListLoadMore
+            key={pageCount}
+            isError={isLoadMoreError}
+            onLoadMore={onLoadMore}
+          />
         )}
       </ul>
     </div>

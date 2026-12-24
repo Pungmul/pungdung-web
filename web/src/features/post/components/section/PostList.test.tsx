@@ -26,7 +26,7 @@ it.each([PostList, PostWithCategoryNameList])("%s는 로딩 중과 마지막 페
     likedNum: 0, commentNum: 0, timeSincePosted: 0, timeSincePostedText: "",
     author: "", categoryName: "",
   }];
-  const props = { posts, onLoadMore: vi.fn(), isLoading: false, hasNextPage: true };
+  const props = { posts, onLoadMore: vi.fn(), isLoading: false, hasNextPage: true, pageCount: 1, isLoadMoreError: false };
   const { rerender } = render(<List {...props} />);
   expect(observe).toHaveBeenCalledTimes(1);
 

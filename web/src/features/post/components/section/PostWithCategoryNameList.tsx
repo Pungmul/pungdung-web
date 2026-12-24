@@ -2,8 +2,8 @@
 import type { ReactNode } from "react";
 
 import { ListEmptyView } from "@/shared/components";
-import ObserveTrigger from "@/shared/components/ObserveTrigger";
 
+import { PostListLoadMore } from "./PostListLoadMore";
 import type { PostSummaryWithCategory } from "../../types";
 import { PostBoxSkeleton } from "../ui/PostBoxSkeleton";
 import { PostBoxWithCategory } from "../ui/PostBoxWithCategory";
@@ -12,6 +12,8 @@ interface PostWithCategoryNameListProps {
   posts: PostSummaryWithCategory[];
   isLoading: boolean;
   hasNextPage: boolean;
+  pageCount: number;
+  isLoadMoreError: boolean;
   onLoadMore: () => void;
   ListEmptyComponent?: ReactNode;
 }
@@ -24,6 +26,8 @@ export function PostWithCategoryNameList({
   posts,
   isLoading,
   hasNextPage,
+  pageCount,
+  isLoadMoreError,
   onLoadMore,
   ListEmptyComponent = defaultListEmpty,
 }: PostWithCategoryNameListProps) {
@@ -50,12 +54,11 @@ export function PostWithCategoryNameList({
         ))}
         {isLoading && <PostBoxSkeleton length={3} />}
         {hasNextPage && !isLoading && (
-          <li>
-            <ObserveTrigger
-              trigger={onLoadMore}
-              triggerCondition={{ rootMargin: "0px 0px 60px 0px" }}
-            />
-          </li>
+          <PostListLoadMore
+            key={pageCount}
+            isError={isLoadMoreError}
+            onLoadMore={onLoadMore}
+          />
         )}
       </ul>
     </div>
