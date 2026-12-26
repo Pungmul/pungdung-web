@@ -15,6 +15,7 @@ export const postQueries = {
     boardId !== undefined && boardId !== null
       ? ([...postQueries.lists(), boardId] as const)
       : postQueries.lists(),
+  interactionKey: (postId: number) => [...postQueries.all(), "interaction", postId] as const,
   details: () => [...postQueries.all(), "detail"] as const,
   detailKey: (postId?: number | null) =>
     postId !== undefined && postId !== null

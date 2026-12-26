@@ -21,8 +21,9 @@ const withoutAuthCookies = (cookieHeader: string | null): string | null => {
   return remainingCookies || null;
 };
 
-const nextAsGuest = (ctx: MiddlewareContext) => {
+const nextAsGuest = (ctx: MiddlewareContext, login?: URL) => {
   const headers = new Headers(ctx.req.headers);
+  if (login) headers.set("x-post-login-query", login.search);
   const cookieHeader = withoutAuthCookies(headers.get("cookie"));
   if (cookieHeader) {
     headers.set("cookie", cookieHeader);
@@ -79,7 +80,7 @@ export const protectedRoutesHandler: MiddlewareHandler = async (ctx) => {
 
     if (policy !== "member-only") {
       clearAuthCookies(ctx);
-      return nextAsGuest(ctx);
+      return nextAsGuest(ctx, policy === "post-detail" ? loginUrl("auth_required") : undefined);
     }
 
     clearAuthCookies(ctx);
@@ -97,8 +98,8 @@ export const protectedRoutesHandler: MiddlewareHandler = async (ctx) => {
       ctx.req.nextUrl.search
     );
 
-    if (policy === "public") {
-      return nextAsGuest(ctx);
+    if (policy === "public" || policy === "post-detail") {
+      return nextAsGuest(ctx, policy === "post-detail" ? loginUrl("session_expired") : undefined);
     }
     return NextResponse.redirect(loginUrl("session_expired"));
   }

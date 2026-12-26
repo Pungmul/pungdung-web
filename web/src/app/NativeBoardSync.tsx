@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 import { matchQuery, type Query, type QueryKey } from "@tanstack/react-query";
 
@@ -35,6 +36,7 @@ function affectedKeys(changes: BoardChange[] | null): QueryKey[] {
 }
 
 export function NativeBoardSync() {
+  const router = useRouter();
   useEffect(() => {
     if (getRuntimeEnvironment() !== "webview") return;
     const client = getQueryClient();
@@ -57,6 +59,12 @@ export function NativeBoardSync() {
       try {
         const changes = legacy || recheck ? null : await readNativeBoardChanges(activation, from);
         if (disposed || activation !== window.__pungdungActivation) return;
+        const detail = /^\/board\/d\/(\d+)$/.exec(window.location.pathname);
+        if (detail && (!changes || changes.some(({ postId, kind }) =>
+          postId === Number(detail[1]) && (kind === "updated" || kind === "deleted")
+        ))) {
+          router.refresh();
+        }
         const keys = affectedKeys(changes);
         const filters = {
           predicate: (query: Query) =>
@@ -97,7 +105,7 @@ export function NativeBoardSync() {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("online", reconnect);
     };
-  }, []);
+  }, [router]);
 
   return null;
 }

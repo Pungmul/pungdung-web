@@ -3,8 +3,6 @@
 import React, { memo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 
-import { useQuery } from "@tanstack/react-query";
-
 import { EllipsisVerticalIcon } from "@heroicons/react/24/outline";
 
 import { useLoginRequiredConfirmAction } from "@/features/auth";
@@ -17,12 +15,14 @@ import { alertStore } from "@/shared/store";
 
 import { useDeletePostAction } from "../../hooks/actions";
 import { useReportPost } from "../../hooks/state";
-import { postQueries } from "../../queries";
+import type { PostBody } from "../../types/post-article-detail.types";
 
 function PostMenuImpl({
+  post,
   isWriter,
   isGuest = false,
 }: {
+  post: Pick<PostBody, "title" | "author">;
   isWriter: boolean;
   isGuest?: boolean;
 }) {
@@ -40,10 +40,6 @@ function PostMenuImpl({
     onOutsideClick: () => setOpen(false),
   });
 
-  // 신고 모달: 제목·작성자는 상세 쿼리 데이터로 채운다
-  const { data: postDetail } = useQuery(
-    postQueries.detail(postIdParam ? Number(postIdParam) : null)
-  );
   const { openModalToReport } = useReportPost();
   const { requestLogin } = useLoginRequiredConfirmAction();
 
@@ -58,12 +54,12 @@ function PostMenuImpl({
       return;
     }
 
-    if (!postDetail || !postIdParam) return;
+    if (!postIdParam) return;
 
     openModalToReport({
       postId: Number(postIdParam),
-      title: postDetail.title,
-      author: postDetail.author,
+      title: post.title,
+      author: post.author,
     });
     setOpen(false);
   };

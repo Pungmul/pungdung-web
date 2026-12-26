@@ -1,4 +1,7 @@
+import { HandThumbUpIcon } from "@heroicons/react/24/outline";
+
 import { SkeletonView } from "@/shared/components";
+import { CommentOutline, EyeIcon } from "@/shared/components/Icons";
 
 export function PostContentSkeleton() {
   return (
@@ -14,11 +17,9 @@ export function PostContentSkeleton() {
                 style={{ height: 24, width: 48, borderRadius: 4 }}
               />
             </div>
-            <div className="flex items-center flex-row gap-1">
-              <div className="w-4 h-4 bg-grey-300" />
-              <SkeletonView
-                style={{ height: 16, width: 36, borderRadius: 4 }}
-              />
+            <div className="flex items-center text-[13px]" aria-hidden>
+              <EyeIcon className="size-6 p-1 text-grey-500" />
+              <PostCountSkeleton />
             </div>
           </div>
         </div>
@@ -31,16 +32,26 @@ export function PostContentSkeleton() {
           />
           <SkeletonView style={{ height: 20, width: "40%", borderRadius: 4 }} />
         </div>
-        <div className="flex flex-row gap-4">
-          <div className="flex items-center flex-row gap-1">
-            <div className="w-6 h-6 bg-red-200" />
-            <SkeletonView style={{ height: 24, width: 48, borderRadius: 4 }} />
-          </div>
-          <div className="flex items-center flex-row gap-1">
-            <div className="w-6 h-6 bg-grey-200" />
-            <SkeletonView style={{ height: 24, width: 48, borderRadius: 4 }} />
-          </div>
-        </div>
+        <PostActionSkeleton />
+      </div>
+    </div>
+  );
+}
+
+export function PostCountSkeleton() {
+  return <SkeletonView className="h-5 w-[3ch] rounded-sm" />;
+}
+
+export function PostActionSkeleton() {
+  return (
+    <div className="flex items-center gap-2" aria-hidden>
+      <div className="flex items-center text-[13px]">
+        <HandThumbUpIcon className="size-7 p-1 text-[#FF7B7B]" />
+        <PostCountSkeleton />
+      </div>
+      <div className="flex items-center">
+        <CommentOutline className="size-7 p-1 text-grey-400" />
+        <PostCountSkeleton />
       </div>
     </div>
   );

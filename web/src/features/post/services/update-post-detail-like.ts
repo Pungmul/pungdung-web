@@ -1,9 +1,9 @@
-import type { PostArticleDetail, PostLikeSnapshot } from "../types";
+import type { PostLikeSnapshot } from "../types";
 
-export function updatePostDetailLike(
-  oldData: PostArticleDetail | null | undefined,
+export function updatePostDetailLike<T extends { isLiked: boolean; likedNum: number }>(
+  oldData: T | null | undefined,
   data: PostLikeSnapshot
-): PostArticleDetail | null | undefined {
+): T | null | undefined {
   if (!oldData) {
     return oldData;
   }
