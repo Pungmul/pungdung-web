@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import type { CreateSocketConnectConfig } from "./useInitSocketConnect";
 import type { SocketConfig } from "../../protocol";
@@ -32,6 +32,10 @@ export function useSocketForegroundReconnect(
   options: UseSocketForegroundReconnectOptions = {}
 ) {
   const socket = useSocketManager();
+  const sessionRef = useRef<ReturnType<typeof createSocketReconnectSession> | null>(
+    null
+  );
+  const enabled = Boolean(accessToken || options.resolveConnectConfig);
   const stateCheckThrottleMs =
     options.stateCheckThrottleMs ?? DEFAULT_STATE_CHECK_THROTTLE_MS;
   const recoveryActionCooldownMs =
@@ -76,18 +80,7 @@ export function useSocketForegroundReconnect(
       session.runStateCheck
     );
 
-    const visibilityTracker = createForegroundVisibilityTracker(
-      DEFAULT_FOREGROUND_DEBOUNCE_MS,
-      (trigger) => {
-        if (trigger === "visibilitychange" && document.hidden) {
-          return;
-        }
-        session.runStateCheck({
-          trigger: "foreground",
-          force: true,
-        });
-      }
-    );
+    sessionRef.current = session;
 
     const handleOnline = () => {
       session.runStateCheck({ trigger: "online", force: true });
@@ -109,7 +102,7 @@ export function useSocketForegroundReconnect(
     return () => {
       session.dispose();
       transportFailureHandler.dispose();
-      visibilityTracker.dispose();
+      sessionRef.current = null;
       socket.setTransportFailureHandler(null);
       window.removeEventListener("online", handleOnline);
       disposeWatch();
@@ -124,4 +117,18 @@ export function useSocketForegroundReconnect(
     socket,
     stateCheckThrottleMs,
   ]);
+
+  // 복귀 중 토큰 갱신으로 세션이 교체되어도 같은 복귀를 다시 처리하지 않는다.
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    const tracker = createForegroundVisibilityTracker(
+      DEFAULT_FOREGROUND_DEBOUNCE_MS,
+      () => {
+        sessionRef.current?.runStateCheck({ trigger: "foreground", force: true });
+      }
+    );
+    return tracker.dispose;
+  }, [enabled, socket]);
 }

@@ -34,5 +34,5 @@ React 컴포넌트에서 `SocketManager`를 구독·제어하는 hooks입니다.
 ### `useSocketForegroundReconnect`
 
 - `foreground-visibility-tracker`, `socket-connection-watch`, recovery runner 조합
-- 백그라운드 장시간 체류·probe 실패·heartbeat lost 시 `checkConnectionState` 트리거
+- 복귀마다 한 번 연결 검사. 복귀 중 토큰이 갱신돼도 중복 검사하지 않음
 - transport failure debounce·recovery cooldown 적용
