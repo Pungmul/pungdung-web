@@ -25,9 +25,6 @@ vi.mock("@/features/board", async () => ({
 vi.mock("@/features/board/hooks/actions/useRefreshBoardPosts", () => ({
   useRefreshBoardPosts: () => ({ isRefreshing: false }),
 }));
-vi.mock("@/features/board/hooks/state/useBoardPullToRefresh", () => ({
-  useBoardPullToRefresh: () => ({ distance: 0, progress: 0 }),
-}));
 vi.mock("@/features/auth", () => ({}));
 vi.mock("@/features/post", async () => ({
   ...await import("@/features/post/components/section/PostList"),
