@@ -6,12 +6,13 @@ import { SocketSubscriptionNotice } from "./SocketSubscriptionNotice";
 const socket = vi.hoisted(() => ({
   phase: "connected",
   topics: new Map<string, string>(),
+  resyncTopics: vi.fn().mockResolvedValue(undefined),
   retryConnection: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@pungdung/worker-socket-bridge/react", () => ({
   useSocketManager: () => socket,
-  useSocketConnectionState: () => socket,
+  useSocketConnectionState: () => ({ phase: socket.phase, isConnected: socket.phase === "connected" }),
   useSocketTopicsReady: (topics: string[]) => ({
     statuses: topics.map((topic) => ({ status: socket.topics.get(topic) ?? "idle" })),
   }),
@@ -22,6 +23,7 @@ describe("SocketSubscriptionNotice", () => {
     socket.phase = "connected";
     socket.topics.clear();
     socket.retryConnection.mockClear();
+    socket.resyncTopics.mockClear();
   });
   afterEach(cleanup);
 
@@ -34,7 +36,8 @@ describe("SocketSubscriptionNotice", () => {
     rerender(list());
     expect(screen.getByRole("status").textContent).toContain("채팅 목록");
     fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
-    expect(socket.retryConnection).toHaveBeenCalledOnce();
+    expect(socket.resyncTopics).toHaveBeenCalledExactlyOnceWith([notification]);
+    expect(socket.retryConnection).not.toHaveBeenCalled();
     socket.topics.set(notification, "subscribed");
     rerender(list());
     expect(screen.queryByRole("status")).toBeNull();
@@ -60,5 +63,8 @@ describe("SocketSubscriptionNotice", () => {
     socket.phase = "failed";
     render(<SocketSubscriptionNotice label="채팅방" topics={["/sub/chat/message/1"]} />);
     expect(screen.getByRole("status").textContent).toContain("채팅방");
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(socket.retryConnection).toHaveBeenCalledOnce();
+    expect(socket.resyncTopics).not.toHaveBeenCalled();
   });
 });

@@ -18,17 +18,24 @@ export function useReportSocketRecoveryFailure() {
 
   useEffect(() => {
     let reported = false;
+    const reportedTopics = new Set<string>();
 
     const reportFailure = () => {
       const { connection, topicReadiness } = socket.getSnapshot();
       const { phase, error, recoveryFailure } = connection;
-      const subscriptionFailed = error === "socket-subscription-recovery-failed";
-      if (phase !== "failed" || (!subscriptionFailed && error !== "worker-recovery-timeout")) {
-        reported = false;
-        return;
+      for (const topic of reportedTopics) {
+        const status = topicReadiness.get(topic)?.status;
+        if (!status || status === "subscribed") reportedTopics.delete(topic);
       }
-      if (reported) return;
-      reported = true;
+      const failedTopics = Array.from(topicReadiness).filter(([topic, entry]) =>
+        connection.isConnected && entry.status === "error" && !reportedTopics.has(topic)
+      );
+      const subscriptionFailed = error === "socket-subscription-recovery-failed" || failedTopics.length > 0;
+      const connectionFailed = phase === "failed" && (subscriptionFailed || error === "worker-recovery-timeout");
+      if (!connectionFailed) reported = false;
+      if (!failedTopics.length && (!connectionFailed || reported)) return;
+      reported = connectionFailed;
+      failedTopics.forEach(([topic]) => reportedTopics.add(topic));
 
       const component = subscriptionFailed ? "subscription-recovery" : "worker-recovery";
       Sentry.withScope((scope) => {
@@ -38,7 +45,11 @@ export function useReportSocketRecoveryFailure() {
         scope.setTag("component", component);
         scope.setTag("socket_runtime_current", socket.getRuntimeMode() ?? "unknown");
         scope.setFingerprint(["socket", `${component}-failed`]);
-        if (recoveryFailure) {
+        if (failedTopics.length) {
+          const timeout = failedTopics.some(([, entry]) => /timed out|timeout/i.test(entry.error ?? ""));
+          scope.setTag("recovery_stage", "subscribe");
+          scope.setTag("recovery_cause", timeout ? "timeout" : "rejected");
+        } else if (recoveryFailure) {
           scope.setTag("recovery_stage", recoveryFailure.stage);
           scope.setTag("recovery_cause", recoveryFailure.cause);
         }

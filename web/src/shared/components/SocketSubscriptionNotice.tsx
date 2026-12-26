@@ -12,7 +12,7 @@ export function SocketSubscriptionNotice({
   floating?: boolean;
 }) {
   const socket = useSocketManager();
-  const { phase } = useSocketConnectionState();
+  const { phase, isConnected } = useSocketConnectionState();
   const { statuses } = useSocketTopicsReady(topics);
   const failed = statuses.some(({ status }) =>
     status === "error" || (phase === "failed" && status !== "subscribed")
@@ -30,7 +30,10 @@ export function SocketSubscriptionNotice({
       <button
         type="button"
         className="font-medium underline"
-        onClick={() => void socket.retryConnection().catch(() => {})}
+        onClick={() => {
+          const retry = isConnected ? socket.resyncTopics(topics) : socket.retryConnection();
+          void retry.catch(() => {});
+        }}
       >
         다시 시도
       </button>

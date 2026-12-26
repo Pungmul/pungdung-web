@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   state: { phase: "connecting", error: undefined as string | undefined },
-  topicReadiness: new Map<string, { status: string }>(),
+  topicReadiness: new Map<string, { status: string; error?: string }>(),
   listeners: new Set<() => void>(),
   captureException: vi.fn(),
   setTag: vi.fn(),
@@ -62,6 +62,26 @@ describe("useReportSocketRecoveryFailure", () => {
       ],
     }));
     expect(JSON.stringify(mocks.setExtras.mock.calls)).not.toContain("private-");
+    unmount();
+  });
+
+  it("연결된 토픽의 연속 실패는 한 번 기록하고 성공 뒤 다시 기록한다", () => {
+    Object.assign(mocks.state, { phase: "connected", isConnected: true });
+    const { unmount } = renderHook(useReportSocketRecoveryFailure);
+    const notify = (status: string) => {
+      mocks.topicReadiness.set("/sub/chat/message/private-room", { status, error: "private timed out" });
+      mocks.listeners.forEach((listener) => listener());
+    };
+    notify("error");
+    notify("pending");
+    notify("error");
+    expect(mocks.captureException).toHaveBeenCalledOnce();
+    expect(mocks.setTag).toHaveBeenCalledWith("recovery_stage", "subscribe");
+    expect(mocks.setTag).toHaveBeenCalledWith("recovery_cause", "timeout");
+    expect(JSON.stringify(mocks.setExtras.mock.calls)).not.toContain("private");
+    notify("subscribed");
+    notify("error");
+    expect(mocks.captureException).toHaveBeenCalledTimes(2);
     unmount();
   });
 
