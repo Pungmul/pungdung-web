@@ -12,8 +12,10 @@ export const useWholeLightningSocket = () => {
     syncParticipationStatus,
   });
 
+  const topic = "/sub/lightning-meeting/search";
   useSocketSubscription({
-    topic: "/sub/lightning-meeting/search",
+    topic,
     onMessage: onSnapshotMessage,
   });
+  return topic;
 };

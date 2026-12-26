@@ -18,17 +18,11 @@ import {
   reportAppError,
 } from "@/core/config/report-app-error";
 import { createAuthenticatedSocketConfig } from "@/core/config/socket";
-import {
-  nextSocketRecoveryToastState,
-  SOCKET_RECOVERY_FAILURE_TOAST,
-} from "@/core/config/socket/socket-recovery-toast";
 import { useReportSocketRecoveryFailure } from "@/core/config/socket/useReportSocketRecoveryFailure";
 import { recordChatRecoveryEvent } from "@/core/dev/chat-recovery-test/chat-recovery-trace";
 
 import { activateChatCache, cancelChatCacheWrites, chatQueries, chatSendQueue } from "@/features/chat";
 import { lightningQueries } from "@/features/lightning";
-
-import { Toast } from "@/shared/store";
 
 import { ChatRecoveryTestDriver } from "./_ChatRecoveryTestDriver";
 import { SocketTestToggle } from "./_SocketTestToggle";
@@ -99,30 +93,8 @@ function AuthenticatedSocketLifecycle({
   useReportSocketBrokerError();
   useReportSocketRecoveryFailure();
   useRefreshAfterWorkerFailure();
-  useSocketRecoveryFailureToast();
 
   return null;
-}
-
-function useSocketRecoveryFailureToast() {
-  const { phase, error } = useSocketConnectionState();
-  const shownRef = useRef(false);
-
-  useEffect(() => {
-    const next = nextSocketRecoveryToastState({
-      phase,
-      error,
-      alreadyShown: shownRef.current,
-    });
-    shownRef.current = next.alreadyShown;
-    if (!next.show) {
-      return;
-    }
-    Toast.show({
-      type: "error",
-      message: SOCKET_RECOVERY_FAILURE_TOAST,
-    });
-  }, [error, phase]);
 }
 
 function useRefreshAfterWorkerFailure() {

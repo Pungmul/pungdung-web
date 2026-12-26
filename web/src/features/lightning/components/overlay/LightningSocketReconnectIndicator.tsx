@@ -2,17 +2,17 @@
 
 import { useIsFetching } from "@tanstack/react-query";
 
-import { useSocketConnectionState, useSocketManager } from "@pungdung/worker-socket-bridge/react";
+import { useSocketConnectionState } from "@pungdung/worker-socket-bridge/react";
 
 import { Spinner } from "@/shared";
+import { SocketSubscriptionNotice } from "@/shared/components/SocketSubscriptionNotice";
 
 import { lightningQueries } from "../../queries";
 
 /** Figma `2373:4106` LightningSocketReconnectOverlay — fixed tint, not theme tokens */
 const RECONNECT_OVERLAY_BG = "rgba(35, 36, 36, 0.35)";
 
-export function LightningSocketReconnectIndicator() {
-  const socket = useSocketManager();
+export function LightningSocketReconnectIndicator({ topics }: { topics: readonly string[] }) {
   const { phase, isConnected } = useSocketConnectionState();
   const hasConnectionFailed = phase === "failed";
   const isLightningDataFetching =
@@ -25,19 +25,8 @@ export function LightningSocketReconnectIndicator() {
     phase === "reconnecting" ||
     (!isConnected && phase !== "idle");
 
-  if (hasConnectionFailed) {
-    return (
-      <div role="status" className="absolute top-4 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2 rounded-full bg-background px-4 py-2 text-sm shadow-up-sm">
-        연결에 실패했어요.
-        <button type="button" onClick={() => void socket.retryConnection().catch(console.error)}>
-          다시 시도
-        </button>
-      </div>
-    );
-  }
-
-  if (!isSocketRecovering && !isLightningDataFetching) {
-    return null;
+  if (hasConnectionFailed || (!isSocketRecovering && !isLightningDataFetching)) {
+    return <SocketSubscriptionNotice label="번개 목록" topics={topics} floating />;
   }
 
   return (

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { getChoseong } from "es-hangul";
 
 import { SearchInput } from "@/shared/components";
+import { SocketSubscriptionNotice } from "@/shared/components/SocketSubscriptionNotice";
 
 import ChatRoomPanelHeader from "./ChatRoomPanelHeader";
 import ChatRoomPanelList from "./ChatRoomPanelList";
@@ -13,9 +14,11 @@ import {
   ChatRoomPanelSkeleton,
 } from "./ChatRoomPanelSkeleton";
 import { useChatRoomListIndexedDB } from "../../../../hooks/state";
+import { useRoomListTopic } from "../../../../socket/useRoomListSocket";
 import { useSelectFriendModal } from "../../../../store/select-friend-modal.context";
 
 export default function ChatRoomPanelContent() {
+  const topic = useRoomListTopic();
   const { rooms: chatRooms, isLoading } = useChatRoomListIndexedDB();
   const { openModalToSelectFriend } = useSelectFriendModal();
 
@@ -39,6 +42,7 @@ export default function ChatRoomPanelContent() {
         onStartSearch={() => setIsSearching(true)}
         onClickAddChat={openModalToSelectFriend}
       />
+      {topic && <SocketSubscriptionNotice label="채팅 목록" topics={[topic]} />}
       {isSearching && (
         <div className="w-full p-2 bg-background">
           <SearchInput
