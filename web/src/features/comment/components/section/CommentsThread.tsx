@@ -9,6 +9,7 @@ import { Reply } from "./Reply";
 import type { useCommentsListComposerState } from "../../hooks/state/useCommentsListComposerState";
 import { buildCommentTree } from "../../lib";
 import type { Comment as CommentType } from "../../types";
+import { ReportCommentModal } from "../overlay/ReportCommentModal";
 
 type CommentsListComposerState = ReturnType<typeof useCommentsListComposerState>;
 
@@ -52,6 +53,7 @@ export function CommentsThread({
           </div>
         </div>
       ))}
+      <ReportCommentModal />
       {/* replyTarget 있을 경우 댓글 입력 필드 위에 공간 추가 */}
       {replyTarget && <Space h={32} />}
     </div>

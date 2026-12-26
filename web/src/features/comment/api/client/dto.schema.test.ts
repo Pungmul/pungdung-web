@@ -22,6 +22,7 @@ describe("comment dto.schema", () => {
         likedNum: 0,
         isLiked: true,
         isMine: true,
+        isPostAuthor: false,
         userName: "작성자",
         createdAt: "2026-01-01",
       },
@@ -36,6 +37,7 @@ describe("comment dto.schema", () => {
         likedNum: null,
         isLiked: false,
         isMine: false,
+        isPostAuthor: false,
         userName: "답글 작성자",
         createdAt: "2026-01-02",
       },
@@ -58,6 +60,7 @@ describe("comment dto.schema", () => {
         likedNum: null,
         isLiked: false,
         isMine: false,
+        isPostAuthor: false,
         createdAt: "07/21 14:09",
       },
     ]);

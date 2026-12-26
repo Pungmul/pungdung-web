@@ -4,7 +4,6 @@ import { CommentComposer } from "./CommentComposer";
 import { CommentsThread } from "./CommentsThread";
 import { useCommentsListComposerState } from "../../hooks/state";
 import type { Comment as CommentType } from "../../types";
-import { ReportCommentModal } from "../overlay/ReportCommentModal";
 
 interface CommentsListProps {
   comments: CommentType[];
@@ -34,7 +33,6 @@ export const CommentsList: React.FC<CommentsListProps> = ({
           {...composerState}
         />
       </div>
-      <ReportCommentModal />
     </>
   );
 };

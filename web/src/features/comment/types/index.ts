@@ -11,6 +11,7 @@ export interface Comment {
   likedNum: number;
   isLiked: boolean;
   isMine: boolean;
+  isPostAuthor: boolean;
   userName: string;
   profile: ImageObject;
   createdAt: string;

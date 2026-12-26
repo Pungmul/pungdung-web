@@ -7,6 +7,7 @@ import {
   useCommentReplyPrompt,
 } from "../../hooks/actions";
 import type { Comment as CommentType } from "../../types";
+import { CommentAuthor } from "../ui/CommentAuthor";
 import { CommentLikeButton } from "../ui/CommentLikeButton";
 
 const Comment = ({
@@ -45,12 +46,8 @@ const Comment = ({
       }
     >
       <div className="flex flex-row justify-between items-center">
-        <div className="flex flex-row gap-2 items-center text-[12px] md:text-[13px]">
-          <div className="text-grey-800 truncate">
-            {comment.userName}
-          </div>
-        </div>
-        <div className="flex flex-row items-center">
+        <CommentAuthor comment={comment} />
+        <div className="flex shrink-0 flex-row items-center">
           <CommentLikeButton
             likedNum={comment.likedNum}
             isLiked={comment.isLiked}
