@@ -2,11 +2,8 @@
 
 import { useRef } from "react";
 
-import { useQuery } from "@tanstack/react-query";
-
 import {
   CommentComposer,
-  commentQueries,
   CommentsList,
   CommentsThread,
   GuestCommentCta,
@@ -14,11 +11,13 @@ import {
 } from "@/features/comment";
 
 import { Header, LinkChipButton, ListEmptyView } from "@/shared/components";
+import { PullToRefresh } from "@/shared/components/ui/PullToRefresh";
 import { useBodyScrollLock, useViewportHeightVar } from "@/shared/hooks";
 import { cn, useView } from "@/shared/lib";
 
 import { PostLoadFailure } from "./PostLoadFailure";
 import { usePostDetailPageViewModel } from "../../../hooks/view-model";
+import { usePostComments } from "../../../hooks/view-model/usePostComments";
 import type { PostBody } from "../../../types/post-article-detail.types";
 import { ReportPostModal } from "../../overlay/ReportPostModal";
 import { PostContentSkeleton } from "../../ui/PostContentSkeleton";
@@ -53,12 +52,15 @@ export function PostDetailComponent({
   const menu = post && interaction && !isDeletedPostError
     ? <PostMenu post={post} isWriter={interaction.isWriter} isGuest={isGuest} />
     : undefined;
-  const canShowComments = Boolean(post && !isDeletedPostError);
-  const { data: comments = [], isError: isCommentListError } = useQuery({
-    ...commentQueries.list(postId),
-    enabled: canShowComments && !isGuest,
+  const commentsEnabled = Boolean(post && !isDeletedPostError && !isGuest);
+  const commentsQuery = usePostComments({
+    postId,
+    enabled: commentsEnabled,
+    isPublic: Boolean(content),
+    commentNum: interaction?.commentNum,
   });
-  const canUseComments = canShowComments && !isCommentListError && !isGuest;
+  const comments = commentsQuery.data;
+  const canUseComments = commentsEnabled && comments !== undefined;
   const guestCommentCta = post ? (
     <GuestCommentCta
       loginHref={`/login?next=${encodeURIComponent(`/board/d/${post.postId}`)}`}
@@ -100,7 +102,7 @@ export function PostDetailComponent({
           {...composerState}
         />
       ) : (
-        <CommentsList comments={comments} postId={post.postId} />
+        <CommentsList comments={comments} postId={post.postId} isPostAuthor={Boolean(interaction?.isWriter)} />
       )
     ) : null;
 
@@ -129,6 +131,15 @@ export function PostDetailComponent({
           "
         >
           <div className="flex min-h-full shrink-0 flex-col bg-grey-100">
+            {commentsEnabled && (
+              <PullToRefresh
+                scrollRoot={composerState.commentScrollRootRef}
+                onRefresh={commentsQuery.refetch}
+                disabled={commentsQuery.isFetching}
+                failed={commentsQuery.isError}
+                label="댓글 새로고침"
+              />
+            )}
             {postBody}
             {commentsSection}
           </div>
@@ -137,6 +148,7 @@ export function PostDetailComponent({
         {canUseComments && post && (
           <CommentComposer
             postId={post.postId}
+            isPostAuthor={Boolean(interaction?.isWriter)}
             variant="anchored"
             {...composerState}
           />

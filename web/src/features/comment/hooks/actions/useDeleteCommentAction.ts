@@ -2,8 +2,6 @@
 
 import { useMutation } from "@tanstack/react-query";
 
-import { postQueries } from "@/features/post";
-
 import { useRefreshBoardChange } from "@/shared/hooks/useRefreshBoardChange";
 import { Toast } from "@/shared/store";
 
@@ -22,7 +20,6 @@ export function useDeleteCommentAction() {
     onSuccess: (_data, variables) => {
       refreshBoardChange({ kind: "comment", postId: variables.postId }, [
         commentQueries.listKey(variables.postId),
-        postQueries.detailKey(variables.postId),
       ]);
       Toast.show({ message: "삭제되었습니다.", type: "success" });
     },

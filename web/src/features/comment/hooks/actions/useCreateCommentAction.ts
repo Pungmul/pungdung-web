@@ -2,8 +2,6 @@
 
 import { useMutation } from "@tanstack/react-query";
 
-import { postQueries } from "@/features/post";
-
 import { useRefreshBoardChange } from "@/shared/hooks/useRefreshBoardChange";
 import { Toast } from "@/shared/store";
 
@@ -18,7 +16,6 @@ export function useCreateCommentAction() {
     onSuccess: (_data, variables: CreateCommentParams) => {
       refreshBoardChange({ kind: "comment", postId: variables.postId }, [
         commentQueries.listKey(variables.postId),
-        postQueries.detailKey(variables.postId),
       ]);
     },
     onError: (error: Error) => {

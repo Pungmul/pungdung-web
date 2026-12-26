@@ -4,7 +4,6 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { commentQueries } from "@/features/comment";
-import { postQueries } from "@/features/post";
 import { Toast } from "@/shared/store";
 
 import * as CommentApi from "../../api/client";
@@ -33,7 +32,7 @@ describe("useDeleteCommentAction", () => {
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
 
-  it("성공하면 댓글 목록과 상세 쿼리를 무효화하고 성공 토스트를 띄운다", async () => {
+  it("성공하면 댓글 목록만 무효화하고 성공 토스트를 띄운다", async () => {
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
 
     const { result } = renderHook(() => useDeleteCommentAction(), { wrapper });
@@ -46,9 +45,7 @@ describe("useDeleteCommentAction", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: commentQueries.listKey(100),
     });
-    expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: postQueries.detailKey(100),
-    });
+    expect(invalidateSpy).toHaveBeenCalledTimes(1);
     expect(Toast.show).toHaveBeenCalledWith({
       message: "삭제되었습니다.",
       type: "success",
