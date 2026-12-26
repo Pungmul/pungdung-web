@@ -22,7 +22,6 @@ export function LocationConsentHost({ username }: { username: string | undefined
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState(false);
   const [checked, setChecked] = useState(false);
-  const [missing, setMissing] = useState(false);
 
   useLayoutEffect(() => {
     const refresh = () => refreshConsent(username);
@@ -46,7 +45,6 @@ export function LocationConsentHost({ username }: { username: string | undefined
   useEffect(() => {
     setError(false);
     setChecked(false);
-    setMissing(false);
     if (prompt && !dialog.current?.open) dialog.current?.showModal();
   }, [prompt]);
 
@@ -54,10 +52,6 @@ export function LocationConsentHost({ username }: { username: string | undefined
 
   function finish(accepted: boolean) {
     if (!prompt) return;
-    if (accepted && !prompt.sharing && !checked) {
-      setMissing(true);
-      return;
-    }
     if (accepted && (!username || (!prompt.sharing && !saveLocationConsent(username, true)))) {
       setError(true);
       return;
@@ -101,20 +95,21 @@ export function LocationConsentHost({ username }: { username: string | undefined
               type="checkbox"
               className="size-6 shrink-0 accent-primary"
               checked={checked}
-              onChange={(event) => {
-                setChecked(event.target.checked);
-                setMissing(false);
-              }}
+              onChange={(event) => setChecked(event.target.checked)}
             />
             위치기반서비스 이용약관에 동의합니다.
           </label>
-          {missing && <p role="alert" className="mt-2 text-sm text-warning">위치기반서비스 이용약관에 동의해 주세요.</p>}
         </>
       )}
       {error && <p role="alert">동의를 저장하지 못했어요. 로그인과 브라우저 저장 설정을 확인해 주세요.</p>}
       <div className="mt-9 flex gap-2 font-semibold">
         <button type="button" className="min-h-12 flex-1 rounded-lg border border-grey-400" onClick={() => finish(false)}>취소</button>
-        <button type="button" className="min-h-12 flex-1 rounded-lg bg-primary px-2 text-white" onClick={() => finish(true)}>
+        <button
+          type="button"
+          disabled={!prompt.sharing && !checked}
+          className="min-h-12 flex-1 rounded-lg bg-primary px-2 text-white disabled:cursor-not-allowed disabled:opacity-40"
+          onClick={() => finish(true)}
+        >
           {prompt.sharing ? "이번 위치 제공에 동의하고 계속하기" : "확인"}
         </button>
       </div>
