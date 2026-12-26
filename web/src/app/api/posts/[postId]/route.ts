@@ -63,8 +63,8 @@ export async function PATCH(
         { status: 400 }
       );
     }
-    const postIdNumber = parseInt(postId, 10);
-    if (Number.isNaN(postIdNumber)) {
+    const postIdNumber = Number(postId);
+    if (!Number.isSafeInteger(postIdNumber) || postIdNumber <= 0) {
       return Response.json(
         {
           code: "INVALID_REQUEST",
@@ -98,7 +98,14 @@ export async function DELETE(
   try {
     const { postId } = await params;
 
-    const proxyUrl = `${process.env.BASE_URL}/api/posts/${postId}`;
+    const postIdNumber = Number(postId);
+    if (!Number.isSafeInteger(postIdNumber) || postIdNumber <= 0) {
+      return Response.json(
+        { isSuccess: false, code: "INVALID_REQUEST", message: "잘못된 게시글 ID입니다." },
+        { status: 400 }
+      );
+    }
+    const proxyUrl = `${process.env.BASE_URL}/api/posts/${postIdNumber}`;
 
     const proxyResponse = await fetchWithRefresh(proxyUrl, {
       method: "DELETE",
