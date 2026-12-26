@@ -24,6 +24,7 @@ function createComment(overrides: Partial<Comment>): Comment {
     likedNum: 0,
     isLiked: false,
     isMine: false,
+    isPostAuthor: false,
     userName: "작성자",
     profile: profileStub,
     createdAt: "2026-01-01",

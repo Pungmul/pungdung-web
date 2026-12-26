@@ -25,6 +25,7 @@ describe("mapCommentDtoToComment", () => {
       likedNum: 2,
       isLiked: true,
       isMine: true,
+      isPostAuthor: true,
       userName: "작성자",
       profile: profileDto,
       createdAt: "2026-01-01",
@@ -40,6 +41,7 @@ describe("mapCommentDtoToComment", () => {
           likedNum: 1,
           isLiked: false,
           isMine: false,
+          isPostAuthor: false,
           userName: "답글 작성자",
           profile: profileDto,
           createdAt: "2026-01-02",
@@ -52,6 +54,8 @@ describe("mapCommentDtoToComment", () => {
     expect(comment.anonymity).toBe(false);
     expect(comment.likedNum).toBe(2);
     expect(comment.isLiked).toBe(true);
+    expect(comment.isPostAuthor).toBe(true);
+    expect(comment.replies[0]?.isPostAuthor).toBe(false);
     expect(comment.isMine).toBe(true);
     expect(comment.replies[0]?.isMine).toBe(false);
     expect(comment.replies[0]?.isLiked).toBe(false);
@@ -69,12 +73,14 @@ describe("mapCommentDtoToComment", () => {
       hide: false,
       anonymity: false,
       likedNum: null,
-      isMine: false,
+      isMine: null,
+      isPostAuthor: false,
       userName: null,
       createdAt: "2026-01-01",
       replies: [],
     });
 
+    expect(comment.isMine).toBe(false);
     expect(comment.userName).toBe("탈퇴한 회원");
     expect(comment.likedNum).toBe(0);
     expect(comment.isLiked).toBe(false);

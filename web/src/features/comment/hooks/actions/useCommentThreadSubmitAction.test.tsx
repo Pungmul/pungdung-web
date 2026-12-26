@@ -31,6 +31,7 @@ function makeComment(overrides: Partial<Comment> = {}): Comment {
     likedNum: 0,
     isLiked: false,
     isMine: false,
+    isPostAuthor: false,
     userName: "u",
     profile,
     createdAt: "",

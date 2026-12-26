@@ -1,6 +1,7 @@
 import { CommentMenu } from "./CommentMenu";
 import { useCommentLikeAcknowledgement } from "../../hooks/actions";
 import type { Reply as ReplyType } from "../../types";
+import { CommentAuthor } from "../ui/CommentAuthor";
 import { CommentLikeButton } from "../ui/CommentLikeButton";
 
 const Reply = ({ reply }: { reply: ReplyType }) => {
@@ -18,12 +19,8 @@ const Reply = ({ reply }: { reply: ReplyType }) => {
   return (
     <div className="w-full py-5 pl-8 pr-5 md:pr-6 bg-grey-100 gap-[8px] flex flex-col">
       <div className="flex flex-row justify-between items-center">
-        <div className="flex flex-row gap-2 items-center text-[12px] md:text-[13px]">
-          <div className="text-grey-800 truncate">
-            {reply.userName}
-          </div>
-        </div>
-        <div className="flex flex-row items-center">
+        <CommentAuthor comment={reply} />
+        <div className="flex shrink-0 flex-row items-center">
           <CommentLikeButton
             likedNum={reply.likedNum}
             isLiked={reply.isLiked}

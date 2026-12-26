@@ -11,9 +11,6 @@ vi.mock("../../../api/client", () => ({ fetchPostList: vi.fn() }));
 vi.mock("../../../hooks/actions/useRefreshBoardPosts", () => ({
   useRefreshBoardPosts: () => ({ isRefreshing: false }),
 }));
-vi.mock("../../../hooks/state/useBoardPullToRefresh", () => ({
-  useBoardPullToRefresh: () => ({ distance: 0, progress: 0 }),
-}));
 vi.mock("@/features/auth", () => ({}));
 vi.mock("@/features/post", async () => import("@/features/post/components/section/PostList"));
 vi.mock("@/features/post/components/ui/PostBox", () => ({

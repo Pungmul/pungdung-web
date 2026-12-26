@@ -25,6 +25,7 @@ import type { Comment } from "../../../types";
 
 export type CommentComposerProps = {
   postId: number;
+  isPostAuthor?: boolean;
   replyTarget: Comment | null;
   setReplyTarget: Dispatch<SetStateAction<Comment | null>>;
   commentAnchorElementsRef: RefObject<
@@ -40,6 +41,7 @@ export type CommentComposerProps = {
 
 export function CommentComposer({
   postId,
+  isPostAuthor,
   replyTarget,
   setReplyTarget,
   commentAnchorElementsRef,
@@ -146,6 +148,11 @@ export function CommentComposer({
         </div>
       )}
       <div className="px-3 py-3">
+        {isPostAuthor && (
+          <p className="mb-2 px-1 text-xs text-grey-500">
+            익명으로 댓글을 달아도 닉네임 옆에 (작성자)가 표시돼요.
+          </p>
+        )}
         <div className="flex flex-row h-fit items-end px-4 py-2 rounded-md bg-grey-100">
           <label
             htmlFor="anonymity"

@@ -1,23 +1,33 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 const TRIGGER_DISTANCE = 72;
 const MAX_DISTANCE = 100;
 
-export function useBoardPullToRefresh(onRefresh: () => Promise<void>, isRefreshing: boolean) {
+export function usePullToRefresh(
+  onRefresh: () => Promise<void>,
+  disabled: boolean,
+  scrollRoot?: RefObject<HTMLElement | null>
+) {
   const [distance, setDistance] = useState(0);
   const touch = useRef<{ x: number; y: number; distance: number; horizontal: boolean } | null>(null);
 
   useEffect(() => {
+    const root = scrollRoot ? scrollRoot.current : document.body;
+    if (!root) return;
     const isMobile = () => window.matchMedia("(max-width: 767px)").matches;
-    const atTop = () => Math.max(window.scrollY, document.documentElement.scrollTop, document.body.scrollTop) <= 0;
+    const atTop = () => scrollRoot
+      ? root.scrollTop <= 0
+      : Math.max(window.scrollY, document.documentElement.scrollTop, document.body.scrollTop) <= 0;
+    const cancel = () => { touch.current = null; setDistance(0); };
     const start = (event: TouchEvent) => {
-      if (!isMobile() || isRefreshing || !atTop() || event.touches.length !== 1) return;
+      if (event.touches.length !== 1) return cancel();
+      if (!isMobile() || disabled || !atTop()) return;
       const target = event.target;
       if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
-      for (let element = target instanceof HTMLElement ? target : null;
-        element && element !== document.body;
+      for (let element = target instanceof Element ? target : null;
+        element && element !== root;
         element = element.parentElement) {
         const overflow = window.getComputedStyle(element).overflowY;
         if ((overflow === "auto" || overflow === "scroll") && element.scrollTop > 0) return;
@@ -28,7 +38,8 @@ export function useBoardPullToRefresh(onRefresh: () => Promise<void>, isRefreshi
     const move = (event: TouchEvent) => {
       const current = touch.current;
       const point = event.touches[0];
-      if (!current || !point || !atTop()) return;
+      if (!current || !point) return;
+      if (event.touches.length !== 1 || !atTop()) return cancel();
       const dx = point.clientX - current.x;
       const dy = point.clientY - current.y;
       if (current.horizontal || (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy))) {
@@ -50,18 +61,17 @@ export function useBoardPullToRefresh(onRefresh: () => Promise<void>, isRefreshi
       setDistance(0);
       if (current && !current.horizontal && current.distance >= TRIGGER_DISTANCE) void onRefresh();
     };
-    const cancel = () => { touch.current = null; setDistance(0); };
-    document.body.addEventListener("touchstart", start, { passive: true });
-    document.body.addEventListener("touchmove", move, { passive: false });
-    document.body.addEventListener("touchend", end, { passive: true });
-    document.body.addEventListener("touchcancel", cancel, { passive: true });
+    root.addEventListener("touchstart", start, { passive: true });
+    root.addEventListener("touchmove", move, { passive: false });
+    root.addEventListener("touchend", end, { passive: true });
+    root.addEventListener("touchcancel", cancel, { passive: true });
     return () => {
-      document.body.removeEventListener("touchstart", start);
-      document.body.removeEventListener("touchmove", move);
-      document.body.removeEventListener("touchend", end);
-      document.body.removeEventListener("touchcancel", cancel);
+      root.removeEventListener("touchstart", start);
+      root.removeEventListener("touchmove", move);
+      root.removeEventListener("touchend", end);
+      root.removeEventListener("touchcancel", cancel);
     };
-  }, [onRefresh, isRefreshing]);
+  }, [onRefresh, disabled, scrollRoot]);
 
   return { distance, progress: Math.min(distance / TRIGGER_DISTANCE, 1), ready: distance >= TRIGGER_DISTANCE };
 }

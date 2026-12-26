@@ -27,6 +27,7 @@ const commentFixture: Comment = {
   likedNum: 0,
   isLiked: false,
   isMine: true,
+  isPostAuthor: false,
   userName: "u",
   profile,
   createdAt: "",
@@ -61,17 +62,17 @@ describe("CommentMenu", () => {
     cleanup();
   });
 
-  it("케밥을 열면 신고·삭제를 보여주고 클릭 시 각 핸들러가 호출된다", async () => {
+  it.each([null, 9])("내 댓글과 답글에는 삭제만 표시한다 (parentId: %s)", async (parentId) => {
     const user = userEvent.setup({ delay: null });
-    render(<CommentMenu comment={commentFixture} menuLabel="댓글 메뉴" />);
+    render(<CommentMenu comment={{ ...commentFixture, parentId }} menuLabel="댓글 메뉴" />);
 
     await user.click(screen.getByRole("button", { name: "댓글 메뉴" }));
 
-    await user.click(await screen.findByRole("menuitem", { name: "신고" }));
+    expect(screen.queryByRole("menuitem", { name: "신고" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "삭제" }));
 
     expect(deleteSpy).toHaveBeenCalledTimes(1);
-    expect(reportSpy).toHaveBeenCalledTimes(1);
+    expect(reportSpy).not.toHaveBeenCalled();
   });
 
   it.each([null, 10])("다른 사람의 댓글과 대댓글은 삭제 메뉴를 렌더링하지 않는다 (parentId: %s)", async (parentId) => {
@@ -80,7 +81,8 @@ describe("CommentMenu", () => {
 
     await user.click(screen.getByRole("button", { name: "댓글 메뉴" }));
 
-    expect(screen.getByRole("menuitem", { name: "신고" })).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "신고" }));
+    expect(reportSpy).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menuitem", { name: "삭제" })).not.toBeInTheDocument();
   });
 

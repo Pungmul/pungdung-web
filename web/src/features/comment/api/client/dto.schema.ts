@@ -16,28 +16,29 @@ export const commentImageObjectDtoSchema = z.object({
   createdAt: z.string(),
 });
 
-export const commentDtoSchema: z.ZodType<unknown> = z.lazy(() =>
-  z.object({
-    commentId: z.number(),
-    postId: z.number(),
-    parentId: z.number().nullable(),
-    content: z.string(),
-    deleted: z.boolean(),
-    hide: z.boolean(),
-    anonymity: z.boolean(),
-    likedNum: z.number().nullable(),
-    isLiked: z.boolean().nullable().optional(),
-    isMine: z.boolean(),
-    /**
-     * 표시용 이름. 자유 게시판에서는 게시물별 랜덤 닉네임.
-     * null은 삭제·탈퇴 등 예외 케이스. authorUsername null과는 의미가 다름.
-     */
-    userName: z.string().nullable(),
-    profile: commentImageObjectDtoSchema.nullable().optional(),
-    createdAt: z.string(),
-    replies: z.array(commentDtoSchema).nullable().optional(),
-  })
-);
+export const commentDtoSchema = z.object({
+  commentId: z.number(),
+  postId: z.number(),
+  parentId: z.number().nullable(),
+  content: z.string(),
+  deleted: z.boolean(),
+  hide: z.boolean(),
+  anonymity: z.boolean(),
+  likedNum: z.number().nullable(),
+  isLiked: z.boolean().nullable().optional(),
+  isMine: z.boolean().nullish(),
+  isPostAuthor: z.boolean(),
+  /**
+   * 표시용 이름. 자유 게시판에서는 게시물별 랜덤 닉네임.
+   * null은 삭제·탈퇴 등 예외 케이스. authorUsername null과는 의미가 다름.
+   */
+  userName: z.string().nullable(),
+  profile: commentImageObjectDtoSchema.nullable().optional(),
+  createdAt: z.string(),
+  get replies(): z.ZodOptional<z.ZodNullable<z.ZodArray<typeof commentDtoSchema>>> {
+    return z.array(commentDtoSchema).nullable().optional();
+  },
+});
 
 export const commentListResponseDtoSchema = z.array(commentDtoSchema);
 

@@ -3,7 +3,6 @@
 import { useQuery } from "@tanstack/react-query";
 
 import {
-  commentQueries,
   CommentsList,
   GuestCommentCta,
 } from "@/features/comment";
@@ -13,6 +12,7 @@ import { LinkChipButton, ListEmptyView } from "@/shared/components";
 import { PostContent } from "./PostContent";
 import { PostMenu } from "./PostMenu";
 import { isPostDeletedError } from "../../api/client";
+import { usePostComments } from "../../hooks/view-model/usePostComments";
 import { postQueries } from "../../queries";
 import { ReportPostModal } from "../overlay/ReportPostModal";
 import { PostContentSkeleton } from "../ui/PostContentSkeleton";
@@ -27,12 +27,15 @@ export function DesktopPostDetail({
   // 본문·스켈레톤·우측 메뉴 작성자 여부·댓글에 공통으로 사용
   const { data: post, isLoading, error } = useQuery(postQueries.detail(postId));
   const isDeletedPostError = isPostDeletedError(error);
-  const canShowComments = Boolean(post && !isDeletedPostError);
-  const { data: comments = [], isError: isCommentListError } = useQuery({
-    ...commentQueries.list(postId),
-    enabled: canShowComments && !isGuest,
+  const commentsEnabled = Boolean(post && !isPostDeletedError && !isGuest);
+  const commentsQuery = usePostComments({
+    postId,
+    enabled: commentsEnabled,
+    isPublic: false,
+    commentNum: post?.commentNum,
   });
-  const canUseComments = canShowComments && !isCommentListError && !isGuest;
+  const comments = commentsQuery.data;
+  const canUseComments = commentsEnabled && comments !== undefined;
 
   return (
     <div className="relative w-full h-full overflow-visible flex flex-row">
@@ -74,7 +77,7 @@ export function DesktopPostDetail({
               />
             ) : (
               canUseComments &&
-              post && <CommentsList comments={comments} postId={post.postId} />
+              post && <CommentsList comments={comments} postId={post.postId} isPostAuthor={post.isWriter} />
             )}
           </div>
         </div>

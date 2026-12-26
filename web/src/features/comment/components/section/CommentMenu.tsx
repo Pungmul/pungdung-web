@@ -71,24 +71,12 @@ export function CommentMenu({ comment, menuLabel }: CommentMenuProps) {
             <button
               type="button"
               role="menuitem"
-              className="w-12 text-right text-grey-800"
-              onClick={handleReportClick}
+              className={`w-12 text-right ${comment.isMine ? "text-red-400" : "text-grey-800"}`}
+              onClick={comment.isMine ? handleDeleteClick : handleReportClick}
             >
-              신고
+              {comment.isMine ? "삭제" : "신고"}
             </button>
           </li>
-          {comment.isMine && (
-            <li role="none">
-              <button
-                type="button"
-                role="menuitem"
-                className="w-12 text-right text-red-400"
-                onClick={handleDeleteClick}
-              >
-                삭제
-              </button>
-            </li>
-          )}
         </ul>
       )}
     </div>
