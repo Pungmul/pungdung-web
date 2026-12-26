@@ -267,21 +267,33 @@ export class SocketManager {
 
     const controller = new AbortController();
     this.recoveryController = controller;
+    let stage: "reconnect" | "subscribe" = "reconnect";
     const task = runSubscriptionRecovery({
       attempts,
       signal: controller.signal,
       attempt: () => {
+        stage = "reconnect";
         const token = ++this.recoveryToken;
         return this.connection.replaceAndConfirmSubscriptions(
           resolved,
-          () => token === this.recoveryToken
+          () => token === this.recoveryToken,
+          () => { stage = "subscribe"; }
         );
       },
     }).catch((error: unknown) => {
       if (this.recoveryController !== controller) throw error;
       this.recoveryToken += 1;
       this.bridge.rejectAll(error);
-      this.markRecoveryFailed("socket-subscription-recovery-failed");
+      this.connectionStatusStore.update({
+        phase: "failed",
+        isConnected: false,
+        error: "socket-subscription-recovery-failed",
+        recoveryFailure: {
+          stage,
+          cause: error instanceof Error && /timed out|timeout/i.test(error.message) ? "timeout" : "rejected",
+          attempts,
+        },
+      });
       throw error;
     });
 

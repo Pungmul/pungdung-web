@@ -157,3 +157,53 @@ it("새 런타임의 낮은 연결 세대는 수용하고 이전 런타임의 �
   expect(onMessage).not.toHaveBeenCalled();
   await socket.disconnect();
 });
+
+it.each(["reconnect", "subscribe"])("복구 시간 초과 단계와 시도 횟수를 기록한다 (%s)", async (stage: string) => {
+  vi.useFakeTimers();
+  let emit: ((response: ResponseEnvelope) => void) | undefined;
+  let recovering = false;
+  const socket = new SocketManager({
+    fallbackChain: ["main-thread"], idleDisconnectMs: 0,
+    wrapRuntime(runtime) {
+      runtime.dispose();
+      return {
+        mode: "main-thread",
+        dispatch({ commandId, type, data }) {
+          if (commandId) {
+            if (type === "PING") {
+              queueMicrotask(() => emit?.({
+                type: "PONG", commandId,
+                data: { isConnected: true, isStompConnected: true, isWebSocketOpen: true, webSocketReadyState: 1 },
+              }));
+            }
+            if (type === "RECONNECT") recovering = true;
+            if (type === "CONNECT" || (type === "RECONNECT" && stage === "subscribe")) {
+              queueMicrotask(() => emit?.({ type: "CONNECTED", commandId }));
+            } else if (type === "SUBSCRIBE" && !recovering) {
+              queueMicrotask(() => emit?.({ type: "SUBSCRIBED", commandId, data }));
+            } else if (type === "DISCONNECT") {
+              queueMicrotask(() => emit?.({ type: "DISCONNECTED", commandId }));
+            }
+          }
+          return { cancelled: [] };
+        },
+        setMessageHandler(handler) { emit = handler; },
+        dispose() {},
+      };
+    },
+  });
+  try {
+    const config = { url: "https://example.test/ws" };
+    await socket.connect(config);
+    await socket.subscribe("/sub/chat/message/1", () => {});
+    const failed = expect(socket.recoverConnection(config)).rejects.toThrow("timed out");
+    await vi.advanceTimersByTimeAsync(6_000);
+    await failed;
+    expect(socket.getSnapshot().connection.recoveryFailure).toEqual({
+      stage, cause: "timeout", attempts: 2,
+    });
+    await socket.disconnect();
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   state: { phase: "connecting", error: undefined as string | undefined },
+  topicReadiness: new Map<string, { status: string }>(),
   listeners: new Set<() => void>(),
   captureException: vi.fn(),
   setTag: vi.fn(),
@@ -19,7 +20,7 @@ vi.mock("@sentry/nextjs", () => ({
 vi.mock("@pungdung/worker-socket-bridge/react", () => {
   const manager = {
     getRuntimeMode: () => "dedicated",
-    getSnapshot: () => ({ connection: mocks.state }),
+    getSnapshot: () => ({ connection: mocks.state, topicReadiness: mocks.topicReadiness }),
     storeSubscribe: (listener: () => void) => {
       mocks.listeners.add(listener);
       return () => mocks.listeners.delete(listener);
@@ -34,8 +35,34 @@ describe("useReportSocketRecoveryFailure", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.listeners.clear();
-    mocks.state.phase = "connecting";
-    mocks.state.error = undefined;
+    mocks.topicReadiness.clear();
+    mocks.state = { phase: "connecting", error: undefined };
+  });
+
+  it("복구 단계와 구독 종류만 기록하고 토픽 식별자는 제외한다", () => {
+    Object.assign(mocks.state, {
+      phase: "failed",
+      error: "socket-subscription-recovery-failed",
+      recoveryFailure: { stage: "subscribe", cause: "timeout", attempts: 2 },
+    });
+    mocks.topicReadiness.set("/sub/chat/message/private-room", { status: "pending" });
+    mocks.topicReadiness.set("/sub/chat/notification/private-user", { status: "error" });
+    mocks.topicReadiness.set("/sub/lightning-meeting/search/private-school", { status: "subscribed" });
+    const { unmount } = renderHook(useReportSocketRecoveryFailure);
+    mocks.listeners.forEach((listener) => listener());
+    expect(mocks.captureException).toHaveBeenCalledOnce();
+    expect(mocks.setTag).toHaveBeenCalledWith("recovery_stage", "subscribe");
+    expect(mocks.setTag).toHaveBeenCalledWith("recovery_cause", "timeout");
+    expect(mocks.setExtras).toHaveBeenCalledWith(expect.objectContaining({
+      recovery_attempts: 2,
+      subscriptions: [
+        { kind: "message", status: "pending" },
+        { kind: "notification", status: "error" },
+        { kind: "lightning-school", status: "subscribed" },
+      ],
+    }));
+    expect(JSON.stringify(mocks.setExtras.mock.calls)).not.toContain("private-");
+    unmount();
   });
 
   it("reports each failure transition with runtime and device context", () => {

@@ -283,7 +283,8 @@ export class SocketConnectionLifecycle {
 
   async replaceAndConfirmSubscriptions(
     config: SocketConfig,
-    isCurrent: () => boolean = () => true
+    isCurrent: () => boolean = () => true,
+    onResubscribe?: () => void
   ): Promise<void> {
     this.lastConnectConfig = config;
     if (!this.runtime) {
@@ -295,6 +296,7 @@ export class SocketConnectionLifecycle {
     if (!isCurrent() || generation !== this.runtimeGeneration) {
       throw new Error("Socket runtime replaced");
     }
+    onResubscribe?.();
     await this.resyncActiveSubscriptions(generation, true);
     if (!isCurrent() || generation !== this.runtimeGeneration) {
       throw new Error("Socket runtime replaced");
