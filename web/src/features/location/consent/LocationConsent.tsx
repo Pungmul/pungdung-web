@@ -77,19 +77,21 @@ export function LocationConsentHost({ username }: { username: string | undefined
       className="text-grey-800"
     >
       {prompt.sharing ? (
-        <>
+        <div className="px-4">
           <p className="mb-4 text-sm leading-6 text-grey-600">
             이번에 현재 좌표를 풍덩 서버에 보내면 5분간 보관돼요. 그동안 내가 참여한 번개 중 성사된 모든 모임의 참가자가 서로의 위치를 확인하기 위해 내 아이디(이메일), 좌표와 기록 시각을 조회할 수 있어요. 생성이나 참여에 실패해도 전송한 위치는 최대 5분간 남아요.
           </p>
           <TermsLink />
-        </>
+        </div>
       ) : (
         <>
-          <iframe
-            title="위치기반서비스 이용약관 전문"
-            src={locationTermsUrl + "#sheet"}
-            className="mt-2 block h-[min(225px,38dvh)] w-full rounded-lg border-0 bg-[#f7f7f8]"
-          />
+          <div className="mt-2 px-4">
+            <iframe
+              title="위치기반서비스 이용약관 전문"
+              src={locationTermsUrl + "#sheet"}
+              className="block h-[min(225px,38dvh)] w-full rounded-lg border-0 bg-[#f7f7f8]"
+            />
+          </div>
           <Checkbox
             label="위치기반서비스 이용약관에 동의합니다."
             value={checked}
@@ -98,8 +100,8 @@ export function LocationConsentHost({ username }: { username: string | undefined
           />
         </>
       )}
-      {error && <p role="alert">동의를 저장하지 못했어요. 로그인과 브라우저 저장 설정을 확인해 주세요.</p>}
-      <div className="mt-4 flex gap-2 font-semibold">
+      {error && <p role="alert" className="px-4">동의를 저장하지 못했어요. 로그인과 브라우저 저장 설정을 확인해 주세요.</p>}
+      <div className="mt-4 flex gap-2 px-4 font-semibold">
         <Button type="button" className="flex-1 border border-grey-400 bg-background text-grey-800" onClick={() => finish(false)}>취소</Button>
         <Button
           type="button"

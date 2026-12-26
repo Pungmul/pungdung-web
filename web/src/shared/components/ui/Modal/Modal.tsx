@@ -83,8 +83,10 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
         ref={ref}
         {...(!isBottom && { role: "dialog", ...dialogProps })}
         className={cn(
-          "relative flex flex-col bg-background rounded-md shadow-lg p-4 min-w-80",
-          isBottom && "max-h-[95dvh] w-full min-w-0 rounded-t-[20px] rounded-b-none px-5 pb-[calc(20px+env(safe-area-inset-bottom))]",
+          "relative flex flex-col bg-background rounded-md shadow-lg",
+          isBottom
+            ? "max-h-[95dvh] w-full rounded-t-[20px] rounded-b-none pt-4 pb-[calc(20px+env(safe-area-inset-bottom))]"
+            : "min-w-80 p-4",
           className
         )}
         style={{ ...style }}
@@ -96,7 +98,7 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
           <div
             className={cn(
               "relative flex flex-row justify-center items-center px-4 border-b border-b-grey-100 flex-shrink-0",
-              isBottom && "justify-start border-0 pl-0 pr-10",
+              isBottom && "justify-start border-0 pr-14",
               headerClassName
             )}
             style={{
@@ -115,7 +117,7 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
               aria-label="닫기"
               className={cn(
                 "right-4 self-center text-center absolute font-semibold text-4xl align-top",
-                isBottom && "-right-2.5 grid size-11 place-items-center"
+                isBottom && "right-1.5 grid size-11 place-items-center"
               )}
               style={{ lineHeight: "3.5rem" }}
               onClick={onClose}
