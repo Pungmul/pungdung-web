@@ -56,6 +56,10 @@ describe("SocketSubscriptionNotice", () => {
     expect(screen.getByRole("status").textContent).toContain("번개 목록");
     socket.phase = "failed";
     rerender(<SocketSubscriptionNotice topics={[whole]} label="번개 목록" />);
+    expect(screen.getByRole("status").textContent).toContain("번개 목록");
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(socket.retryConnection).toHaveBeenCalledOnce();
+    rerender(<SocketSubscriptionNotice topics={[]} label="번개 목록" />);
     expect(screen.queryByRole("status")).toBeNull();
   });
 

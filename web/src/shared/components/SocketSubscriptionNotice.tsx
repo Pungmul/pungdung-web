@@ -14,9 +14,8 @@ export function SocketSubscriptionNotice({
   const socket = useSocketManager();
   const { phase, isConnected } = useSocketConnectionState();
   const { statuses } = useSocketTopicsReady(topics);
-  const failed = statuses.some(({ status }) =>
-    status === "error" || (phase === "failed" && status !== "subscribed")
-  );
+  const failed = (phase === "failed" && statuses.length > 0) ||
+    statuses.some(({ status }) => status === "error");
   if (!failed) return null;
 
   return (

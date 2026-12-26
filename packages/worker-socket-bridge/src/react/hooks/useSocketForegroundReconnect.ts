@@ -32,9 +32,6 @@ export function useSocketForegroundReconnect(
   options: UseSocketForegroundReconnectOptions = {}
 ) {
   const socket = useSocketManager();
-  const sessionRef = useRef<ReturnType<typeof createSocketReconnectSession> | null>(
-    null
-  );
   const enabled = Boolean(accessToken || options.resolveConnectConfig);
   const stateCheckThrottleMs =
     options.stateCheckThrottleMs ?? DEFAULT_STATE_CHECK_THROTTLE_MS;
@@ -56,8 +53,14 @@ export function useSocketForegroundReconnect(
     return createConnectConfig(accessToken);
   }, [accessToken, createConnectConfig, resolveConnectConfig]);
 
+  // 토큰이 갱신돼도 진행 중인 복귀 검사를 유지하고 복구 시 최신 설정을 쓴다.
+  const resolveConfigRef = useRef(resolveConfig);
   useEffect(() => {
-    if (!accessToken && !resolveConnectConfig) {
+    resolveConfigRef.current = resolveConfig;
+  }, [resolveConfig]);
+
+  useEffect(() => {
+    if (!enabled) {
       return;
     }
 
@@ -69,7 +72,7 @@ export function useSocketForegroundReconnect(
         checkOptions.trigger === "foreground"
           ? socket.checkConnectionState(undefined, [100, 200, 300])
           : socket.checkConnectionState(),
-      resolveConfig,
+      () => resolveConfigRef.current(),
       recoveryActionCooldownMs,
       stateCheckThrottleMs,
       () => socket.markRecoveryFailed()
@@ -80,7 +83,10 @@ export function useSocketForegroundReconnect(
       session.runStateCheck
     );
 
-    sessionRef.current = session;
+    const tracker = createForegroundVisibilityTracker(
+      DEFAULT_FOREGROUND_DEBOUNCE_MS,
+      () => session.runStateCheck({ trigger: "foreground", force: true })
+    );
 
     const handleOnline = () => {
       session.runStateCheck({ trigger: "online", force: true });
@@ -102,33 +108,17 @@ export function useSocketForegroundReconnect(
     return () => {
       session.dispose();
       transportFailureHandler.dispose();
-      sessionRef.current = null;
+      tracker.dispose();
       socket.setTransportFailureHandler(null);
       window.removeEventListener("online", handleOnline);
       disposeWatch();
     };
   }, [
-    accessToken,
+    enabled,
     connectionWatchIntervalMs,
     messageInactivityProbeMs,
     recoveryActionCooldownMs,
-    resolveConfig,
-    resolveConnectConfig,
     socket,
     stateCheckThrottleMs,
   ]);
-
-  // 복귀 중 토큰 갱신으로 세션이 교체되어도 같은 복귀를 다시 처리하지 않는다.
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-    const tracker = createForegroundVisibilityTracker(
-      DEFAULT_FOREGROUND_DEBOUNCE_MS,
-      () => {
-        sessionRef.current?.runStateCheck({ trigger: "foreground", force: true });
-      }
-    );
-    return tracker.dispose;
-  }, [enabled, socket]);
 }

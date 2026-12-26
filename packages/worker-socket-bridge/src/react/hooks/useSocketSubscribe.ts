@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { SocketListener } from "../../protocol";
+import { useSocketConnection, useSocketTopicsReady } from "./useSocketConnection";
+import type { SocketListener, SubscriptionStatus } from "../../protocol";
 import { useSocketManagerOptional } from "../SocketManagerProvider";
-
-import { useSocketConnection } from "./useSocketConnection";
 
 interface UseSocketSubscriptionParams<T = unknown> {
   topic: string | undefined;
@@ -21,96 +20,54 @@ export function useSocketSubscription<T = unknown>({
   const socket = useSocketManagerOptional();
   const isConnected = useSocketConnection();
 
-  const listenerRef = useRef<SocketListener | null>(null);
+  const active = Boolean(socket && enabled && topic);
+  const { statuses } = useSocketTopicsReady(active && topic ? [topic] : []);
   const handlerRef = useRef(onMessage);
-  const [status, setStatus] = useState<
-    "idle" | "pending" | "subscribed" | "error"
-  >("idle");
-  const [error, setError] = useState<string | undefined>(undefined);
+  const [listenerError, setListenerError] = useState<string>();
 
   useEffect(() => {
     handlerRef.current = onMessage;
   }, [onMessage]);
 
   useEffect(() => {
-    if (!socket) {
-      setStatus("idle");
-      setError(undefined);
-      return;
-    }
-    if (!enabled || !topic) {
-      setStatus("idle");
-      setError(undefined);
-      return;
-    }
-    if (!isConnected) {
-      listenerRef.current = null;
-      setStatus("pending");
-      return;
-    }
-    if (listenerRef.current) {
-      const nextStatus = socket.getTopicStatus(topic);
-      if (nextStatus !== "idle") {
-        setStatus(nextStatus);
-        setError(socket.getTopicError(topic));
-        return;
-      }
-      listenerRef.current = null;
-    }
+    setListenerError(undefined);
+    if (!socket || !enabled || !topic || !isConnected) return;
 
+    let listener: SocketListener | undefined;
     let cancelled = false;
-    setStatus("pending");
-    setError(undefined);
-
-    const stableHandler = (data: unknown) => {
-      handlerRef.current(data as T);
-    };
-
     void socket
-      .subscribe(topic, stableHandler)
-      .then((listener) => {
+      .subscribe(topic, (data) => {
+        if (!cancelled) handlerRef.current(data as T);
+      })
+      .then((created) => {
         if (cancelled) {
-          void listener.unsubscribe();
+          void created.unsubscribe();
           return;
         }
-        listenerRef.current = listener;
-        setStatus(socket.getTopicStatus(topic));
-        setError(socket.getTopicError(topic));
+        listener = created;
       })
-      .catch((subscriptionError) => {
-        setStatus("error");
-        setError(
-          subscriptionError instanceof Error
-            ? subscriptionError.message
-            : String(subscriptionError)
-        );
+      .catch((error) => {
+        if (!cancelled) {
+          setListenerError(error instanceof Error ? error.message : String(error));
+        }
       });
 
     return () => {
       cancelled = true;
-
-      if (listenerRef.current) {
-        void listenerRef.current.unsubscribe().then(() => {
-          listenerRef.current = null;
-        });
-      }
+      void listener?.unsubscribe();
     };
   }, [enabled, isConnected, socket, topic]);
 
-  useEffect(() => {
-    if (!socket || !topic) {
-      return;
-    }
-    setStatus(socket.getTopicStatus(topic));
-    setError(socket.getTopicError(topic));
-  }, [isConnected, socket, topic]);
+  const readiness = statuses[0];
+  let status: SubscriptionStatus = "idle";
+  if (active) {
+    status = isConnected ? readiness?.status ?? "pending" : "pending";
+    if (isConnected && listenerError !== undefined) status = "error";
+  }
+  const error = active && isConnected ? listenerError ?? readiness?.error : undefined;
 
   return useMemo(
-    () => ({
-      isReady: status === "subscribed",
-      status,
-      error,
-    }),
+    () => ({ isReady: status === "subscribed", status, error }),
     [error, status]
   );
 }
