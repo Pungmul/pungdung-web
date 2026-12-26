@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useState } from "react";
 
 import { useQueryClient } from "@tanstack/react-query";
 
-import { XMarkIcon } from "@heroicons/react/24/outline";
 import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
+
+import { Button } from "@/shared/components/buttons";
+import { Checkbox } from "@/shared/components/form/Checkbox";
+import { Toggle } from "@/shared/components/form/Toggle";
+import Modal from "@/shared/components/ui/Modal";
 
 import { locationTermsUrl, refreshConsent, requestLocationConsent, saveLocationConsent, saveLocationSharingConsent, useLocationConsent } from "./consent";
 import { locationStore } from "../store/locationStore";
@@ -19,7 +23,6 @@ function TermsLink() {
 export function LocationConsentHost({ username }: { username: string | undefined }) {
   const client = useQueryClient();
   const prompt = useLocationConsent((state) => state.prompt);
-  const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState(false);
   const [checked, setChecked] = useState(false);
 
@@ -45,7 +48,6 @@ export function LocationConsentHost({ username }: { username: string | undefined
   useEffect(() => {
     setError(false);
     setChecked(false);
-    if (prompt && !dialog.current?.open) dialog.current?.showModal();
   }, [prompt]);
 
   if (!prompt) return null;
@@ -67,20 +69,13 @@ export function LocationConsentHost({ username }: { username: string | undefined
   }
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="location-title"
-      onCancel={() => finish(false)}
-      className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[95dvh] w-full max-w-none rounded-t-[20px] bg-background px-5 pb-[calc(20px+env(safe-area-inset-bottom))] text-grey-800 backdrop:bg-black/60"
+    <Modal
+      isOpen
+      placement="bottom"
+      title={prompt.sharing ? "번개 참가자와 위치를 공유할까요?" : "위치기반서비스 이용약관 동의"}
+      onClose={() => finish(false)}
+      className="text-grey-800"
     >
-      <header className="flex h-[86px] items-center justify-between">
-        <h2 id="location-title" className="text-[17px] font-bold">
-          {prompt.sharing ? "번개 참가자와 위치를 공유할까요?" : "위치기반서비스 이용약관 동의"}
-        </h2>
-        <button type="button" aria-label="닫기" className="-mr-2.5 grid size-11 place-items-center" onClick={() => finish(false)}>
-          <XMarkIcon className="size-6" />
-        </button>
-      </header>
       {prompt.sharing ? (
         <>
           <p className="mb-4 text-sm leading-6 text-grey-600">
@@ -95,34 +90,32 @@ export function LocationConsentHost({ username }: { username: string | undefined
             src={locationTermsUrl + "#sheet"}
             className="mt-2 block h-[min(225px,38dvh)] w-full rounded-lg border-0 bg-[#f7f7f8]"
           />
-          <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm text-grey-600">
-            <input
-              type="checkbox"
-              className="size-6 shrink-0 accent-primary"
-              checked={checked}
-              onChange={(event) => setChecked(event.target.checked)}
-            />
-            위치기반서비스 이용약관에 동의합니다.
-          </label>
+          <Checkbox
+            label="위치기반서비스 이용약관에 동의합니다."
+            value={checked}
+            onChange={setChecked}
+            className="focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary"
+          />
         </>
       )}
       {error && <p role="alert">동의를 저장하지 못했어요. 로그인과 브라우저 저장 설정을 확인해 주세요.</p>}
-      <div className="mt-9 flex gap-2 font-semibold">
-        <button type="button" className="min-h-12 flex-1 rounded-lg border border-grey-400" onClick={() => finish(false)}>취소</button>
-        <button
+      <div className="mt-4 flex gap-2 font-semibold">
+        <Button type="button" className="flex-1 border border-grey-400 bg-background text-grey-800" onClick={() => finish(false)}>취소</Button>
+        <Button
           type="button"
           disabled={!prompt.sharing && !checked}
-          className="min-h-12 flex-1 rounded-lg bg-primary px-2 text-white disabled:cursor-not-allowed disabled:opacity-40"
+          className="h-auto min-h-12 flex-1 px-2"
           onClick={() => finish(true)}
         >
           {prompt.sharing ? "이번 위치 제공에 동의하고 계속하기" : "확인"}
-        </button>
+        </Button>
       </div>
-    </dialog>
+    </Modal>
   );
 }
 
 export function LocationConsentSetting() {
+  const toggleId = useId();
   const { agreed, username } = useLocationConsent();
   const [error, setError] = useState(false);
   function toggle() {
@@ -140,10 +133,10 @@ export function LocationConsentSetting() {
 
   return (
     <section className="space-y-2 px-2 py-4">
-      <button role="switch" aria-checked={agreed} type="button" onClick={toggle} className="flex w-full items-center justify-between font-semibold text-grey-700">
-        위치기반서비스 이용 동의
-        <span className={`flex h-6 w-11 rounded-full p-1 ${agreed ? "justify-end bg-primary" : "bg-grey-400"}`}><span className="size-4 rounded-full bg-white" /></span>
-      </button>
+      <div className="flex items-center font-semibold text-grey-700">
+        <label htmlFor={toggleId} className="flex-1 cursor-pointer py-2">위치기반서비스 이용 동의</label>
+        <Toggle id={toggleId} label="위치기반서비스 이용 동의" checked={agreed} toggle={toggle} />
+      </div>
       <p className="text-xs leading-5 text-grey-500">이 기기의 현재 계정에만 적용돼요. 철회해도 이미 전송한 위치는 전송 시점부터 최대 5분간 남아요.</p>
       <TermsLink />
       {error && <p role="alert">철회하지 못했어요. 브라우저 저장 설정을 확인해 주세요.</p>}

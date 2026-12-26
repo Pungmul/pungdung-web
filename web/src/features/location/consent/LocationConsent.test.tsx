@@ -13,6 +13,7 @@ vi.mock("../api/client", () => ({ updateUserLocation: upload }));
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
   localStorage.clear();
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -124,4 +125,16 @@ it("사전 로딩과 취소 후 복귀 시에는 열지 않고 화면을 벗어�
   expect(screen.getByRole("dialog")).toBeVisible();
   next.unmount();
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("약관을 체크한 뒤 시스템 취소로 닫으면 다시 열 때 확인이 비활성화된다", () => {
+  const label = screen.getByText("위치기반서비스 이용 동의");
+  fireEvent.click(label);
+  fireEvent.click(screen.getByRole("checkbox", { name: "위치기반서비스 이용약관에 동의합니다." }));
+  expect(screen.getByRole("button", { name: "확인" })).toBeEnabled();
+  fireEvent(screen.getByRole("dialog"), new Event("cancel"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(hasLocationConsent()).toBe(false);
+  fireEvent.click(label);
+  expect(screen.getByRole("button", { name: "확인" })).toBeDisabled();
 });

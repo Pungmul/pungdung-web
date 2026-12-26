@@ -10,6 +10,7 @@ import { useNativeModal } from "@/shared/hooks/useNativeModal";
 import { cn } from "../../../lib";
 
 interface ModalProps {
+  placement?: "center" | "bottom";
   isOpen: boolean;
   children: React.ReactNode;
   onClose: () => void;
@@ -23,9 +24,16 @@ interface ModalProps {
 
 const subscribe = () => () => {};
 
+function openDialog(dialog: HTMLDialogElement | null) {
+  if (!dialog) return;
+  dialog.showModal();
+  return () => dialog.close();
+}
+
 const Modal = forwardRef<HTMLDivElement, ModalProps>(
   (
     {
+      placement = "center",
       isOpen,
       children,
       onClose,
@@ -41,13 +49,14 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
     const isClient = useSyncExternalStore(subscribe, () => true, () => false);
     useBodyScrollLock(isOpen);
     useNativeModal(isOpen, onClose);
+    const isBottom = placement === "bottom";
     const titleId = useId();
     const hasTitle = Boolean(title?.trim());
     const labelledBy = hasHeader && hasTitle ? titleId : undefined;
     const dialogLabel = labelledBy ? undefined : (hasTitle ? title : "대화 상자");
 
     useEffect(() => {
-      if (!isOpen) return;
+      if (!isOpen || isBottom) return;
 
       const handleKeyDown = (event: KeyboardEvent) => {
         if (event.key === "Escape") {
@@ -60,9 +69,92 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
       return () => {
         document.removeEventListener("keydown", handleKeyDown);
       };
-    }, [isOpen, onClose]);
+    }, [isOpen, isBottom, onClose]);
 
     if (!isClient || !isOpen) return null;
+
+    const dialogProps = {
+      "aria-modal": true,
+      "aria-labelledby": labelledBy,
+      "aria-label": dialogLabel,
+    };
+    const panel = (
+      <div
+        ref={ref}
+        {...(!isBottom && { role: "dialog", ...dialogProps })}
+        className={cn(
+          "relative flex flex-col bg-background rounded-md shadow-lg p-4 min-w-80",
+          isBottom && "max-h-[95dvh] w-full min-w-0 rounded-t-[20px] rounded-b-none px-5 pb-[calc(20px+env(safe-area-inset-bottom))]",
+          className
+        )}
+        style={{ ...style }}
+        onClick={(e) => {
+          e.stopPropagation();
+        }}
+      >
+        {hasHeader && (
+          <div
+            className={cn(
+              "relative flex flex-row justify-center items-center px-4 border-b border-b-grey-100 flex-shrink-0",
+              isBottom && "justify-start border-0 pl-0 pr-10",
+              headerClassName
+            )}
+            style={{
+              height: "56px",
+            }}
+          >
+            {title ? (
+              <div id={titleId} className={isBottom ? "text-[17px] font-bold" : "font-medium text-xl"}>
+                {title}
+              </div>
+            ) : (
+              <div className="h-8 w-4"></div>
+            )}
+            <button
+              type="button"
+              aria-label="닫기"
+              className={cn(
+                "right-4 self-center text-center absolute font-semibold text-4xl align-top",
+                isBottom && "-right-2.5 grid size-11 place-items-center"
+              )}
+              style={{ lineHeight: "3.5rem" }}
+              onClick={onClose}
+            >
+              <span
+                className="flex size-6 items-center justify-center"
+                aria-hidden
+              >
+                <XMarkIcon className="size-full" />
+              </span>
+            </button>
+          </div>
+        )}
+        <div
+          className={cn("relative flex-grow overflow-x-visible", {
+            "overflow-y-auto": overflow === "auto",
+            "overflow-y-hidden": overflow === "hidden",
+            "overflow-y-visible": overflow === "visible",
+          })}
+        >
+          {children}
+        </div>
+      </div>
+    );
+
+    if (isBottom) {
+      return ReactDOM.createPortal(
+        <dialog
+          ref={openDialog}
+          {...dialogProps}
+          className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-none w-full max-w-none bg-transparent p-0 backdrop:bg-black/60"
+          onCancel={onClose}
+          onClick={onClose}
+        >
+          {panel}
+        </dialog>,
+        document.body
+      );
+    }
 
     return ReactDOM.createPortal(
       <div
@@ -75,57 +167,7 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
           }}
           onClick={onClose}
         />
-        <div
-          ref={ref}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={labelledBy}
-          aria-label={dialogLabel}
-          className={cn(
-            "relative flex flex-col bg-background rounded-md shadow-lg p-4 min-w-80",
-            className
-          )}
-          style={{ ...style }}
-          onClick={(e) => {
-            e.stopPropagation();
-          }}
-        >
-          {hasHeader && (
-            <div
-              className={`relative flex flex-row justify-center items-center px-4 border-b border-b-grey-100 flex-shrink-0 ${headerClassName}`}
-              style={{
-                height: "56px",
-              }}
-            >
-              {title ? (
-                <div id={titleId} className="font-medium text-xl">
-                  {title}
-                </div>
-              ) : (
-                <div className="h-8 w-4"></div>
-              )}
-              <button
-                type="button"
-                aria-label="닫기"
-                className="right-4 self-center text-center absolute font-semibold text-4xl align-top"
-                style={{ lineHeight: "3.5rem" }}
-                onClick={onClose}
-              >
-                <span
-                  className="flex size-6 items-center justify-center"
-                  aria-hidden
-                >
-                  <XMarkIcon className="size-full" />
-                </span>
-              </button>
-            </div>
-          )}
-          <div
-            className={`relative flex-grow overflow-y-${overflow} overflow-x-visible`}
-          >
-            {children}
-          </div>
-        </div>
+        {panel}
       </div>,
       document.body
     );
