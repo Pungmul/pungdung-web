@@ -12,11 +12,13 @@ export function PostLikeButton({
   isLiked,
   likedNum,
   isGuest = false,
+  disabled = false,
 }: {
   postId: number;
   isLiked: boolean;
   likedNum: number;
   isGuest?: boolean;
+  disabled?: boolean;
 }) {
   const { mutate, isPending } = useLikePostAction();
   const { requestLogin } = useLoginRequiredConfirmAction();
@@ -27,7 +29,7 @@ export function PostLikeButton({
       aria-label={`게시글 추천 ${likedNum}`}
       aria-pressed={isLiked}
       className="flex items-center flex-row"
-      disabled={isPending}
+      disabled={disabled || isPending}
       onClick={() => isGuest ? requestLogin() : mutate(postId)}
     >
       <span className="flex size-7 p-1 items-center justify-center" aria-hidden>

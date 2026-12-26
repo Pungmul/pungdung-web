@@ -6,7 +6,7 @@ const TRIGGER_DISTANCE = 72;
 const MAX_DISTANCE = 100;
 
 export function usePullToRefresh(
-  onRefresh: () => Promise<void>,
+  onRefresh: () => void,
   disabled: boolean,
   scrollRoot?: RefObject<HTMLElement | null>
 ) {

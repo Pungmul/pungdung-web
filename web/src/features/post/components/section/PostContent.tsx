@@ -16,12 +16,14 @@ function PostContentImpl({
   post,
   interaction,
   actionError = false,
+  likeDisabled = false,
   fitMode = "full",
   isGuest = false,
 }: {
   post: PostBody;
   interaction: PostInteraction | undefined;
   actionError?: boolean;
+  likeDisabled?: boolean;
   fitMode?: "fit" | "full";
   isGuest?: boolean;
 }) {
@@ -105,7 +107,12 @@ function PostContentImpl({
 
       <div className="px-6">
         <Suspense clientOnly fallback={<PostActionSkeleton />}>
-          <PostActions interaction={interaction} isGuest={isGuest} isError={actionError} />
+          <PostActions
+            interaction={interaction}
+            isGuest={isGuest}
+            isError={actionError}
+            likeDisabled={likeDisabled}
+          />
         </Suspense>
       </div>
     </div>
@@ -116,10 +123,12 @@ function PostActions({
   interaction,
   isGuest,
   isError,
+  likeDisabled,
 }: {
   interaction: PostInteraction | undefined;
   isGuest: boolean;
   isError: boolean;
+  likeDisabled: boolean;
 }) {
   if (isError) {
     return (
@@ -133,6 +142,7 @@ function PostActions({
   return (
     <div className="flex items-center flex-row gap-2">
       <PostLikeButton
+        disabled={likeDisabled}
         isLiked={interaction.isLiked}
         postId={interaction.postId}
         likedNum={interaction.likedNum}

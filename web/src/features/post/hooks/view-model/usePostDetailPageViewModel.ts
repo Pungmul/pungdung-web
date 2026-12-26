@@ -13,11 +13,11 @@ import type { PostBody } from "../../types/post-article-detail.types";
 
 /** 모바일/공통 게시글 상세 페이지: 상세·보드명·문서 제목 파생 */
 export function usePostDetailPageViewModel(postId: number, content?: PostBody) {
-  const { data: detail, isLoading, isLoadingError, error, refetch } = useQuery({
+  const { data: detail, isLoading, isLoadingError, isRefetchError, isFetching, error, refetch } = useQuery({
     ...postQueries.detail(postId),
     enabled: !content,
   });
-  const { interaction, isError } = usePostInteraction(postId, Boolean(content));
+  const { interaction, isError, isPending, recordView } = usePostInteraction(postId, Boolean(content));
   const post = content ?? detail;
   const isDeletedPostError = !content && isPostDeletedError(error);
 
@@ -42,7 +42,10 @@ export function usePostDetailPageViewModel(postId: number, content?: PostBody) {
     isLoading: !content && isLoading,
     boardName,
     interaction: content ? interaction : detail ?? undefined,
-    actionError: isError,
+    actionError: Boolean(content && isError && !interaction),
+    refreshPost: content ? recordView : refetch,
+    isFetchingPost: content ? isPending : isFetching,
+    refreshFailed: content ? isError && Boolean(interaction) : isRefetchError,
     isDeletedPostError,
     hasLoadError: !content && isLoadingError && !isDeletedPostError,
     retryPost: refetch,

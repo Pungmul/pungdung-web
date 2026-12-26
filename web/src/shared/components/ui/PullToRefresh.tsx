@@ -1,6 +1,6 @@
 "use client";
 
-import { type RefObject, useCallback, useState } from "react";
+import { type RefObject, useCallback, useTransition } from "react";
 
 import { Spinner } from "./Spinner";
 import { usePullToRefresh } from "../../hooks/usePullToRefresh";
@@ -14,14 +14,11 @@ export function PullToRefresh({
   label: string;
   scrollRoot?: RefObject<HTMLElement | null>;
 }) {
-  const [isRefreshing, setRefreshing] = useState(false);
-  const refresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
+  const [isRefreshing, startTransition] = useTransition();
+  const refresh = useCallback(() => {
+    startTransition(async () => {
       await onRefresh();
-    } finally {
-      setRefreshing(false);
-    }
+    });
   }, [onRefresh]);
   const busy = disabled || isRefreshing;
   const pull = usePullToRefresh(refresh, busy, scrollRoot);
