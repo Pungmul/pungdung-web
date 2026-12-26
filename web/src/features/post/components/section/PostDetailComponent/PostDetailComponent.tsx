@@ -1,6 +1,9 @@
 "use client";
 
 import { useRef } from "react";
+import { useRouter } from "next/navigation";
+
+import { useIsMutating } from "@tanstack/react-query";
 
 import {
   CommentComposer,
@@ -18,6 +21,7 @@ import { cn, useView } from "@/shared/lib";
 import { PostLoadFailure } from "./PostLoadFailure";
 import { usePostDetailPageViewModel } from "../../../hooks/view-model";
 import { usePostComments } from "../../../hooks/view-model/usePostComments";
+import { postMutationOptions } from "../../../queries";
 import type { PostBody } from "../../../types/post-article-detail.types";
 import { ReportPostModal } from "../../overlay/ReportPostModal";
 import { PostContentSkeleton } from "../../ui/PostContentSkeleton";
@@ -33,6 +37,7 @@ export function PostDetailComponent({
   content?: PostBody;
   isGuest: boolean;
 }) {
+  const router = useRouter();
   const view = useView();
   const useMobileKeyboardShell = view !== "desktop";
 
@@ -47,8 +52,12 @@ export function PostDetailComponent({
 
   const {
     post, isLoading, boardName, interaction, actionError,
-    isDeletedPostError, hasLoadError, retryPost,
+    isDeletedPostError, hasLoadError, retryPost, refreshPost, isFetchingPost, refreshFailed,
   } = usePostDetailPageViewModel(postId, content);
+  const isLiking = useIsMutating({
+    mutationKey: postMutationOptions.like().mutationKey,
+    predicate: (mutation) => mutation.state.variables === postId,
+  }) > 0;
   const menu = post && interaction && !isDeletedPostError
     ? <PostMenu post={post} isWriter={interaction.isWriter} isGuest={isGuest} />
     : undefined;
@@ -59,6 +68,11 @@ export function PostDetailComponent({
     isPublic: Boolean(content),
     commentNum: interaction?.commentNum,
   });
+  async function refreshDetail() {
+    if (content) router.refresh();
+    await Promise.all([refreshPost(), commentsEnabled && commentsQuery.refetch()]);
+  }
+
   const comments = commentsQuery.data;
   const canUseComments = commentsEnabled && comments !== undefined;
   const guestCommentCta = post ? (
@@ -82,6 +96,7 @@ export function PostDetailComponent({
               post={post}
               interaction={interaction}
               actionError={actionError}
+              likeDisabled={isFetchingPost}
               fitMode="fit"
               isGuest={isGuest}
             />
@@ -131,13 +146,13 @@ export function PostDetailComponent({
           "
         >
           <div className="flex min-h-full shrink-0 flex-col bg-grey-100">
-            {commentsEnabled && (
+            {post && !isDeletedPostError && (
               <PullToRefresh
                 scrollRoot={composerState.commentScrollRootRef}
-                onRefresh={commentsQuery.refetch}
-                disabled={commentsQuery.isFetching}
-                failed={commentsQuery.isError}
-                label="댓글 새로고침"
+                onRefresh={refreshDetail}
+                disabled={isLiking || isFetchingPost || commentsQuery.isFetching}
+                failed={refreshFailed || (commentsEnabled && commentsQuery.isError)}
+                label="게시글 새로고침"
               />
             )}
             {postBody}
