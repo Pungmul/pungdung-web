@@ -1,35 +1,15 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef } from "react";
-import { usePathname } from "next/navigation";
+import { useCallback } from "react";
 
 import { updateLocation } from "@/features/location";
 
+import { usePageSignal } from "@/shared/hooks/usePageSignal";
+
 export function useLightningLocationUpdate() {
-  const pathname = usePathname();
-  const controller = useRef<AbortController | null>(null);
-
-  useLayoutEffect(() => {
-    function activate() {
-      controller.current ??= new AbortController();
-    }
-    function cancel() {
-      controller.current?.abort();
-      controller.current = null;
-    }
-
-    activate();
-    window.addEventListener("pagehide", cancel);
-    window.addEventListener("pageshow", activate);
-    return () => {
-      window.removeEventListener("pagehide", cancel);
-      window.removeEventListener("pageshow", activate);
-      cancel();
-    };
-  }, [pathname]);
-
+  const getPageSignal = usePageSignal();
   return useCallback(async () => {
-    const signal = controller.current?.signal;
-    return signal ? updateLocation(signal) : false;
-  }, []);
+    const signal = getPageSignal();
+    return signal ? updateLocation(signal) : null;
+  }, [getPageSignal]);
 }

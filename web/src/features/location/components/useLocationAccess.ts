@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 
+import { usePageSignal } from "@/shared/hooks/usePageSignal";
 import { openNativeAppSettings } from "@/shared/lib/native-app-info";
 import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
 import { Alert } from "@/shared/store";
@@ -15,6 +16,7 @@ import { locationStore } from "../store/locationStore";
 type Access = "unknown" | "granted" | "browser" | "blocked" | "request" | "settings" | "manual" | "disabled" | "retry";
 
 export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
+  const getPageSignal = usePageSignal();
   const agreed = useLocationConsent((state) => state.agreed);
   const [access, setAccess] = useState<Access>("unknown");
   const [notice, setNotice] = useState<string | null>(null);
@@ -107,10 +109,12 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
   }
 
   async function allow() {
-    if (busy) return;
+    const signal = getPageSignal();
+    if (busy || !signal || signal.aborted) return;
     setNotice(null);
     if (getRuntimeEnvironment() !== "webview") {
       const permission = await getBrowserLocationPermission();
+      if (signal.aborted) return;
       const blocked = permission?.state === "denied" || (!permission && browserDenied.current);
       browserDenied.current = false;
       if (blocked) {
@@ -123,7 +127,7 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
         return;
       }
     }
-    if (!(await requestLocationConsent("reconfirm"))) return;
+    if (!(await requestLocationConsent("reconfirm", signal)) || signal.aborted) return;
     if (access === "settings") {
       Alert.confirm({
         title: "위치 권한이 필요해요",
@@ -141,9 +145,11 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
     setBusy(true);
     try {
       await locationStore.getState().requestGpsPosition(access !== "retry");
+      if (signal.aborted) return;
       await onAllowed?.();
       setAccess("granted");
     } catch (error) {
+      if (signal.aborted) return;
       if (error && typeof error === "object" && "code" in error && !("reason" in error) && error.code === 1) {
         browserDenied.current = true;
         setAccess("blocked");

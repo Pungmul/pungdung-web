@@ -4,7 +4,6 @@ export {
   getChangePasswordIntro,
   requiresCurrentPassword,
 } from "./change-password-access";
-export { decodeAccessTokenUsername } from "./decode-access-token-username";
 export { formatPhoneNumber } from "./format-phone-number";
 export {
   getSignUpCompleteErrorMessage,
@@ -15,3 +14,4 @@ export { hasValidAccessToken } from "./has-valid-access-token";
 export { isAccessTokenExpired } from "./is-access-token-expired";
 export { resolveLoginReturnPath } from "./resolve-login-return-path";
 export { getSignUpStepCircleBgClass } from "./sign-up-step-indicator";
+export { decodeAccessTokenUsername } from "@/core/api/decode-access-token-username";

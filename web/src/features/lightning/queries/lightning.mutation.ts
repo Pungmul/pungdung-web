@@ -9,13 +9,12 @@ import {
 
 const root = lightningQueryInternal.all();
 
-/** useMutation에 넘길 옵션. useMutation(lightningMutationOptions.joinMeeting()) */
 export const lightningMutationOptions = {
-  joinMeeting: () =>
+  joinMeeting: (expectedAccount: string) =>
     mutationOptions({
       mutationKey: [...root, "joinMeeting"],
-      mutationFn: (variables: { meetingId: number }) =>
-        joinLightningMeeting(variables),
+      mutationFn: (variables: Parameters<typeof joinLightningMeeting>[0]) =>
+        joinLightningMeeting(variables, expectedAccount),
     }),
 
   exitMeeting: () =>

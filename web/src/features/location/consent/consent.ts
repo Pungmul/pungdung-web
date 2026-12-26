@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { create } from "zustand";
 
-import sha256 from "crypto-js/sha256";
+import { accountHash } from "@/core/api/account-context";
 
 export const locationTermsUrl = "/terms/location.html";
 const version = "1";
@@ -9,7 +9,7 @@ const version = "1";
 export const locationConsentPrefix = "pungdung:location-terms:";
 
 function key(username: string) {
-  return `${locationConsentPrefix}${version}:${sha256(username).toString()}`;
+  return `${locationConsentPrefix}${version}:${accountHash(username)}`;
 }
 
 const consentHistory = z.array(z.object({

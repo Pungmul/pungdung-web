@@ -1,3 +1,4 @@
+import { ACCOUNT_HEADER } from "@/core/api/account-context";
 import {
   createValidatedUpstreamResponse,
   fetchWithRefresh,
@@ -12,6 +13,8 @@ export async function POST(req: Request) {
       `${process.env.BASE_URL}/api/lightning`,
       {
         method: "POST",
+        signal: req.signal,
+        expectedAccountHash: req.headers.get(ACCOUNT_HEADER),
         headers: {
           "Content-Type": "application/json",
         },
@@ -20,6 +23,7 @@ export async function POST(req: Request) {
     );
     return await createValidatedUpstreamResponse(response);
   } catch (error) {
+    if (req.signal.aborted) return new Response(null, { status: 499 });
     console.error(error);
     return proxyFailureError(error, "번개 모임 참여에 실패했습니다.");
   }

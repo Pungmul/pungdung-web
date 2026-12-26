@@ -4,6 +4,9 @@ import { useCallback } from "react";
 
 import { useQueryClient } from "@tanstack/react-query";
 
+import { ACCOUNT_MISMATCH } from "@/core/api/account-context";
+import { ClientApiError } from "@/core/api/client";
+
 import { Alert, Toast } from "@/shared";
 
 import { useLightningLocationUpdate } from "./useLightningLocationUpdate";
@@ -26,16 +29,19 @@ export function useLightningJoinAction() {
         onConfirm: () => {
           void (async () => {
             try {
-              if (!(await updateLocation())) return;
-              await joinLightningMeeting({ meetingId });
+              const expectedAccount = await updateLocation();
+              if (!expectedAccount) return;
+              await joinLightningMeeting({ meetingId }, expectedAccount);
               await queryClient.invalidateQueries(lightningQueries.all());
               Toast.show({
                 message: "번개 참여에 성공했습니다.",
                 type: "success",
               });
-            } catch {
+            } catch (error) {
               Toast.show({
-                message: "번개 참여에 실패했습니다.",
+                message: error instanceof ClientApiError && error.code === ACCOUNT_MISMATCH
+                  ? error.message
+                  : "번개 참여에 실패했습니다.",
                 type: "error",
               });
             }

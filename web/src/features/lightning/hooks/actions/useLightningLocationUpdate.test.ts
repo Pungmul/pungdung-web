@@ -48,7 +48,7 @@ it("화면이 사라지면 이용 동의창을 닫고 제공 동의로 넘어가
   const pending = view.result.current();
   expect(useLocationConsent.getState().prompt?.sharing).toBe(false);
   view.unmount();
-  expect(await pending).toBe(false);
+  expect(await pending).toBeNull();
   expect(useLocationConsent.getState().prompt).toBeNull();
   expect(gps).not.toHaveBeenCalled();
 });
@@ -58,7 +58,7 @@ it("화면이 유지돼도 경로가 바뀌면 제공 동의를 취소한다", a
   pathname = "/home";
   view.rerender();
   expect(useLocationConsent.getState().prompt).toBeNull();
-  expect(await pending).toBe(false);
+  expect(await pending).toBeNull();
   expect(gps).not.toHaveBeenCalled();
   view.unmount();
 });
@@ -71,7 +71,7 @@ it("GPS 응답이 늦어 화면을 떠난 경우 좌표를 전송하지 않는�
   expect(gps).toHaveBeenCalledOnce();
   view.unmount();
   finish(position);
-  expect(await pending).toBe(false);
+  expect(await pending).toBeNull();
   expect(upload).not.toHaveBeenCalled();
 });
 
@@ -86,10 +86,10 @@ it("페이지를 나갔다 돌아와도 이전 전송의 성공 응답으로 생
   window.dispatchEvent(new Event("pageshow"));
   expect(signal.aborted).toBe(true);
   finish();
-  expect(await pending).toBe(false);
+  expect(await pending).toBeNull();
   const next = view.result.current();
   await act(async () => {});
   expect(useLocationConsent.getState().prompt?.sharing).toBe(true);
   view.unmount();
-  expect(await next).toBe(false);
+  expect(await next).toBeNull();
 });

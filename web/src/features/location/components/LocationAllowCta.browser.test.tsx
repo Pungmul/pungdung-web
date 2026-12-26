@@ -9,6 +9,8 @@ import { LocationAllowCta } from "./LocationAllowCta";
 import { LocationConsentHost } from "../consent/LocationConsent";
 import { saveLocationConsent } from "../consent/consent";
 
+let path = "/home";
+vi.mock("next/navigation", () => ({ usePathname: () => path }));
 const gps = vi.fn();
 const permission = Object.assign(new EventTarget(), { state: "denied" });
 const query = vi.fn(async () => permission);
@@ -23,13 +25,16 @@ function renderCta(userAgent: string, standalone = true) {
     permissions: { query },
     geolocation: { getCurrentPosition: gps },
   });
-  render(
-    <QueryClientProvider client={new QueryClient()}>
+  const client = new QueryClient();
+  const tree = () => (
+    <QueryClientProvider client={client}>
       <LocationConsentHost username="member" />
       <LocationAllowCta />
       <AlertModal />
     </QueryClientProvider>
   );
+  const view = render(tree());
+  return () => view.rerender(tree());
 }
 
 async function useMyLocation() {
@@ -44,6 +49,7 @@ async function acceptTerms() {
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
+  path = "/home";
   localStorage.clear();
   saveLocationConsent("member", true);
   permission.state = "denied";
@@ -90,6 +96,17 @@ it("첫 거절 직후에는 안내하지 않고 다시 누를 때 안내한다",
   expect(gps).toHaveBeenCalledOnce();
 });
 
+it("위치 권한이 이미 있어도 첫 동의 직후 GPS 조회가 실패하면 안내와 버튼을 유지한다", async () => {
+  localStorage.clear();
+  permission.state = "granted";
+  gps.mockImplementationOnce((_, reject) => reject({ code: 3 }));
+  renderCta("iPhone", false);
+  await useMyLocation();
+  await acceptTerms();
+  expect(await screen.findByRole("alert")).toHaveTextContent("요청 시간");
+  expect(screen.getByText("내 위치 사용")).toBeEnabled();
+});
+
 it("권한 변경 이벤트가 없어도 다시 누르면 권한을 확인하며 GPS 시간 초과 후 재시도할 수 있다", async () => {
   renderCta("Android");
   await useMyLocation();
@@ -117,4 +134,16 @@ it("권한 조회 API가 지원되지 않으면 직전 거절을 한 번 안내�
   fireEvent.click(screen.getByRole("button", { name: "확인" }));
   await useMyLocation();
   expect(await screen.findByRole("checkbox")).toBeVisible();
+});
+
+
+it("같은 레이아웃에서 경로가 바뀌면 내 위치 사용 재확인창을 닫고 GPS를 요청하지 않는다", async () => {
+  permission.state = "prompt";
+  const rerender = renderCta("Android", false);
+  await useMyLocation();
+  expect(await screen.findByRole("checkbox")).toBeVisible();
+  path = "/board/main";
+  rerender();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(gps).not.toHaveBeenCalled();
 });

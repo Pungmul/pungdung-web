@@ -46,4 +46,18 @@ describe("홈 주변 번개", () => {
     expect(api.current).toHaveBeenCalledOnce();
     expect(api.fetch).not.toHaveBeenCalled();
   });
+
+  it("공개와 학교 전용 목록의 모집 가능 번개만 합쳐 거리순으로 3개를 고른다", async () => {
+    saveLocationConsent("member", true);
+    refreshConsent("member");
+    const meeting = (id: number, status: string) => ({
+      id, status, latitude: 37 + id / 100, longitude: 127, participantProfiles: [],
+    });
+    api.search.mockResolvedValueOnce({
+      normalLightningMeetings: [meeting(0, "CLOSED"), meeting(4, "OPEN"), meeting(2, "OPEN")],
+      schoolLightningMeetings: [meeting(1, "READY"), meeting(3, "OPEN")],
+    });
+    expect((await loadNearLightning()).map(item => item.lightningMeeting.id)).toEqual([1, 2, 3]);
+    expect(api.fetch).not.toHaveBeenCalled();
+  });
 });

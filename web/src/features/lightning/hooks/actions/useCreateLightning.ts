@@ -18,8 +18,9 @@ export const useCreateLightning = () => {
       formData: LightningCreateFormData
     ): Promise<CreateLightningResponse> => {
       const request = buildLightningRequest(formData);
-      if (!(await updateLocation())) throw new DOMException("위치 제공을 취소했어요.", "AbortError");
-      return createLightning(request);
+      const expectedAccount = await updateLocation();
+      if (!expectedAccount) throw new DOMException("위치 제공을 취소했어요.", "AbortError");
+      return createLightning(request, expectedAccount);
     },
     onSuccess: async () => {
       await Promise.all([
