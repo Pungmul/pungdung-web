@@ -50,6 +50,7 @@ export function useUpdatePostEditorAction({
         });
         await queryClient.invalidateQueries({
           queryKey: postQueries.detailKey(postId),
+          refetchType: "none",
         });
       },
     });

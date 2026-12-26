@@ -120,7 +120,7 @@ export function CommentComposer({
       ref={composerFormRef}
       onSubmit={formOnSubmit}
       className={cn(
-        "relative z-20 w-full shrink-0 shadow-up-md",
+        "relative z-20 w-full shrink-0 bg-background shadow-up-md",
         variant === "sticky" && "sticky bottom-0",
         variant === "anchored" &&
         "max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:focus-within:pb-0"
@@ -145,7 +145,7 @@ export function CommentComposer({
           </div>
         </div>
       )}
-      <div className=" bg-background px-3 py-3 ">
+      <div className="px-3 py-3">
         <div className="flex flex-row h-fit items-end px-4 py-2 rounded-md bg-grey-100">
           <label
             htmlFor="anonymity"

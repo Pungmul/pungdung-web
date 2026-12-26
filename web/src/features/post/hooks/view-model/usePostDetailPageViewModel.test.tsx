@@ -9,6 +9,9 @@ import { usePostDetailPageViewModel } from "./usePostDetailPageViewModel";
 import { PostDeletedError } from "../../api/client/post-deleted-error";
 
 const fetchPost = vi.hoisted(() => vi.fn());
+vi.mock("./usePostInteraction", () => ({
+  usePostInteraction: () => ({ interaction: undefined, isError: false }),
+}));
 vi.mock("../../queries", () => ({
   postQueries: {
     detail: (id: number) => ({ queryKey: ["post", id], queryFn: fetchPost }),

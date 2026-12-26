@@ -44,19 +44,8 @@ vi.mock("@/shared/store", async (importOriginal) => {
   };
 });
 
-vi.mock("@tanstack/react-query", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@tanstack/react-query")>();
-  return {
-    ...actual,
-    useQuery: () =>
-      ({
-        data: { title: "제목", author: "작성자" },
-      }) as never,
-  };
-});
-
 async function renderOpenMenu(isWriter: boolean) {
-  const view = render(<PostMenu isWriter={isWriter} />);
+  const view = render(<PostMenu post={{ title: "제목", author: "작성자" }} isWriter={isWriter} />);
   await userEvent.click(screen.getByRole("button", { name: "게시글 메뉴" }));
   return view;
 }

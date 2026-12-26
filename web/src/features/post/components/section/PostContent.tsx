@@ -2,19 +2,26 @@
 
 import { memo, useMemo, useState } from "react";
 
+import { Suspense } from "@suspensive/react";
+
 import { CommentOutline, EyeIcon } from "@/shared/components/Icons";
 import { ImageViewer } from "@/shared/components/ui";
 
 import { PostImageList } from "./PostImageList";
 import { PostLikeButton } from "./PostLikeButton";
-import type { PostArticleDetail } from "../../types";
+import type { PostBody, PostInteraction } from "../../types/post-article-detail.types";
+import { PostActionSkeleton, PostCountSkeleton } from "../ui/PostContentSkeleton";
 
 function PostContentImpl({
   post,
+  interaction,
+  actionError = false,
   fitMode = "full",
   isGuest = false,
 }: {
-  post: PostArticleDetail;
+  post: PostBody;
+  interaction: PostInteraction | undefined;
+  actionError?: boolean;
   fitMode?: "fit" | "full";
   isGuest?: boolean;
 }) {
@@ -37,8 +44,8 @@ function PostContentImpl({
   return (
     <div
       className={
-        "flex flex-col w-full gap-4 md:py-6 py-5 bg-background min-h-[292px]" +
-        (fitMode === "fit" ? "h-fit" : "h-full")
+        "flex flex-col w-full gap-4 md:py-6 py-5 bg-background " +
+        (fitMode === "fit" ? "h-fit shrink-0" : "h-full min-h-[292px]")
       }
     >
       {!!post && (
@@ -65,7 +72,9 @@ function PostContentImpl({
               <div className="flex justify-center items-center size-6 p-1">
                 <EyeIcon className="size-full text-grey-500" />
               </div>
-              <div className="text-grey-400 leading-6 text-[13px]">{post?.viewCount}</div>
+              <div className="text-grey-400 leading-6 text-[13px]">
+                {interaction?.viewCount ?? (!actionError && <PostCountSkeleton />)}
+              </div>
             </div>
           </div>
         </div>
@@ -94,24 +103,49 @@ function PostContentImpl({
         onClose={() => setIsOverlayOpen(false)}
       />
 
-      {post && (
-        <div className="flex items-center flex-row gap-2 px-6">
-          <PostLikeButton
-            isLiked={post.isLiked}
-            postId={post.postId}
-            likedNum={post.likedNum}
-            isGuest={isGuest}
-          />
-          <div className="flex items-center flex-row cursor-pointer">
-            <div className="flex size-7 p-1 items-center justify-center">
-              <CommentOutline className="size-full text-grey-400" />
-            </div>
-            <div className="text-grey-400 leading-6">
-              {post.commentNum}
-            </div>
-          </div>
+      <div className="px-6">
+        <Suspense clientOnly fallback={<PostActionSkeleton />}>
+          <PostActions interaction={interaction} isGuest={isGuest} isError={actionError} />
+        </Suspense>
+      </div>
+    </div>
+  );
+}
+
+function PostActions({
+  interaction,
+  isGuest,
+  isError,
+}: {
+  interaction: PostInteraction | undefined;
+  isGuest: boolean;
+  isError: boolean;
+}) {
+  if (isError) {
+    return (
+      <p role="status" className="h-7 text-sm text-grey-500">
+        추천과 댓글 수를 불러오지 못했어요.
+      </p>
+    );
+  }
+  if (!interaction) return <PostActionSkeleton />;
+
+  return (
+    <div className="flex items-center flex-row gap-2">
+      <PostLikeButton
+        isLiked={interaction.isLiked}
+        postId={interaction.postId}
+        likedNum={interaction.likedNum}
+        isGuest={isGuest}
+      />
+      <div className="flex items-center flex-row cursor-pointer">
+        <div className="flex size-7 p-1 items-center justify-center">
+          <CommentOutline className="size-full text-grey-400" />
         </div>
-      )}
+        <div className="text-grey-400 leading-6">
+          {interaction.commentNum}
+        </div>
+      </div>
     </div>
   );
 }

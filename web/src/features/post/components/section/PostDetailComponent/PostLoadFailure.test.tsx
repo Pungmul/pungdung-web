@@ -114,3 +114,37 @@ it("이전 화면 없이 웹에서 바로 열었다면 확인 후 게시판 메�
   expect(router.replace).toHaveBeenCalledWith("/board/main");
   expect(router.back).not.toHaveBeenCalled();
 });
+
+it("공개 본문은 액션 조회 실패 후에도 남고 기존 상세 조회를 실행하지 않는다", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(boardQueries.list().queryKey, []);
+  const detail = vi.fn();
+  const view = vi.fn();
+  server.use(
+    http.get("/api/posts/42", () => {
+      detail();
+      return HttpResponse.error();
+    }),
+    http.post("/api/posts/42/view", () => {
+      view();
+      return HttpResponse.json(
+        { isSuccess: false, code: "ERROR", message: "실패", response: null }, { status: 503 }
+      );
+    })
+  );
+  render(
+    <ViewStoreProvider initialView="mobile">
+      <QueryClientProvider client={client}>
+        <PostDetailComponent postId={42} isGuest content={{
+          postId: 42, categoryId: 1, title: "글 제목", content: "읽을 수 있는 본문",
+          imageList: [], author: "글쓴이", timeSincePostedText: "방금",
+        }} />
+      </QueryClientProvider>
+    </ViewStoreProvider>
+  );
+  expect(screen.getByText("읽을 수 있는 본문")).toBeInTheDocument();
+  expect(await screen.findByText("추천과 댓글 수를 불러오지 못했어요.")).toBeInTheDocument();
+  expect(screen.getByText("읽을 수 있는 본문")).toBeInTheDocument();
+  expect(detail).not.toHaveBeenCalled();
+  expect(view).toHaveBeenCalledTimes(1);
+});

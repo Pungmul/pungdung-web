@@ -19,7 +19,7 @@ import { cn, useView } from "@/shared/lib";
 
 import { PostLoadFailure } from "./PostLoadFailure";
 import { usePostDetailPageViewModel } from "../../../hooks/view-model";
-import type { PostArticleDetail } from "../../../types";
+import type { PostBody } from "../../../types/post-article-detail.types";
 import { ReportPostModal } from "../../overlay/ReportPostModal";
 import { PostContentSkeleton } from "../../ui/PostContentSkeleton";
 import { PostContent } from "../PostContent";
@@ -27,9 +27,11 @@ import { PostMenu } from "../PostMenu";
 
 export function PostDetailComponent({
   postId,
+  content,
   isGuest,
 }: {
   postId: number;
+  content?: PostBody;
   isGuest: boolean;
 }) {
   const view = useView();
@@ -45,8 +47,12 @@ export function PostDetailComponent({
   useBodyScrollLock(useMobileKeyboardShell);
 
   const {
-    post, isLoading, boardName, isWriter, isDeletedPostError, hasLoadError, retryPost,
-  } = usePostDetailPageViewModel(postId);
+    post, isLoading, boardName, interaction, actionError,
+    isDeletedPostError, hasLoadError, retryPost,
+  } = usePostDetailPageViewModel(postId, content);
+  const menu = post && interaction && !isDeletedPostError
+    ? <PostMenu post={post} isWriter={interaction.isWriter} isGuest={isGuest} />
+    : undefined;
   const canShowComments = Boolean(post && !isDeletedPostError);
   const { data: comments = [], isError: isCommentListError } = useQuery({
     ...commentQueries.list(postId),
@@ -68,9 +74,17 @@ export function PostDetailComponent({
         <PostDetailMainContent
           isLoading={isLoading}
           isDeletedPostError={isDeletedPostError}
-          post={post}
-          isGuest={isGuest}
-        />
+        >
+          {post && (
+            <PostContent
+              post={post}
+              interaction={interaction}
+              actionError={actionError}
+              fitMode="fit"
+              isGuest={isGuest}
+            />
+          )}
+        </PostDetailMainContent>
       )}
       <div className="h-4" />
     </>
@@ -103,11 +117,7 @@ export function PostDetailComponent({
         <Header
           title={boardName || ""}
           className="z-30 shrink-0"
-          rightBtn={
-            isDeletedPostError ? undefined : (
-              <PostMenu isWriter={isWriter} isGuest={isGuest} />
-            )
-          }
+          rightBtn={menu}
         />
 
         <div
@@ -118,7 +128,7 @@ export function PostDetailComponent({
             [-webkit-overflow-scrolling:touch]
           "
         >
-          <div className="flex min-h-full flex-col bg-grey-100">
+          <div className="flex min-h-full shrink-0 flex-col bg-grey-100">
             {postBody}
             {commentsSection}
           </div>
@@ -142,11 +152,7 @@ export function PostDetailComponent({
       <Header
         title={boardName || ""}
         className="z-30 shrink-0"
-        rightBtn={
-          isDeletedPostError ? undefined : (
-            <PostMenu isWriter={isWriter} isGuest={isGuest} />
-          )
-        }
+        rightBtn={menu}
       />
       <article className="flex flex-grow flex-col">
         <div className="flex flex-grow flex-col bg-grey-100">
@@ -162,13 +168,11 @@ export function PostDetailComponent({
 function PostDetailMainContent({
   isLoading,
   isDeletedPostError,
-  post,
-  isGuest,
+  children,
 }: {
   isLoading: boolean;
   isDeletedPostError: boolean;
-  post: PostArticleDetail | null | undefined;
-  isGuest: boolean;
+  children: React.ReactNode;
 }) {
   if (isLoading) {
     return <PostContentSkeleton />;
@@ -186,8 +190,5 @@ function PostDetailMainContent({
       />
     );
   }
-  if (!post) {
-    return null;
-  }
-  return <PostContent post={post} fitMode="fit" isGuest={isGuest} />;
+  return children;
 }

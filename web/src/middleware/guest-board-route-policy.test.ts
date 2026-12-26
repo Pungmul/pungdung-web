@@ -16,48 +16,6 @@ function apiResponse(response: unknown) {
   );
 }
 
-function postResponse(categoryId: number | null) {
-  return apiResponse({
-    postId: 10,
-    title: "게시글",
-    content: "내용",
-    viewCount: 0,
-    likedNum: 0,
-    commentNum: 0,
-    timeSincePosted: 0,
-    timeSincePostedText: "방금 전",
-    author: "작성자",
-    imageList: [],
-    isLiked: false,
-    isWriter: false,
-    categoryId,
-  });
-}
-
-function boardResponse(categoryId: number, isPublic: boolean) {
-  return apiResponse({
-    currentCategoryId: categoryId,
-    boardInfo: {
-      rootCategoryId: categoryId,
-      rootCategoryName: "게시판",
-      childCategoryName: null,
-      isPublic,
-      childCategories: [],
-    },
-    hotPost: null,
-    recentPostList: {
-      total: 0,
-      list: [],
-      pageNum: 1,
-      pageSize: 10,
-      isFirstPage: true,
-      isLastPage: true,
-      hasPreviousPage: false,
-      hasNextPage: false,
-    },
-  });
-}
-
 describe("resolveGuestRoutePolicy", () => {
   afterEach(() => {
     process.env.BASE_URL = originalBaseUrl;
@@ -78,43 +36,16 @@ describe("resolveGuestRoutePolicy", () => {
     await expect(resolveGuestRoutePolicy("/board/2")).resolves.toBe("member-only");
   });
 
-  it("게시글의 categoryId가 비공개 게시판이면 게스트 상세 진입을 막는다", async () => {
+  it("게시글 접근 판정을 페이지에 위임하고 조회수를 변경하지 않는다", async () => {
     process.env.BASE_URL = "https://api.example.com";
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(postResponse(2))
-      .mockResolvedValueOnce(boardResponse(2, false));
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-
-    await expect(resolveGuestRoutePolicy("/board/d/10")).resolves.toBe(
-      "member-only"
-    );
+    await expect(resolveGuestRoutePolicy("/board/d/10")).resolves.toBe("post-detail");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("게시글의 categoryId가 공개 게시판이면 게스트 상세 진입을 허용한다", async () => {
-    process.env.BASE_URL = "https://api.example.com";
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(postResponse(1))
-      .mockResolvedValueOnce(boardResponse(1, true));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(resolveGuestRoutePolicy("/board/d/10")).resolves.toBe(
-      "public"
-    );
-  });
-
-  it("게시판 정책을 확인할 수 없거나 categoryId가 없으면 게스트 접근을 막는다", async () => {
+  it("게시판 정책을 확인할 수 없으면 게스트 접근을 막는다", async () => {
     process.env.BASE_URL = "";
-    await expect(resolveGuestRoutePolicy("/board/1")).resolves.toBe(
-      "member-only"
-    );
-
-    process.env.BASE_URL = "https://api.example.com";
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(postResponse(null)));
-
-    await expect(resolveGuestRoutePolicy("/board/d/10")).resolves.toBe(
-      "member-only"
-    );
+    await expect(resolveGuestRoutePolicy("/board/1")).resolves.toBe("member-only");
   });
 });

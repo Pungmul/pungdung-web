@@ -20,6 +20,8 @@ import { postQueries } from "@/features/post/queries";
 import { NativeBoardSync } from "./NativeBoardSync";
 import { createSessionStore } from "../../../native/src/core/session";
 
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const back = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/lib/useScreenRouter", () => ({ useScreenRouter: () => ({ back }) }));
 const bridge = vi.hoisted(() => ({
@@ -414,4 +416,16 @@ describe("네이티브 스택에서 게시글 변경 반영", () => {
     expect(bridge.recordBoardChange).not.toHaveBeenCalled();
     expect(localStorage.getItem(BOARD_SYNC_FALLBACK_KEY)).toBeNull();
   });
+});
+
+it("상세 WebView가 수정 화면에서 복귀하면 서버 본문을 다시 받는다", async () => {
+  const path = window.location.pathname;
+  try {
+    window.history.replaceState({}, "", "/board/d/42");
+    await session.boardChanges.recordBoardChange(session.activate(), { kind: "updated", postId: 42 });
+    show(screen());
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
+  } finally {
+    window.history.replaceState({}, "", path);
+  }
 });

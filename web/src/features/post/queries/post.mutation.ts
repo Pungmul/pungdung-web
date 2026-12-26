@@ -8,10 +8,17 @@ import {
   reportPost,
   updatePost,
 } from "../api/client";
+import { recordPostView } from "../api/client/record-post-view.api";
 
 const postMutationRoot = [...postQueries.all(), "mutation"] as const;
 
 export const postMutationOptions = {
+  view: () =>
+    mutationOptions({
+      mutationFn: recordPostView,
+      retry: false,
+      networkMode: "always",
+    }),
   create: () =>
     mutationOptions({
       mutationFn: createPost,

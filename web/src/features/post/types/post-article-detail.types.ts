@@ -9,3 +9,13 @@ export interface PostArticleDetail extends PostSummary {
   isWriter: boolean;
   categoryId: number;
 }
+
+export type PostBody = Pick<
+  PostArticleDetail,
+  "postId" | "title" | "content" | "author" | "categoryId" | "imageList" | "timeSincePostedText"
+>;
+
+export type PostInteraction = Pick<
+  PostArticleDetail,
+  "postId" | "isWriter" | "isLiked" | "viewCount" | "likedNum" | "commentNum"
+>;

@@ -73,3 +73,12 @@ export const reportPostRequestBodySchema = z.object({
 
 /** 신고 접수 성공 시 envelope.response */
 export const reportPostResponseDtoSchema = z.unknown();
+
+export const postInteractionSchema = z.object({
+  postId: z.number().int(),
+  isWriter: z.boolean(),
+  isLiked: z.boolean(),
+  viewCount: z.number().int(),
+  likedNum: z.number().int(),
+  commentNum: z.number().int(),
+});

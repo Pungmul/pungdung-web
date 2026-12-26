@@ -41,7 +41,7 @@ export function DesktopPostDetail({
           {post && !isDeletedPostError ? (
             <div className="absolute top-[8px] right-[8px] p-[2px] rounded-md flex justify-center items-center gap-[8px] bg-[#FFF]">
               <div className=" w-[36px] h-[36px] cursor-pointer flex justify-center items-center">
-                <PostMenu isWriter={post.isWriter} isGuest={isGuest} />
+                <PostMenu post={post} isWriter={post.isWriter} isGuest={isGuest} />
               </div>
             </div>
           ) : null}
@@ -62,7 +62,7 @@ export function DesktopPostDetail({
                 className="min-h-full bg-background"
               />
             ) : (
-              post && <PostContent post={post} isGuest={isGuest} />
+              post && <PostContent interaction={post} post={post} isGuest={isGuest} />
             )}
           </div>
         </div>

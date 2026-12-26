@@ -50,8 +50,8 @@ export async function PATCH(req: Request) {
         { status: 400 }
       );
     }
-    const postIdNumber = parseInt(postId, 10);
-    if (Number.isNaN(postIdNumber)) {
+    const postIdNumber = Number(postId);
+    if (!Number.isSafeInteger(postIdNumber) || postIdNumber <= 0) {
       return Response.json(
         {
           code: "INVALID_REQUEST",

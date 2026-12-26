@@ -44,6 +44,7 @@ export type BoardDataDto = z.infer<typeof boardDataDtoSchema>;
 export const boardMetadataDtoSchema = z.object({
   currentCategoryId: z.number(),
   boardInfo: boardInfoDtoSchema.extend({
+    childCategoryName: boardInfoDtoSchema.shape.childCategoryName.default(null),
     childCategories: z.array(childBoardCategoryDtoSchema.extend({
       parentId: z.number().nullable().optional(),
       isPublic: z.boolean().optional(),

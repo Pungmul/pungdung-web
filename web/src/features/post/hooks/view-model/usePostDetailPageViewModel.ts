@@ -6,15 +6,20 @@ import { useQuery } from "@tanstack/react-query";
 
 import { boardQueries } from "@/features/board";
 
+import { usePostInteraction } from "./usePostInteraction";
 import { isPostDeletedError } from "../../api/client";
 import { postQueries } from "../../queries";
+import type { PostBody } from "../../types/post-article-detail.types";
 
 /** 모바일/공통 게시글 상세 페이지: 상세·보드명·문서 제목 파생 */
-export function usePostDetailPageViewModel(postId: number) {
-  const { data: post, isLoading, isLoadingError, error, refetch } = useQuery(
-    postQueries.detail(postId)
-  );
-  const isDeletedPostError = isPostDeletedError(error);
+export function usePostDetailPageViewModel(postId: number, content?: PostBody) {
+  const { data: detail, isLoading, isLoadingError, error, refetch } = useQuery({
+    ...postQueries.detail(postId),
+    enabled: !content,
+  });
+  const { interaction, isError } = usePostInteraction(postId, Boolean(content));
+  const post = content ?? detail;
+  const isDeletedPostError = !content && isPostDeletedError(error);
 
   const { data: boardList } = useQuery(boardQueries.list());
 
@@ -32,15 +37,14 @@ export function usePostDetailPageViewModel(postId: number) {
     document.title = `풍덩 | ${post.title}`;
   }, [post, isDeletedPostError]);
 
-  const isWriter = post?.isWriter ?? false;
-
   return {
     post,
-    isLoading,
+    isLoading: !content && isLoading,
     boardName,
-    isWriter,
+    interaction: content ? interaction : detail ?? undefined,
+    actionError: isError,
     isDeletedPostError,
-    hasLoadError: isLoadingError && !isDeletedPostError,
+    hasLoadError: !content && isLoadingError && !isDeletedPostError,
     retryPost: refetch,
   };
 }
