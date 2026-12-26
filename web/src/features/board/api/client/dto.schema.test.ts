@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   boardDataDtoSchema,
+  boardMetadataDtoSchema,
   briefBoardInfoListDtoSchema,
   hotPostListResponseDtoSchema,
   myCommentListPageDtoSchema,
@@ -216,4 +217,12 @@ describe("board dto.schema", () => {
     });
     expect(parsed.success).toBe(false);
   });
+});
+
+it("게시판 구조 API에서 childCategoryName을 생략하면 null로 정규화한다", () => {
+  const boardInfo = {
+    rootCategoryId: 1, rootCategoryName: "자유 게시판", isPublic: true, childCategories: [],
+  };
+  const result = boardMetadataDtoSchema.parse({ currentCategoryId: 1, boardInfo });
+  expect(result.boardInfo).toEqual({ ...boardInfo, childCategoryName: null });
 });
