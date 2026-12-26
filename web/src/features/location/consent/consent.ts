@@ -93,10 +93,28 @@ export function hasLocationConsent() {
   return agreed && readConsent(username);
 }
 
-export async function requestLocationConsent(mode: "use" | "reconfirm" | "sharing" = "use") {
+export async function requestLocationConsent(
+  mode: "use" | "reconfirm" | "sharing" = "use",
+  signal?: AbortSignal
+) {
+  if (signal?.aborted) return false;
   if (mode === "use" && hasLocationConsent()) return true;
   if (useLocationConsent.getState().prompt) return false;
   return new Promise<boolean>((resolve) => {
-    useLocationConsent.setState({ prompt: { sharing: mode === "sharing", resolve } });
+    const prompt: Prompt = {
+      sharing: mode === "sharing",
+      resolve(accepted) {
+        signal?.removeEventListener("abort", cancel);
+        resolve(accepted);
+      },
+    };
+    function cancel() {
+      if (useLocationConsent.getState().prompt === prompt) {
+        useLocationConsent.setState({ prompt: null });
+      }
+      prompt.resolve(false);
+    }
+    signal?.addEventListener("abort", cancel, { once: true });
+    useLocationConsent.setState({ prompt });
   });
 }

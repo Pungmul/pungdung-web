@@ -7,12 +7,14 @@ import {
 } from "./dto.schema";
 
 export const updateUserLocation = async (
-  payload: UpdateUserLocationRequest
+  payload: UpdateUserLocationRequest,
+  signal: AbortSignal
 ): Promise<void> =>
   clientApiRequest({
     url: "/api/location",
     method: "POST",
     body: payload,
+    signal,
     requestBodySchema: updateUserLocationRequestSchema,
     responseSchema: voidResponseSchema,
   });

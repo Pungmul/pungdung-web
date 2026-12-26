@@ -57,15 +57,15 @@ it("이용 동의 후에도 제공 동의는 전송마다 받고 거절하면 GP
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByText("확인"));
   let result!: Promise<boolean>;
-  await act(async () => { result = updateLocation(); });
+  await act(async () => { result = updateLocation(new AbortController().signal); });
   fireEvent.click(screen.getByText("취소"));
   expect(await result).toBe(false);
   expect(gps).not.toHaveBeenCalled();
   expect(upload).not.toHaveBeenCalled();
-  await act(async () => { result = updateLocation(); });
+  await act(async () => { result = updateLocation(new AbortController().signal); });
   fireEvent.click(screen.getByText("이번 위치 제공에 동의하고 계속하기"));
   expect(await result).toBe(true);
-  expect(upload).toHaveBeenCalledExactlyOnceWith({ latitude: 37, longitude: 127 });
+  expect(upload).toHaveBeenCalledExactlyOnceWith({ latitude: 37, longitude: 127 }, expect.any(AbortSignal));
 });
 
 it("첫 요청에서 이용과 제공을 차례로 확인하고 GPS 응답 전에 철회하면 전송하지 않는다", async () => {
@@ -74,7 +74,7 @@ it("첫 요청에서 이용과 제공을 차례로 확인하고 GPS 응답 전�
   const gps = vi.fn(() => new Promise<typeof position>((resolve) => { finish = resolve; }));
   locationStore.setState({ requestGpsPosition: gps });
   let result!: Promise<boolean>;
-  await act(async () => { result = updateLocation(); });
+  await act(async () => { result = updateLocation(new AbortController().signal); });
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByText("확인"));
   const share = await screen.findByText("이번 위치 제공에 동의하고 계속하기");

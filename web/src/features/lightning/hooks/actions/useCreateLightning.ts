@@ -2,8 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { updateLocation } from "@/features/location";
-
+import { useLightningLocationUpdate } from "./useLightningLocationUpdate";
 import { createLightning } from "../../api/client";
 import type { CreateLightningResponse } from "../../api/client/dto.schema";
 import { lightningQueries } from "../../queries";
@@ -12,6 +11,7 @@ import type { LightningCreateFormData } from "../../types/schemas";
 
 export const useCreateLightning = () => {
   const queryClient = useQueryClient();
+  const updateLocation = useLightningLocationUpdate();
 
   return useMutation({
     mutationFn: async (

@@ -6,16 +6,16 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { Alert, Toast } from "@/shared";
 
+import { useLightningLocationUpdate } from "./useLightningLocationUpdate";
 import { joinLightningMeeting } from "../../api/client";
 import { lightningQueries } from "../../queries";
-
-import { updateLocation } from "@/features/location/services/updateLocation";
 
 /**
  * 카드 목록: 확인 후 참여·쿼리 갱신·토스트.
  */
 export function useLightningJoinAction() {
   const queryClient = useQueryClient();
+  const updateLocation = useLightningLocationUpdate();
 
   const handleJoinLightningMeeting = useCallback(
     ({ meetingId }: { meetingId: number }) => {
@@ -43,7 +43,7 @@ export function useLightningJoinAction() {
         },
       });
     },
-    [queryClient]
+    [queryClient, updateLocation]
   );
 
   return { handleJoinLightningMeeting };
