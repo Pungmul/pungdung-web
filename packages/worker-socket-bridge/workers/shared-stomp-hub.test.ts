@@ -7,10 +7,14 @@ const mockState = vi.hoisted(() => ({
     connected: boolean;
     options: Record<string, unknown>;
     subscribe: ReturnType<typeof vi.fn>;
-    watchForReceipt: ReturnType<typeof vi.fn>;
     deactivate: ReturnType<typeof vi.fn>;
   }>,
 }));
+
+function confirmReceipt(client: { options: Record<string, unknown> }, id: string) {
+  const emit = client.options.onUnhandledReceipt as (frame: { headers: Record<string, string> }) => void;
+  emit({ headers: { "receipt-id": id } });
+}
 
 vi.mock("sockjs-client", () => ({
   default: function MockSockJS() {
@@ -34,7 +38,6 @@ vi.mock("@stomp/stompjs", () => {
     activate = vi.fn();
     deactivate = vi.fn();
     subscribe = vi.fn(() => ({ unsubscribe: vi.fn() }));
-    watchForReceipt = vi.fn();
     publish = vi.fn();
 
     constructor(options: Record<string, unknown>) {
@@ -89,7 +92,6 @@ describe("shared stomp hub receipts", () => {
     const second = createPort();
     const firstId = hub.connectClient(first.port);
     const secondId = hub.connectClient(second.port);
-    const receipts = new Map<string, () => void>();
 
     hub.handleMessage(
       { type: "CONNECT", commandId: "connect", data: { url: "https://socket.example/ws" } },
@@ -97,9 +99,6 @@ describe("shared stomp hub receipts", () => {
     );
     const client = mockState.clientInstances[0];
     client.connected = true;
-    client.watchForReceipt.mockImplementation((receiptId: string, callback: () => void) => {
-      receipts.set(receiptId, callback);
-    });
     (client.options.onConnect as () => void)();
 
     hub.handleMessage(
@@ -116,7 +115,7 @@ describe("shared stomp hub receipts", () => {
     expect(second.messages.some((message) => message.type === "SUBSCRIBED")).toBe(false);
 
     const receiptId = client.subscribe.mock.calls[0]?.[2].receipt as string;
-    receipts.get(receiptId)?.();
+    confirmReceipt(client, receiptId);
 
     expect(first.messages).toContainEqual(
       expect.objectContaining({ type: "SUBSCRIBED", commandId: "sub-1" })
@@ -136,10 +135,8 @@ describe("shared stomp hub receipts", () => {
       const client = mockState.clientInstances[0]!;
       client.connected = true;
       (client.options.onConnect as () => void)();
-      const receipts: Array<() => void> = [];
       const callbacks: Array<(message: { body: string }) => void> = [];
       const unsubscribe = vi.fn();
-      client.watchForReceipt.mockImplementation((_id: string, confirm: () => void) => receipts.push(confirm));
       client.subscribe.mockImplementation((_topic: string, receive: (message: { body: string }) => void) => {
         callbacks.push(receive);
         return { unsubscribe };
@@ -153,9 +150,9 @@ describe("shared stomp hub receipts", () => {
       expect(unsubscribe).toHaveBeenCalledOnce();
       expect(client.subscribe).toHaveBeenCalledTimes(2);
       expect(unsubscribe.mock.invocationCallOrder[0]).toBeLessThan(client.subscribe.mock.invocationCallOrder[1]!);
-      receipts[0]!();
+      confirmReceipt(client, client.subscribe.mock.calls[0]![2].receipt);
       expect(tabs.some(tab => tab.messages.some(m => m.type === "SUBSCRIBED"))).toBe(false);
-      receipts[1]!();
+      confirmReceipt(client, client.subscribe.mock.calls[1]![2].receipt);
       callbacks.forEach(receive => receive({ body: "{}" }));
       for (const tab of tabs) {
         expect(tab.messages.filter(m => m.type === "MESSAGE")).toHaveLength(1);
@@ -228,7 +225,6 @@ describe("shared stomp hub receipts", () => {
     const leaving = createPort();
     const stayingId = hub.connectClient(staying.port);
     const leavingId = hub.connectClient(leaving.port);
-    const receipts = new Map<string, () => void>();
 
     hub.handleMessage(
       { type: "CONNECT", data: { url: "https://socket.example/ws" } },
@@ -236,9 +232,6 @@ describe("shared stomp hub receipts", () => {
     );
     const client = mockState.clientInstances[0];
     client.connected = true;
-    client.watchForReceipt.mockImplementation((receiptId: string, callback: () => void) => {
-      receipts.set(receiptId, callback);
-    });
     (client.options.onConnect as () => void)();
 
     hub.handleMessage(
@@ -252,7 +245,7 @@ describe("shared stomp hub receipts", () => {
     hub.handleMessage({ type: "UNSUBSCRIBE", data: { topic: "/topic/a" } }, leavingId);
 
     const receiptId = client.subscribe.mock.calls[0]?.[2].receipt as string;
-    receipts.get(receiptId)?.();
+    confirmReceipt(client, receiptId);
 
     expect(leaving.messages.some((message) => message.type === "SUBSCRIBED")).toBe(false);
     expect(staying.messages).toContainEqual(
@@ -274,10 +267,6 @@ describe("shared stomp hub receipts", () => {
     );
     const client = mockState.clientInstances[0];
     client.connected = true;
-    const receipts = new Map<string, () => void>();
-    client.watchForReceipt.mockImplementation((receiptId: string, callback: () => void) => {
-      receipts.set(receiptId, callback);
-    });
     (client.options.onConnect as () => void)();
     hub.handleMessage(
       { type: "SUBSCRIBE", commandId: "stay", data: { topic: "/topic/a" } },
@@ -287,7 +276,7 @@ describe("shared stomp hub receipts", () => {
       { type: "SUBSCRIBE", commandId: "other", data: { topic: "/topic/a" } },
       secondId
     );
-    receipts.get(client.subscribe.mock.calls[0]?.[2].receipt as string)?.();
+    confirmReceipt(client, client.subscribe.mock.calls[0]?.[2].receipt as string);
 
     hub.handleMessage(
       { type: "RECONNECT", commandId: "reconnect", data: { url: "https://socket.example/ws" } },
@@ -297,12 +286,8 @@ describe("shared stomp hub receipts", () => {
     const replacement = mockState.clientInstances[1];
     expect(replacement).toBeDefined();
     replacement.connected = true;
-    const nextReceipts = new Map<string, () => void>();
-    replacement.watchForReceipt.mockImplementation((receiptId: string, callback: () => void) => {
-      nextReceipts.set(receiptId, callback);
-    });
     (replacement.options.onConnect as () => void)();
-    nextReceipts.get(replacement.subscribe.mock.calls.at(-1)?.[2].receipt as string)?.();
+    confirmReceipt(replacement, replacement.subscribe.mock.calls.at(-1)?.[2].receipt as string);
 
     expect(second.messages.filter((message) => message.type === "SUBSCRIBED").length).toBeGreaterThan(0);
     expect(client.deactivate).toHaveBeenCalled();

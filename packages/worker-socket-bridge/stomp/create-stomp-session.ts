@@ -1,5 +1,16 @@
 import { type StompSubscription } from "@stomp/stompjs";
 
+import { buildStompConnectionProbe } from "./connection-probe";
+import { SOCKET_NOT_CONNECTED_REASON } from "./constants";
+import { formatWorkerError, safeParseMessageBody } from "./message-envelope-utils";
+import { createStompLivenessTracker } from "./stomp-liveness";
+import { createSessionResponseDispatch } from "./stomp-response-dispatch";
+import { buildMessage } from "./stomp-response-emitters";
+import {
+  activateStompTransport,
+  type StompTransportRefs,
+} from "./stomp-transport";
+import { releaseExpiredSubscription, subscribeTopicWithReceipt } from "./subscribe-topic-with-receipt";
 import type {
   CommandEnvelope,
   ConnectionPhase,
@@ -12,18 +23,6 @@ import type {
   QueuedSubscription,
   TopicPayload,
 } from "../workers/shared/worker-message-types";
-
-import { buildStompConnectionProbe } from "./connection-probe";
-import { SOCKET_NOT_CONNECTED_REASON } from "./constants";
-import { formatWorkerError, safeParseMessageBody } from "./message-envelope-utils";
-import { createStompLivenessTracker } from "./stomp-liveness";
-import { createSessionResponseDispatch } from "./stomp-response-dispatch";
-import { buildMessage } from "./stomp-response-emitters";
-import {
-  activateStompTransport,
-  type StompTransportRefs,
-} from "./stomp-transport";
-import { releaseExpiredSubscription, subscribeTopicWithReceipt } from "./subscribe-topic-with-receipt";
 
 export type StompSession = {
   handleCommand(envelope: CommandEnvelope): void;
@@ -55,6 +54,7 @@ export function createStompSession(
     });
   };
   const transportRefs: StompTransportRefs = {
+    pendingReceipts: new Map(),
     stompClient: null,
     transportSocket: null,
   };
@@ -132,6 +132,7 @@ export function createStompSession(
 
     subscribeTopicWithReceipt({
       client: stompClient,
+      receipts: transportRefs.pendingReceipts,
       topic,
       onMessage: (message) => {
         liveness.touchServerActivity();
@@ -154,6 +155,7 @@ export function createStompSession(
       return;
     }
 
+    transportRefs.pendingReceipts.clear();
     subscriptions.clear();
     confirmedTopics.clear();
 
@@ -233,6 +235,7 @@ export function createStompSession(
         retryPendingPublishes();
       },
       onWebSocketReconnecting: () => {
+        transportRefs.pendingReceipts.clear();
         subscriptions.clear();
         confirmedTopics.clear();
       },
@@ -355,6 +358,7 @@ export function createStompSession(
     commandId: string | null
   ): Promise<void> {
     const version = ++replaceVersion;
+    transportRefs.pendingReceipts.clear();
     subscriptions.clear();
     confirmedTopics.clear();
     pendingTopicAcks.forEach((waiters, topic) => {
@@ -391,6 +395,7 @@ export function createStompSession(
       transportRefs.stompClient = null;
       transportRefs.transportSocket = null;
       liveness.resetServerActivity();
+      transportRefs.pendingReceipts.clear();
       subscriptions.clear();
       confirmedTopics.clear();
       pendingTopicAcks.clear();

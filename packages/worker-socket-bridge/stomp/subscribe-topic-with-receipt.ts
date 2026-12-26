@@ -15,7 +15,6 @@ export function releaseExpiredSubscription(subscription: StompSubscription): boo
 }
 
 type ReceiptStompClient = {
-  watchForReceipt: (receiptId: string, callback: () => void) => void;
   subscribe: (
     destination: string,
     callback: messageCallbackType,
@@ -24,11 +23,12 @@ type ReceiptStompClient = {
 };
 
 /**
- * `watchForReceipt`를 `SUBSCRIBE`보다 먼저 등록한다.
+ * STOMP의 watchForReceipt는 취소할 수 없어 직접 구독별 확인 콜백을 관리한다.
  * 구독 객체가 현재 연결의 등록값과 같을 때만 확인 콜백을 호출한다.
  */
 export function subscribeTopicWithReceipt(options: {
   client: ReceiptStompClient;
+  receipts: Map<string, () => void>;
   topic: string;
   onMessage: messageCallbackType;
   track: (subscription: StompSubscription) => void;
@@ -52,21 +52,32 @@ export function subscribeTopicWithReceipt(options: {
     options.onConfirmed();
   };
 
-  options.client.watchForReceipt(receiptId, () => {
+  const forget = () => options.receipts.delete(receiptId);
+  options.receipts.set(receiptId, () => {
+    forget();
     receiptSeen = true;
     tryConfirm();
   });
 
-  subscription = options.client.subscribe(
-    options.topic,
-    (message) => {
-      if (subscription == null || !options.isCurrent(subscription)) {
-        return;
-      }
-      options.onMessage(message);
-    },
-    { receipt: receiptId }
-  );
+  try {
+    const raw = options.client.subscribe(
+      options.topic,
+      (message) => {
+        if (subscription && options.isCurrent(subscription)) options.onMessage(message);
+      },
+      { receipt: receiptId }
+    );
+    subscription = {
+      id: raw.id,
+      unsubscribe(headers) {
+        forget();
+        raw.unsubscribe(headers);
+      },
+    };
+  } catch (error) {
+    forget();
+    throw error;
+  }
   receiptDeadlines.set(subscription, Date.now() + SUBSCRIPTION_RECEIPT_TIMEOUT_MS);
   options.track(subscription);
   tryConfirm();
