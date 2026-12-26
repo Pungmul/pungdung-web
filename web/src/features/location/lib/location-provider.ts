@@ -5,6 +5,7 @@ import { getNativeLocationBridge } from "@/shared/lib/native-app-info";
 import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
 
 import { isFiniteLatLng } from "./is-finite-lat-lng";
+import { hasLocationConsent } from "../consent/consent";
 import type { LocationType } from "../types";
 
 export function locationBridge() {
@@ -39,6 +40,7 @@ function waitForActivation(): Promise<number> {
 export async function readPosition(requestPermission: boolean): Promise<LocationType> {
   const initialActivation = window.__pungdungActivation;
   const bridge = await locationBridge();
+  if (!hasLocationConsent()) throw locationError("denied");
   if (!bridge) {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) return reject(new Error("Geolocation is not supported by this browser."));
@@ -50,13 +52,13 @@ export async function readPosition(requestPermission: boolean): Promise<Location
     });
   }
   const activation = initialActivation || window.__pungdungActivation || await waitForActivation();
-  if (activation !== window.__pungdungActivation) throw locationError("unavailable");
+  if (!hasLocationConsent() || activation !== window.__pungdungActivation) throw locationError("unavailable");
   if (requestPermission) {
     const state = await bridge.requestLocationPermission(activation);
     if (!state.servicesEnabled) throw locationError("disabled");
     if (state.status !== "granted") throw locationError("denied");
   }
-  if (activation !== window.__pungdungActivation) throw locationError("unavailable");
+  if (!hasLocationConsent() || activation !== window.__pungdungActivation) throw locationError("unavailable");
   const result = await bridge.getCurrentLocation(activation);
   if (!result.ok) throw locationError(result.reason);
   if (window.__pungdungActivation !== activation || !isFiniteLatLng(result.position)) {
@@ -91,7 +93,7 @@ export function watchLocation(
     const current = generation;
     try {
       const bridge = await locationBridge();
-      if (current !== generation) return;
+      if (current !== generation || !hasLocationConsent()) return;
       if (!bridge) {
         const status = await navigator.permissions?.query({ name: "geolocation" });
         if (current !== generation || status?.state !== "granted" || !navigator.geolocation) return;

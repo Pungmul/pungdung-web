@@ -1,3 +1,5 @@
+import { LocationConsentHost } from "@/features/location/consent/LocationConsent";
+import { refreshConsent, saveLocationConsent } from "@/features/location/consent/consent";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
@@ -35,28 +37,35 @@ describe("번개 탭에서 위치 권한 설정 후 복귀", () => {
   });
 
   it.each([
-    { scenario: "같은 화면이면 새 좌표를 한 번 저장한다", activation: 2, writes: 1 },
-    { scenario: "위치 조회 중 화면을 닫으면 저장하지 않는다", activation: 0, writes: 0 },
-    { scenario: "위치 조회 중 활성 화면이 교체되면 이전 좌표를 저장하지 않는다", activation: 3, writes: 0 },
-  ])("$scenario", async ({ activation, writes }) => {
+    { scenario: "같은 화면이면 서버 전송 없이 새 좌표를 표시한다", activation: 2, visible: true },
+    { scenario: "위치 조회 중 화면을 닫으면 표시하지 않는다", activation: 0, visible: false },
+    { scenario: "위치 조회 중 활성 화면이 교체되면 이전 좌표를 표시하지 않는다", activation: 3, visible: false },
+  ])("$scenario", async ({ activation, visible }) => {
     const position = { latitude: 37, longitude: 127 };
-    const fetchLocation = vi.fn(async (_url: string, init: RequestInit) => {
-      if (init.method === "GET") window.__pungdungActivation = activation;
-      return Response.json({ code: "OK", message: "OK", isSuccess: true, response: null });
-    });
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    saveLocationConsent("member", true);
+    refreshConsent("member");
+    const fetchLocation = vi.fn();
     vi.stubGlobal("fetch", fetchLocation);
     window.__pungdungActivation = 1;
     bridge.getLocationPermission.mockResolvedValueOnce({ status: "denied", canAskAgain: false, servicesEnabled: true })
       .mockResolvedValue({ status: "granted", canAskAgain: true, servicesEnabled: true });
-    bridge.getCurrentLocation.mockResolvedValue({ ok: true, position });
+    bridge.getCurrentLocation.mockImplementation(async () => {
+      window.__pungdungActivation = activation;
+      return { ok: true, position };
+    });
     openSettings.mockResolvedValue("done");
     render(
       <QueryClientProvider client={new QueryClient()}>
+        <LocationConsentHost username="member" />
         <LightningLocationAllowCta />
         <AlertModal />
       </QueryClientProvider>
     );
-    fireEvent.click(await screen.findByRole("button", { name: "내 위치 공유" }));
+    fireEvent.click(await screen.findByRole("button", { name: "내 위치 사용" }));
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "확인" }));
     fireEvent.click(await screen.findByRole("button", { name: "설정으로 이동" }));
     await waitFor(() => expect(openSettings).toHaveBeenCalledOnce());
 
@@ -67,10 +76,7 @@ describe("번개 탭에서 위치 권한 설정 후 복귀", () => {
 
     expect(bridge.requestLocationPermission).not.toHaveBeenCalled();
     expect(bridge.getCurrentLocation).toHaveBeenCalledExactlyOnceWith(2);
-    expect(locationStore.getState().currentLocation).toEqual(position);
-    expect(fetchLocation.mock.calls.filter(([, init]) => init.method === "GET")).toHaveLength(1);
-    const posts = fetchLocation.mock.calls.filter(([, init]) => init.method === "POST");
-    expect(posts).toHaveLength(writes);
-    if (writes) expect(posts[0]).toEqual(["/api/location", expect.objectContaining({ body: JSON.stringify(position) })]);
+    expect(locationStore.getState().currentLocation).toEqual(visible ? position : null);
+    expect(fetchLocation).not.toHaveBeenCalled();
   });
 });

@@ -3,16 +3,18 @@
 import { motion } from "framer-motion";
 
 interface ToggleProps {
+  id?: string;
   checked: boolean;
   toggle: (checked: boolean) => void;
   label: string;
   disabled?: boolean;
 }
 
-export function Toggle({ checked, toggle, label, disabled = false }: ToggleProps) {
+export function Toggle({ id, checked, toggle, label, disabled = false }: ToggleProps) {
   return (
     <label className={`relative inline-flex items-center ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
       <input
+        id={id}
         type="checkbox"
         role="switch"
         aria-label={label}

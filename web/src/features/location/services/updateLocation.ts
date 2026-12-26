@@ -1,23 +1,22 @@
-import { isFiniteLatLng } from "../lib";
 import { locationStore } from "../store";
 
-import { persistCurrentLocationToServer } from "./persist-current-location";
-import { fetchUserLocation } from "../api/client";
-import type { LocationType } from "../types";
+import { updateUserLocation } from "../api/client";
+import { hasLocationConsent, requestLocationConsent } from "../consent/consent";
 
-export const updateLocation = async (): Promise<LocationType> => {
-  const serverLocation = await fetchUserLocation();
-  let position: LocationType;
+export async function updateLocation(signal: AbortSignal) {
+  const activation = window.__pungdungActivation;
+  const isActive = () => !signal.aborted && activation === window.__pungdungActivation;
+  if (activation === 0 || !isActive()) return false;
+  if (!(await requestLocationConsent("use", signal)) || !isActive()) return false;
+  if (!(await requestLocationConsent("sharing", signal)) || !isActive()) return false;
+
   try {
-    position = await locationStore.getState().requestGpsPosition();
+    const position = await locationStore.getState().requestGpsPosition();
+    if (!isActive() || !hasLocationConsent()) return false;
+    await updateUserLocation(position, signal);
+    return isActive() && hasLocationConsent();
   } catch (error) {
-    const { currentLocation, locationSource } = locationStore.getState();
-    if (currentLocation && locationSource !== "gps") return currentLocation;
+    if (!isActive()) return false;
     throw error;
   }
-  const result = await persistCurrentLocationToServer(
-    isFiniteLatLng(serverLocation) ? serverLocation : null
-  );
-  if (result === "failed") throw new Error("위치 정보를 저장할 수 없습니다.");
-  return position;
-};
+}

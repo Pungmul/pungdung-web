@@ -1,4 +1,4 @@
-export { fetchNearLightning } from "./api/client";
+export { fetchLightningData, fetchNearLightning } from "./api/client";
 export {
   LightningListOverlay,
   LightningMapSection,

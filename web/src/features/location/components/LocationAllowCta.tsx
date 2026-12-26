@@ -15,10 +15,10 @@ export function LocationAllowCta({ onAllowed }: LocationAllowCtaProps) {
   const locationSource = locationStore((state) => state.locationSource);
   const [tooltipPinned, setTooltipPinned] = useState(false);
   const [tooltipHovered, setTooltipHovered] = useState(false);
-  const { access, busy, notice, allow } = useLocationAccess(onAllowed);
+  const { access, agreed, busy, notice, allow } = useLocationAccess(onAllowed);
   const tooltipOpen = tooltipPinned || tooltipHovered;
 
-  if (access === "unknown" || access === "granted" || (access === "browser" && locationSource === "gps")) {
+  if (agreed && (access === "unknown" || access === "granted" || (access === "browser" && locationSource === "gps"))) {
     return null;
   }
   return (
@@ -30,7 +30,7 @@ export function LocationAllowCta({ onAllowed }: LocationAllowCtaProps) {
           className="flex items-center justify-center rounded-[4px] border border-grey-500 bg-background px-[6px] py-[4px] text-[12px] text-grey-600 disabled:opacity-50"
           onClick={() => void allow()}
         >
-          내 위치 공유
+          내 위치 사용
         </button>
         <span
           className="relative inline-flex shrink-0 items-center overflow-visible"

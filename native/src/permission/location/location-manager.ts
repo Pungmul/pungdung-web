@@ -47,7 +47,6 @@ export function createLocationManager(loadLocationModule: () => Promise<Location
     id: number;
     send: (update: LocationUpdate) => void;
     path: (() => string) | undefined;
-    initial?: Promise<LocationResult>;
   } | undefined;
   let homeFix: { timestamp: number; result: LocationResult } | undefined;
   let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -80,25 +79,17 @@ export function createLocationManager(loadLocationModule: () => Promise<Location
     getLocationPermission: () => permission(),
     async requestLocationPermission(id) {
       if (!screen || screen.id !== id) throw new Error("비활성 화면입니다.");
-      delete screen.initial;
       prompt ??= permission(id).finally(() => { prompt = undefined; });
       return prompt;
     },
     async getCurrentLocation(id) {
       if (!screen || screen.id !== id) return unavailable;
-      const initial = screen.initial;
-      delete screen.initial;
       const home = homeFix;
       clearHomeFix();
       const state = await permission();
       if (screen?.id !== id) return unavailable;
       if (!state.servicesEnabled) return { ok: false, reason: "disabled" };
       if (state.status !== "granted") return { ok: false, reason: "denied" };
-      if (initial && screen.path?.() === "/lightning") {
-        const result = await initial;
-        if (screen?.id !== id || screen.path?.() !== "/lightning") return unavailable;
-        return result;
-      }
       if (home && screen.path?.() === "/lightning") {
         const age = Date.now() - home.timestamp;
         if (age >= 0 && age < MAX_LOCATION_AGE_MS) return home.result;
@@ -169,15 +160,6 @@ export function createLocationManager(loadLocationModule: () => Promise<Location
       // 새 탭의 focus가 기존 탭의 blur보다 먼저 올 수도 있다.
       if (path?.() !== "/lightning" || (screen && screen.path?.() !== "/home")) clearHomeFix();
       screen = { id, send, path };
-    },
-    prepareLightningLocation(id: number) {
-      if (!screen || screen.id !== id || screen.path?.() !== "/lightning" || homeFix || screen.initial) return;
-      // 첫 브리지 호출이 웹뷰의 로딩 중에 시작한 측정 결과를 한 번만 가져간다.
-      const initial = methods.getCurrentLocation(id).catch(() => unavailable);
-      screen.initial = initial;
-      setTimeout(() => {
-        if (screen?.id === id && screen.initial === initial) delete screen.initial;
-      }, MAX_LOCATION_AGE_MS);
     },
     deactivate(id: number | null, reason?: "blur") {
       if (!screen || screen.id !== id) return;

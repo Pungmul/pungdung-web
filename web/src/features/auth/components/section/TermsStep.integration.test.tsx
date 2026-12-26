@@ -41,6 +41,7 @@ describe("AUTH-020 | 이메일 회원가입 - 필수 약관 미동의", () => {
       screen.getByRole("checkbox", { name: /개인정보 이용에 동의합니다/ })
     );
 
+    expect(screen.queryByRole("checkbox", { name: /위치/ })).toBeNull();
     expect(screen.getByRole("button", { name: "다음" })).toBeEnabled();
   });
 });

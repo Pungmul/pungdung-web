@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { Alert, Toast } from "@/shared";
 
+import { useLightningLocationUpdate } from "./useLightningLocationUpdate";
 import { joinLightningMeeting } from "../../api/client";
 import { lightningQueries } from "../../queries";
 
@@ -14,6 +15,7 @@ import { lightningQueries } from "../../queries";
  */
 export function useLightningJoinAction() {
   const queryClient = useQueryClient();
+  const updateLocation = useLightningLocationUpdate();
 
   const handleJoinLightningMeeting = useCallback(
     ({ meetingId }: { meetingId: number }) => {
@@ -24,6 +26,7 @@ export function useLightningJoinAction() {
         onConfirm: () => {
           void (async () => {
             try {
+              if (!(await updateLocation())) return;
               await joinLightningMeeting({ meetingId });
               await queryClient.invalidateQueries(lightningQueries.all());
               Toast.show({
@@ -40,7 +43,7 @@ export function useLightningJoinAction() {
         },
       });
     },
-    [queryClient]
+    [queryClient, updateLocation]
   );
 
   return { handleJoinLightningMeeting };

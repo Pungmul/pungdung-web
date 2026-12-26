@@ -34,7 +34,7 @@ it("홈에서 근처 번개 조회가 실패해도 위치 공유를 유지하고
   );
 
   const retry = await screen.findByRole("button", { name: "다시 시도" });
-  expect(await screen.findByRole("button", { name: "내 위치 공유" })).toBeEnabled();
+  expect(await screen.findByRole("button", { name: "내 위치 사용" })).toBeEnabled();
   list.mockReturnValue(<p>조회한 번개</p>);
   await user.click(retry);
   expect(await screen.findByText("조회한 번개")).toBeVisible();
@@ -44,5 +44,5 @@ it("홈에서 근처 번개 조회가 실패해도 위치 공유를 유지하고
     permission.state = "granted";
     permission.dispatchEvent(new Event("change"));
   });
-  expect(screen.queryByRole("button", { name: "내 위치 공유" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "내 위치 사용" })).toBeEnabled();
 });

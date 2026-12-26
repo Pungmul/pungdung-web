@@ -6,7 +6,7 @@ import { useCallback, useRef, type RefObject } from "react";
 import { AppState } from "react-native";
 
 import { session } from "../../session";
-import { locationManager, supportsLocation } from "../../../permission/location/location-module";
+import { locationManager } from "../../../permission/location/location-module";
 
 export function useWebViewActivation(web: RefObject<WebViewHandle | null>, target: string) {
   const { name } = useRoute();
@@ -26,9 +26,6 @@ export function useWebViewActivation(web: RefObject<WebViewHandle | null>, targe
       );
     }, () => currentPath.current);
     session.setPath(id, currentPath.current);
-    if (supportsLocation && session.getSnapshot().snapshot.auth.status === "authenticated") {
-      locationManager.prepareLightningLocation(id);
-    }
     web.current?.injectJavaScript(
       `window.__pungdungActivation = ${id};
        if (window.__pungdungBoardCursor === undefined) window.__pungdungBoardCursor = ${initialBoardRevision.current};
