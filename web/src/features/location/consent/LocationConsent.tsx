@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 
-import { locationTermsUrl, refreshConsent, requestLocationConsent, saveLocationConsent, useLocationConsent } from "./consent";
+import { locationTermsUrl, refreshConsent, requestLocationConsent, saveLocationConsent, saveLocationSharingConsent, useLocationConsent } from "./consent";
 import { locationStore } from "../store/locationStore";
 
 import { nearLightningQueryKey } from "@/features/home/constant/near-lightning-query-key";
@@ -52,9 +52,14 @@ export function LocationConsentHost({ username }: { username: string | undefined
 
   function finish(accepted: boolean) {
     if (!prompt) return;
-    if (accepted && (!username || (!prompt.sharing && !saveLocationConsent(username, true)))) {
-      setError(true);
-      return;
+    if (accepted) {
+      const saved = username && (prompt.sharing
+        ? saveLocationSharingConsent(username)
+        : saveLocationConsent(username, true));
+      if (!saved) {
+        setError(true);
+        return;
+      }
     }
     useLocationConsent.setState({ prompt: null });
     refreshConsent(username);
