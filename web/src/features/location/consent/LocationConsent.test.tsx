@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
+import { useLocationConsentOnEntry } from "./useLocationConsentOnEntry";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LocationConsentHost, LocationConsentSetting } from "./LocationConsent";
 import { hasLocationConsent, refreshConsent } from "./consent";
@@ -22,6 +24,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  delete window.__pungdungActivation;
   vi.clearAllMocks();
   locationStore.setState(locationStore.getInitialState());
 });
@@ -29,11 +32,12 @@ afterEach(() => {
 it("취소, 계정 전환, 철회 시 위치 사용을 막고 기존 좌표를 지운다", async () => {
   const toggle = screen.getByRole("switch");
   fireEvent.click(toggle);
-  fireEvent.click(screen.getByText("나중에"));
+  fireEvent.click(screen.getByText("취소"));
   expect(hasLocationConsent()).toBe(false);
   await expect(locationStore.getState().requestGpsPosition()).rejects.toThrow("동의");
   fireEvent.click(toggle);
-  fireEvent.click(screen.getByText("동의하고 계속하기"));
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByText("확인"));
   expect(hasLocationConsent()).toBe(true);
   act(() => refreshConsent("bob"));
   expect(hasLocationConsent()).toBe(false);
@@ -49,10 +53,11 @@ it("이용 동의 후에도 제공 동의는 전송마다 받고 거절하면 GP
   const gps = vi.fn().mockResolvedValue({ latitude: 37, longitude: 127 });
   locationStore.setState({ requestGpsPosition: gps });
   fireEvent.click(screen.getByRole("switch"));
-  fireEvent.click(screen.getByText("동의하고 계속하기"));
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByText("확인"));
   let result!: Promise<boolean>;
   await act(async () => { result = updateLocation(); });
-  fireEvent.click(screen.getByText("나중에"));
+  fireEvent.click(screen.getByText("취소"));
   expect(await result).toBe(false);
   expect(gps).not.toHaveBeenCalled();
   expect(upload).not.toHaveBeenCalled();
@@ -69,7 +74,8 @@ it("첫 요청에서 이용과 제공을 차례로 확인하고 GPS 응답 전�
   locationStore.setState({ requestGpsPosition: gps });
   let result!: Promise<boolean>;
   await act(async () => { result = updateLocation(); });
-  fireEvent.click(screen.getByText("동의하고 계속하기"));
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByText("확인"));
   const share = await screen.findByText("이번 위치 제공에 동의하고 계속하기");
   expect(gps).not.toHaveBeenCalled();
   await act(async () => { fireEvent.click(share); });
@@ -78,4 +84,39 @@ it("첫 요청에서 이용과 제공을 차례로 확인하고 GPS 응답 전�
   finish(position);
   expect(await result).toBe(false);
   expect(upload).not.toHaveBeenCalled();
+});
+
+it("번개 진입 시 전문을 표시하고 체크 후 확인할 때만 GPS를 요청한다", async () => {
+  const gps = vi.fn().mockResolvedValue({ latitude: 37, longitude: 127 });
+  locationStore.setState({ requestGpsPosition: gps });
+  const entry = renderHook(useLocationConsentOnEntry);
+  expect(screen.getByRole("dialog")).toHaveAccessibleName("위치기반서비스 이용약관 동의");
+  expect(screen.getByTitle("위치기반서비스 이용약관 전문")).toHaveAttribute("src", "/terms/location.html#sheet");
+  fireEvent.click(screen.getByText("확인"));
+  expect(screen.getByRole("alert")).toBeVisible();
+  expect(hasLocationConsent()).toBe(false);
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(gps).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(screen.getByText("확인")); });
+  expect(gps).toHaveBeenCalledOnce();
+  entry.unmount();
+  renderHook(useLocationConsentOnEntry);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("사전 로딩과 취소 후 복귀 시에는 열지 않고 화면을 벗어나면 닫는다", () => {
+  window.__pungdungActivation = 0;
+  const entry = renderHook(useLocationConsentOnEntry);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  window.__pungdungActivation = 2;
+  act(() => { window.dispatchEvent(new Event(APP_ACTIVE_EVENT)); });
+  fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  act(() => { window.dispatchEvent(new Event(APP_ACTIVE_EVENT)); });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(hasLocationConsent()).toBe(false);
+  entry.unmount();
+  const next = renderHook(useLocationConsentOnEntry);
+  expect(screen.getByRole("dialog")).toBeVisible();
+  next.unmount();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

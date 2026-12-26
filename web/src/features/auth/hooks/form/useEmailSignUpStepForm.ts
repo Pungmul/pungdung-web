@@ -17,7 +17,6 @@ import {
 } from "../../types/schemas";
 
 type EmailSignUpForm = IEmailSignUpFormData & {
-  locationAgree?: boolean | undefined;
   usingTermAgree: boolean;
   personalInfoAgree: boolean;
 };
@@ -59,7 +58,6 @@ export function useEmailSignUpStepForm(initialInviteCode = "") {
     defaultValues: {
       ...initialEmailSignUpData,
       inviteCode: initialInviteCode,
-      locationAgree: false,
       usingTermAgree: false,
       personalInfoAgree: false,
     },

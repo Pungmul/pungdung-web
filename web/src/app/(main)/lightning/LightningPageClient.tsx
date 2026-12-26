@@ -24,8 +24,11 @@ import { Spinner } from "@/shared";
 
 import "swiper/css";
 import "swiper/css/pagination";
+import { useLocationConsentOnEntry } from "@/features/location/consent/useLocationConsentOnEntry";
 
 export function LightningPageClient() {
+  useLocationConsentOnEntry();
+
   return (
     <Suspense
       clientOnly

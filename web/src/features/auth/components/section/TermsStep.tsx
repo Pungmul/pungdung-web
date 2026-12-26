@@ -12,8 +12,6 @@ import { AUTH_UI_MESSAGE, SIGN_UP_FORM_FIELD } from "../../constants";
 import { useTermStepForm } from "../../hooks/form";
 import type { TermsStepFormData } from "../../types/schemas";
 
-import { locationTermsUrl } from "@/features/location/consent/consent";
-
 const TERMS_FIELDS = SIGN_UP_FORM_FIELD.TERMS;
 const TERMS_FIELDS_LABEL = AUTH_UI_MESSAGE.TERMS_STEP;
 
@@ -22,7 +20,7 @@ interface TermsStepProps {
 }
 
 export const TermsStep: React.FC<TermsStepProps> = ({ onSubmit }) => {
-  const { control, requiredChecked, isAllChecked, handleAllCheck, submitTermsStep } =
+  const { control, isAllChecked, handleAllCheck, submitTermsStep } =
     useTermStepForm();
 
   return (
@@ -39,6 +37,7 @@ export const TermsStep: React.FC<TermsStepProps> = ({ onSubmit }) => {
           id="agree-all"
           name="agreeAll"
           label={TERMS_FIELDS_LABEL.AGREE_ALL}
+          required
           value={isAllChecked}
           onChange={handleAllCheck}
           className="bg-grey-100 rounded-[6px]"
@@ -97,23 +96,13 @@ export const TermsStep: React.FC<TermsStepProps> = ({ onSubmit }) => {
             <ChevronRightIcon className="size-full" aria-hidden />
           </Link>
         </div>
-        <Space h={4} />
-        <div className="flex items-center justify-between">
-          <Controller control={control} name="locationAgree" render={({ field }) => (
-            <Checkbox name={field.name} label="위치기반서비스 이용약관 (선택)" checked={!!field.value} onChange={field.onChange} />
-          )} />
-          <a href={locationTermsUrl} target="_blank" rel="noreferrer" aria-label="위치기반서비스 이용약관 전문 보기" className="flex size-6 items-center justify-center p-1">
-            <ChevronRightIcon className="size-full" aria-hidden />
-          </a>
-        </div>
-        <p className="px-4 text-xs text-grey-500">이 기기에만 저장돼요. 동의하지 않아도 가입할 수 있어요.</p>
       </div>
       <BottomFixedButton
-        disabled={!requiredChecked}
+        disabled={!isAllChecked}
         type="submit"
         className={"bg-primary disabled:bg-primary-light text-background"}
       >
-        {requiredChecked ? AUTH_UI_MESSAGE.FLOW.NEXT : AUTH_UI_MESSAGE.FLOW.AGREE_TERMS_TO_CONTINUE}
+        {isAllChecked ? AUTH_UI_MESSAGE.FLOW.NEXT : AUTH_UI_MESSAGE.FLOW.AGREE_TERMS_TO_CONTINUE}
       </BottomFixedButton>
     </form>
   );
