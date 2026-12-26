@@ -4,16 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import type { TouchEvent } from "react";
 
-function isIOSLikeBrowser() {
-  if (typeof window === "undefined") return false;
-
-  const ua = window.navigator.userAgent;
-
-  return (
-    /iPad|iPhone|iPod/.test(ua) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-  );
-}
+import { isIOSLikeBrowser } from "@/shared/lib/view/isIOSLikeBrowser";
 
 interface UseIOSKeyboardOpacityFixOptions {
   enabled?: boolean;

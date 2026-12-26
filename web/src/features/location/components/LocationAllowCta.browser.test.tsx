@@ -1,0 +1,120 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { AlertModal } from "@/shared/components/ui/AlertModal";
+import { alertStore } from "@/shared/store";
+
+import { LocationAllowCta } from "./LocationAllowCta";
+import { LocationConsentHost } from "../consent/LocationConsent";
+import { saveLocationConsent } from "../consent/consent";
+
+const gps = vi.fn();
+const permission = Object.assign(new EventTarget(), { state: "denied" });
+const query = vi.fn(async () => permission);
+
+function renderCta(userAgent: string, standalone = true) {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    matches: media === "(display-mode: standalone)" && standalone && userAgent === "Android",
+  }));
+  vi.stubGlobal("navigator", {
+    userAgent,
+    standalone: standalone && userAgent === "iPhone",
+    permissions: { query },
+    geolocation: { getCurrentPosition: gps },
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <LocationConsentHost username="member" />
+      <LocationAllowCta />
+      <AlertModal />
+    </QueryClientProvider>
+  );
+}
+
+async function useMyLocation() {
+  fireEvent.click(await screen.findByRole("button", { name: "내 위치 사용" }));
+}
+
+async function acceptTerms() {
+  fireEvent.click(await screen.findByRole("checkbox"));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "확인" })); });
+}
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  localStorage.clear();
+  saveLocationConsent("member", true);
+  permission.state = "denied";
+});
+
+afterEach(() => {
+  cleanup();
+  alertStore.getState().close();
+  vi.unstubAllGlobals();
+  query.mockReset();
+  gps.mockReset();
+});
+
+it.each([
+  ["iPhone", true, "개인정보 보호 및 보안 → 위치 서비스"],
+  ["Android", true, "Chrome에서는 설정 → 사이트 설정 → 위치"],
+  ["Android", false, "브라우저의 사이트 설정"],
+  ["iPhone", false, "브라우저의 사이트 설정"],
+])("%s 설치 여부 %s에 맞는 단일 확인 안내를 표시한다", async (ua, standalone, guide) => {
+  renderCta(ua, standalone);
+  await useMyLocation();
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent(guide);
+  expect(dialog.querySelectorAll("button")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "확인" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByText("내 위치 사용")).toBeEnabled();
+  expect(gps).not.toHaveBeenCalled();
+});
+
+it("첫 거절 직후에는 안내하지 않고 다시 누를 때 안내한다", async () => {
+  permission.state = "prompt";
+  gps.mockImplementationOnce((_, reject) => {
+    permission.state = "denied";
+    reject({ code: 1 });
+  });
+  renderCta("iPhone");
+  await useMyLocation();
+  await acceptTerms();
+  expect(gps).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await useMyLocation();
+  expect(await screen.findByRole("dialog")).toHaveTextContent("위치 서비스");
+  expect(gps).toHaveBeenCalledOnce();
+});
+
+it("권한 변경 이벤트가 없어도 다시 누르면 권한을 확인하며 GPS 시간 초과 후 재시도할 수 있다", async () => {
+  renderCta("Android");
+  await useMyLocation();
+  fireEvent.click(await screen.findByRole("button", { name: "확인" }));
+  permission.state = "granted";
+  gps.mockImplementationOnce((_, reject) => reject({ code: 3 }));
+  await useMyLocation();
+  await acceptTerms();
+  expect(await screen.findByRole("alert")).toHaveTextContent("요청 시간");
+  gps.mockImplementationOnce(resolve => resolve({ coords: { latitude: 37, longitude: 127 } }));
+  await useMyLocation();
+  await acceptTerms();
+  expect(gps).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText("내 위치 사용")).toBeNull();
+});
+
+it("권한 조회 API가 지원되지 않으면 직전 거절을 한 번 안내한 뒤 다시 시도할 수 있다", async () => {
+  query.mockRejectedValue(new Error("unsupported"));
+  gps.mockImplementationOnce((_, reject) => reject({ code: 1 }));
+  renderCta("iPhone");
+  await useMyLocation();
+  await acceptTerms();
+  await useMyLocation();
+  expect(await screen.findByRole("dialog")).toHaveTextContent("위치 서비스");
+  fireEvent.click(screen.getByRole("button", { name: "확인" }));
+  await useMyLocation();
+  expect(await screen.findByRole("checkbox")).toBeVisible();
+});

@@ -3,14 +3,16 @@ import { useEffect, useRef, useState } from "react";
 import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 
 import { openNativeAppSettings } from "@/shared/lib/native-app-info";
+import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
 import { Alert } from "@/shared/store";
 
+import { getBrowserLocationPermission, getLocationPermissionGuide } from "./browserLocationPermission";
 import { requestLocationConsent, useLocationConsent } from "../consent/consent";
 import { locationBridge } from "../lib/location-provider";
 import { getGeolocationUserMessage } from "../services/get-geolocation-user-message";
 import { locationStore } from "../store/locationStore";
 
-type Access = "unknown" | "granted" | "browser" | "request" | "settings" | "manual" | "disabled" | "retry";
+type Access = "unknown" | "granted" | "browser" | "blocked" | "request" | "settings" | "manual" | "disabled" | "retry";
 
 export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
   const agreed = useLocationConsent((state) => state.agreed);
@@ -18,6 +20,7 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
+  const browserDenied = useRef(false);
   const returning = useRef(false);
   const notifyAllowed = useRef(onAllowed);
 
@@ -28,7 +31,7 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
   useEffect(() => {
     let current = 0;
     let status: PermissionStatus | undefined;
-    const updateBrowser = () => setAccess(status?.state === "granted" ? "granted" : "browser");
+    const updateBrowser = () => setAccess(status?.state === "denied" ? "blocked" : "browser");
 
     async function refresh(event?: Event) {
       const id = ++current;
@@ -36,7 +39,7 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
         const bridge = await locationBridge();
         if (id !== current) return;
         if (!bridge) {
-          const permission = await navigator.permissions?.query({ name: "geolocation" });
+          const permission = await getBrowserLocationPermission();
           if (id !== current) return;
           status?.removeEventListener("change", updateBrowser);
           status = permission;
@@ -104,8 +107,23 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
   }
 
   async function allow() {
-    if (busy || !(await requestLocationConsent("reconfirm"))) return;
+    if (busy) return;
     setNotice(null);
+    if (getRuntimeEnvironment() !== "webview") {
+      const permission = await getBrowserLocationPermission();
+      const blocked = permission?.state === "denied" || (!permission && browserDenied.current);
+      browserDenied.current = false;
+      if (blocked) {
+        setAccess("blocked");
+        Alert.alert({
+          title: "위치 접근 권한이 필요해요",
+          message: getLocationPermissionGuide(),
+          subMessage: "설정을 변경한 뒤 ‘내 위치 사용’을 다시 눌러 주세요.",
+        });
+        return;
+      }
+    }
+    if (!(await requestLocationConsent("reconfirm"))) return;
     if (access === "settings") {
       Alert.confirm({
         title: "위치 권한이 필요해요",
@@ -126,6 +144,11 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
       await onAllowed?.();
       setAccess("granted");
     } catch (error) {
+      if (error && typeof error === "object" && "code" in error && !("reason" in error) && error.code === 1) {
+        browserDenied.current = true;
+        setAccess("blocked");
+        return;
+      }
       const denied = error && typeof error === "object" && "reason" in error && error.reason === "denied";
       if (!denied) setNotice(getGeolocationUserMessage(error) ?? "현재 위치를 확인할 수 없습니다.");
       if (error && typeof error === "object" && "reason" in error &&
