@@ -5,7 +5,7 @@ import { hasLocationConsent, requestLocationConsent } from "../consent/consent";
 
 export async function updateLocation() {
   if (!(await requestLocationConsent())) return false;
-  if (!(await requestLocationConsent(true))) return false;
+  if (!(await requestLocationConsent("sharing"))) return false;
   const activation = window.__pungdungActivation;
   if (activation === 0) return false;
   const position = await locationStore.getState().requestGpsPosition();

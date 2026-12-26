@@ -1,3 +1,4 @@
+import { LocationConsentHost } from "@/features/location/consent/LocationConsent";
 import { refreshConsent, saveLocationConsent } from "@/features/location/consent/consent";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -41,6 +42,8 @@ describe("번개 탭에서 위치 권한 설정 후 복귀", () => {
     { scenario: "위치 조회 중 활성 화면이 교체되면 이전 좌표를 표시하지 않는다", activation: 3, visible: false },
   ])("$scenario", async ({ activation, visible }) => {
     const position = { latitude: 37, longitude: 127 };
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
     saveLocationConsent("member", true);
     refreshConsent("member");
     const fetchLocation = vi.fn();
@@ -55,11 +58,14 @@ describe("번개 탭에서 위치 권한 설정 후 복귀", () => {
     openSettings.mockResolvedValue("done");
     render(
       <QueryClientProvider client={new QueryClient()}>
+        <LocationConsentHost username="member" />
         <LightningLocationAllowCta />
         <AlertModal />
       </QueryClientProvider>
     );
     fireEvent.click(await screen.findByRole("button", { name: "내 위치 사용" }));
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "확인" }));
     fireEvent.click(await screen.findByRole("button", { name: "설정으로 이동" }));
     await waitFor(() => expect(openSettings).toHaveBeenCalledOnce());
 

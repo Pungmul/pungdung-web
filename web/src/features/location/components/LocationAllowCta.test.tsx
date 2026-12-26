@@ -1,4 +1,6 @@
-import { refreshConsent, saveLocationConsent } from "@/features/location/consent/consent";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { LocationConsentHost } from "../consent/LocationConsent";
+import { hasLocationConsent, refreshConsent, saveLocationConsent } from "@/features/location/consent/consent";
 import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,15 +29,23 @@ const allowed = { ...denied, status: "granted" };
 const position = { latitude: 37.5665, longitude: 126.978 };
 
 function renderCta(onAllowed = vi.fn()) {
-  render(<><LocationAllowCta onAllowed={onAllowed} /><AlertModal /></>);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <LocationConsentHost username="member" />
+      <LocationAllowCta onAllowed={onAllowed} />
+      <AlertModal />
+    </QueryClientProvider>
+  );
 }
 
-async function clickShare() {
+async function confirmLocationUse() {
   fireEvent.click(await screen.findByRole("button", { name: "내 위치 사용" }));
+  fireEvent.click(screen.getByRole("checkbox"));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "확인" })); });
 }
 
 async function confirmSettings() {
-  await clickShare();
+  await confirmLocationUse();
   expect(settings).not.toHaveBeenCalled();
   fireEvent.click(await screen.findByRole("button", { name: "설정으로 이동" }));
   await waitFor(() => expect(settings).toHaveBeenCalledOnce());
@@ -49,6 +59,8 @@ async function resume() {
 
 describe("앱 위치 권한 설정 복귀", () => {
   beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
     saveLocationConsent("member", true);
     refreshConsent("member");
     vi.clearAllMocks();
@@ -66,15 +78,31 @@ describe("앱 위치 권한 설정 복귀", () => {
     delete window.__pungdungActivation;
   });
 
+  it("기존 동의가 있어도 내 위치 사용을 누를 때마다 약관을 보여주고 취소하면 위치를 요청하지 않는다", async () => {
+    renderCta();
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(await screen.findByRole("button", { name: "내 위치 사용" }));
+      expect(screen.getByRole("dialog")).toHaveAccessibleName("위치기반서비스 이용약관 동의");
+      expect(screen.getByRole("button", { name: "확인" })).toBeDisabled();
+      fireEvent.click(screen.getByRole("checkbox"));
+      await act(async () => { fireEvent.click(screen.getByText("취소")); });
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
+    expect(hasLocationConsent()).toBe(true);
+    expect(bridge.requestLocationPermission).not.toHaveBeenCalled();
+    expect(bridge.getCurrentLocation).not.toHaveBeenCalled();
+    expect(settings).not.toHaveBeenCalled();
+  });
+
   it("최초 허용 직후 GPS가 시간 초과되면 권한을 다시 묻지 않고 재시도한다", async () => {
     bridge.getLocationPermission.mockResolvedValueOnce({ ...denied, canAskAgain: true }).mockResolvedValue(allowed);
     bridge.requestLocationPermission.mockResolvedValue(allowed);
     bridge.getCurrentLocation.mockResolvedValueOnce({ ok: false, reason: "timeout" });
     const onAllowed = vi.fn();
     renderCta(onAllowed);
-    await clickShare();
+    await confirmLocationUse();
     expect(await screen.findByRole("alert")).toHaveTextContent("요청 시간");
-    await clickShare();
+    await confirmLocationUse();
     await waitFor(() => expect(onAllowed).toHaveBeenCalledOnce());
     expect(bridge.requestLocationPermission).toHaveBeenCalledOnce();
     expect(bridge.getCurrentLocation).toHaveBeenCalledTimes(2);
@@ -85,7 +113,7 @@ describe("앱 위치 권한 설정 복귀", () => {
     bridge.requestLocationPermission.mockResolvedValue(denied);
     const onAllowed = vi.fn();
     renderCta(onAllowed);
-    await clickShare();
+    await confirmLocationUse();
     await waitFor(() => expect(bridge.getLocationPermission).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -115,7 +143,7 @@ describe("앱 위치 권한 설정 복귀", () => {
     renderCta();
     expect(await screen.findByText("내 위치 사용")).toBeEnabled();
     expect(screen.queryByRole("dialog")).toBeNull();
-    await clickShare();
+    await confirmLocationUse();
     expect(screen.getByRole("dialog")).toHaveTextContent("위치 권한이 필요해요");
     fireEvent.click(screen.getByText("취소"));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -132,7 +160,7 @@ describe("앱 위치 권한 설정 복귀", () => {
     bridge.requestLocationPermission.mockResolvedValue(allowed);
     const onAllowed = vi.fn();
     renderCta(onAllowed);
-    await clickShare();
+    await confirmLocationUse();
     await waitFor(() => expect(onAllowed).toHaveBeenCalledOnce());
     expect(bridge.requestLocationPermission).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -147,7 +175,7 @@ describe("앱 위치 권한 설정 복귀", () => {
     bridge.getCurrentLocation.mockResolvedValueOnce({ ok: false, reason: "timeout" });
     await resume();
     expect(await screen.findByRole("alert")).toHaveTextContent("요청 시간");
-    fireEvent.click(screen.getByText("내 위치 사용"));
+    await confirmLocationUse();
     await waitFor(() => expect(onAllowed).toHaveBeenCalledOnce());
     expect(bridge.requestLocationPermission).not.toHaveBeenCalled();
     expect(bridge.getCurrentLocation).toHaveBeenCalledTimes(2);
@@ -156,7 +184,7 @@ describe("앱 위치 권한 설정 복귀", () => {
   it("위치 서비스가 꺼진 경우 앱별 설정 대신 기기 설정을 안내한다", async () => {
     bridge.getLocationPermission.mockResolvedValue({ ...denied, servicesEnabled: false });
     renderCta();
-    await clickShare();
+    await confirmLocationUse();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(await screen.findByRole("alert")).toHaveTextContent("위치 서비스");
     expect(screen.queryByText("설정으로 이동")).toBeNull();
@@ -165,7 +193,7 @@ describe("앱 위치 권한 설정 복귀", () => {
   it("지원하지 않는 앱에서는 수동 설정 안내를 제공한다", async () => {
     bridge.supportsAppSettings = false;
     renderCta();
-    await clickShare();
+    await confirmLocationUse();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(await screen.findByRole("alert")).toHaveTextContent("기기 설정");
     expect(settings).not.toHaveBeenCalled();

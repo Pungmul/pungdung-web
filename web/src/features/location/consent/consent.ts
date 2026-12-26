@@ -93,10 +93,10 @@ export function hasLocationConsent() {
   return agreed && readConsent(username);
 }
 
-export async function requestLocationConsent(sharing = false) {
-  if (!sharing && hasLocationConsent()) return true;
+export async function requestLocationConsent(mode: "use" | "reconfirm" | "sharing" = "use") {
+  if (mode === "use" && hasLocationConsent()) return true;
   if (useLocationConsent.getState().prompt) return false;
   return new Promise<boolean>((resolve) => {
-    useLocationConsent.setState({ prompt: { sharing, resolve } });
+    useLocationConsent.setState({ prompt: { sharing: mode === "sharing", resolve } });
   });
 }

@@ -104,7 +104,7 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
   }
 
   async function allow() {
-    if (busy || (!agreed && !(await requestLocationConsent()))) return;
+    if (busy || !(await requestLocationConsent("reconfirm"))) return;
     setNotice(null);
     if (access === "settings") {
       Alert.confirm({
