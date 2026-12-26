@@ -17,8 +17,8 @@ export const useCreateLightning = () => {
     mutationFn: async (
       formData: LightningCreateFormData
     ): Promise<CreateLightningResponse> => {
-      await updateLocation();
       const request = buildLightningRequest(formData);
+      if (!(await updateLocation())) throw new DOMException("위치 제공을 취소했어요.", "AbortError");
       return createLightning(request);
     },
     onSuccess: async () => {

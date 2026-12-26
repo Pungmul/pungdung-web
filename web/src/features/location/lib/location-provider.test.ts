@@ -1,3 +1,4 @@
+import { refreshConsent, saveLocationConsent } from "@/features/location/consent/consent";
 import { APP_ACTIVE_EVENT, LOCATION_EVENT } from "@pungdung/bridge-contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +18,8 @@ const browser = vi.fn();
 
 describe("위치 제공자 선택", () => {
   beforeEach(() => {
+    saveLocationConsent("member", true);
+    refreshConsent("member");
     vi.clearAllMocks();
     vi.stubGlobal("navigator", { userAgent: "PungdungApp", geolocation: { getCurrentPosition: browser } });
     window.__pungdungActivation = 1;

@@ -19,7 +19,8 @@ export function useTermStepForm() {
     name: [TERMS_FIELDS.USING_TERM, TERMS_FIELDS.PERSONAL_INFO],
   });
 
-  const isAllChecked = useMemo(() => {
+  const locationAgree = useWatch({ control: form.control, name: "locationAgree" });
+  const requiredChecked = useMemo(() => {
     const [usingTermAgree, personalInfoAgree] = termsValues;
 
     return termsAgreementSchema.safeParse({
@@ -29,6 +30,7 @@ export function useTermStepForm() {
   }, [termsValues]);
 
   const handleAllCheck = (checked: boolean) => {
+    form.setValue("locationAgree", checked, { shouldDirty: true });
     form.setValue(TERMS_FIELDS.USING_TERM, checked, {
       shouldDirty: true,
       shouldValidate: true,
@@ -51,6 +53,7 @@ export function useTermStepForm() {
     }
 
     onValid({
+      locationAgree,
       usingTermAgree: form.getValues(TERMS_FIELDS.USING_TERM),
       personalInfoAgree: form.getValues(TERMS_FIELDS.PERSONAL_INFO),
     });
@@ -58,7 +61,8 @@ export function useTermStepForm() {
 
   return {
     control: form.control,
-    isAllChecked,
+    requiredChecked,
+    isAllChecked: requiredChecked && !!locationAgree,
     handleAllCheck,
     submitTermsStep,
   };

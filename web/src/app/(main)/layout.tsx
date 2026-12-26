@@ -22,6 +22,9 @@ import { isWebViewUserAgent } from "@/shared/lib/view/isWebViewUserAgent";
 
 import { AuthenticatedSocketProvider } from "./_AuthenticatedSocketProvider";
 
+import { decodeAccessTokenUsername } from "@/features/auth/lib";
+import { LocationConsentHost } from "@/features/location/consent/LocationConsent";
+
 export default async function RootLayout({
   children,
 }: Readonly<{
@@ -31,6 +34,10 @@ export default async function RootLayout({
   const cookieStore = await cookies();
   const hasAccessToken = hasValidAccessToken(
     cookieStore.get("accessToken")?.value,
+  );
+
+  const locationAccount = decodeAccessTokenUsername(
+    hasAccessToken ? cookieStore.get("accessToken")?.value : cookieStore.get("refreshToken")?.value,
   );
 
   const shell = (
@@ -64,6 +71,7 @@ export default async function RootLayout({
 
   return (
     <ReactQueryProviders>
+      <LocationConsentHost username={locationAccount} />
       {!inApp && <PWAInstallPrompt />}
       {hasAccessToken ? (
         <AuthenticatedSocketProvider>{shell}</AuthenticatedSocketProvider>

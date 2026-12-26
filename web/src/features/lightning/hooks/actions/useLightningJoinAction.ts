@@ -9,6 +9,8 @@ import { Alert, Toast } from "@/shared";
 import { joinLightningMeeting } from "../../api/client";
 import { lightningQueries } from "../../queries";
 
+import { updateLocation } from "@/features/location/services/updateLocation";
+
 /**
  * 카드 목록: 확인 후 참여·쿼리 갱신·토스트.
  */
@@ -24,6 +26,7 @@ export function useLightningJoinAction() {
         onConfirm: () => {
           void (async () => {
             try {
+              if (!(await updateLocation())) return;
               await joinLightningMeeting({ meetingId });
               await queryClient.invalidateQueries(lightningQueries.all());
               Toast.show({

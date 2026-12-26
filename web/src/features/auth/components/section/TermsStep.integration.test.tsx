@@ -10,6 +10,20 @@ describe("AUTH-020 | 이메일 회원가입 - 필수 약관 미동의", () => {
     cleanup();
   });
 
+  it("전체 동의 후 위치만 해제해도 필수 약관으로 가입을 계속할 수 있다", async () => {
+    const user = userEvent.setup({ delay: null });
+    const submit = vi.fn();
+    render(wrapSignUpStep(<TermsStep onSubmit={submit} />));
+    const all = screen.getByRole("checkbox", { name: /모든 약관/ });
+    const location = screen.getByRole("checkbox", { name: /위치기반서비스/ });
+    await user.click(all);
+    expect(location).toBeChecked();
+    await user.click(location);
+    expect(all).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "다음" }));
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ locationAgree: false }));
+  });
+
   it("필수 약관 중 하나만 선택하면 다음이 막힌다", async () => {
     // 1. 회원가입 약관 동의 화면 진입
     // 2. 필수 약관 중 하나만 선택

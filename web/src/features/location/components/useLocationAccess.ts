@@ -5,6 +5,7 @@ import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 import { openNativeAppSettings } from "@/shared/lib/native-app-info";
 import { Alert } from "@/shared/store";
 
+import { requestLocationConsent, useLocationConsent } from "../consent/consent";
 import { locationBridge } from "../lib/location-provider";
 import { getGeolocationUserMessage } from "../services/get-geolocation-user-message";
 import { locationStore } from "../store/locationStore";
@@ -12,6 +13,7 @@ import { locationStore } from "../store/locationStore";
 type Access = "unknown" | "granted" | "browser" | "request" | "settings" | "manual" | "disabled" | "retry";
 
 export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
+  const agreed = useLocationConsent((state) => state.agreed);
   const [access, setAccess] = useState<Access>("unknown");
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -102,7 +104,7 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
   }
 
   async function allow() {
-    if (busy) return;
+    if (busy || (!agreed && !(await requestLocationConsent()))) return;
     setNotice(null);
     if (access === "settings") {
       Alert.confirm({
@@ -137,5 +139,5 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
     }
   }
 
-  return { access, busy, notice, allow };
+  return { access, agreed, busy, notice, allow };
 }

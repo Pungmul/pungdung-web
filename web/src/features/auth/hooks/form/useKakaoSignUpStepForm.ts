@@ -16,6 +16,7 @@ import {
 } from "../../types/schemas";
 
 type KakaoSignUpForm = IKakaoSignUpFormData & {
+  locationAgree?: boolean | undefined;
   usingTermAgree: boolean;
   personalInfoAgree: boolean;
 };
@@ -48,6 +49,7 @@ export function useKakaoSignUpStepForm(initialInviteCode = "") {
     defaultValues: {
       ...initialKakaoSignUpData,
       inviteCode: initialInviteCode,
+      locationAgree: false,
       usingTermAgree: false,
       personalInfoAgree: false,
     },

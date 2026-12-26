@@ -2,10 +2,11 @@ import { create } from "zustand";
 
 import { hasGrantedGeolocationPermission } from "../lib";
 
+import { hasLocationConsent } from "../consent/consent";
 import { readPosition, watchLocation } from "../lib/location-provider";
 import type { LocationSource, LocationType } from "../types";
 
-let gpsRequest: { activation: number | undefined; promise: Promise<LocationType> } | null = null;
+let gpsRequest: { requestPermission: boolean; activation: number | undefined; promise: Promise<LocationType> } | null = null;
 let gpsActivation: number | undefined;
 let gpsResolvedAt = 0;
 
@@ -38,6 +39,7 @@ interface LocationState {
   getLocationView: () => LocationView;
   setLocationView: (view: LocationView) => void;
   setError: (error: LocationError | null) => void;
+  resetLocation: () => void;
   startWatching: () => void;
   stopWatching: () => void;
   requestGpsPosition: (requestPermission?: boolean) => Promise<LocationType>;
@@ -78,17 +80,26 @@ export const locationStore = create<LocationState>((set, get) => ({
     set({ error });
   },
 
+  resetLocation: () => {
+    gpsRequest = null;
+    gpsResolvedAt = 0;
+    get().stopWatching();
+    get().setLocationView({ currentLocation: null, locationSource: null, locationLabel: null });
+  },
+
   requestGpsPosition: (requestPermission = true) => {
+    if (!hasLocationConsent()) return Promise.reject(new Error("위치기반서비스 동의가 필요해요."));
     const activation = window.__pungdungActivation;
-    if (gpsRequest && gpsRequest.activation === activation) return gpsRequest.promise;
+    if (gpsRequest && gpsRequest.activation === activation && (!requestPermission || gpsRequest.requestPermission)) {
+      return gpsRequest.promise;
+    }
 
     const promise = readPosition(requestPermission)
       .then((newLocation) => {
-        if (gpsRequest?.promise === promise) {
-          gpsActivation = window.__pungdungActivation;
-          gpsResolvedAt = Date.now();
-          get().setResolvedLocation(newLocation, "gps", null);
-        }
+        if (!hasLocationConsent() || gpsRequest?.promise !== promise) throw new Error("위치 요청이 만료됐어요.");
+        gpsActivation = window.__pungdungActivation;
+        gpsResolvedAt = Date.now();
+        get().setResolvedLocation(newLocation, "gps", null);
         return newLocation;
       })
       .catch((error: unknown) => {
@@ -101,11 +112,12 @@ export const locationStore = create<LocationState>((set, get) => ({
         if (gpsRequest?.promise === promise) gpsRequest = null;
       });
 
-    gpsRequest = { activation, promise };
+    gpsRequest = { requestPermission, activation, promise };
     return promise;
   },
 
   getCurrentPosition: async () => {
+    if (!hasLocationConsent()) return null;
     const { currentLocation, locationSource } = get();
     if (currentLocation && locationSource === "gps") {
       return currentLocation;
@@ -119,6 +131,7 @@ export const locationStore = create<LocationState>((set, get) => ({
   },
 
   startWatching: () => {
+    if (!hasLocationConsent()) return;
     stopWatch ??= watchLocation(
       (value) => get().setResolvedLocation(value, "gps", null),
       (error) => get().setError(error),

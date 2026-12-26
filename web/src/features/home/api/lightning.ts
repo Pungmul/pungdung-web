@@ -1,69 +1,43 @@
 import { clubListApi } from "@/features/club";
-import {
-  fetchNearLightning,
-  type NearLightningType,
-} from "@/features/lightning";
+import { fetchLightningData, type NearLightningType } from "@/features/lightning";
 import { getMyPageInfo } from "@/features/my-page";
 
-import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
+import { resolveSchoolNameFromGroupName } from "@/features/location/lib";
+import { hydrateResolvedLocation, resolveGpsPosition } from "@/features/location/services";
+import { locationStore } from "@/features/location/store/locationStore";
+import type { LocationType } from "@/features/location/types";
 
-import { fetchUserLocation } from "@/features/location/api/client";
-import {
-  isFiniteLatLng,
-  resolveSchoolNameFromGroupName,
-} from "@/features/location/lib";
-import {
-  getGeolocationUserMessage,
-  hydrateResolvedLocation,
-  resolveGpsPosition,
-  syncResolvedLocationToServer,
-} from "@/features/location/services";
-
-function getThrownMessage(error: unknown): string {
-  const geoMsg = getGeolocationUserMessage(error);
-  if (geoMsg !== null) return geoMsg;
-
-  if (error instanceof Error) return error.message;
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "message" in error &&
-    typeof (error as { message: unknown }).message === "string"
-  ) {
-    return (error as { message: string }).message;
-  }
-  return "알 수 없는 에러";
+function distanceInMeters(left: LocationType, right: LocationType) {
+  const rad = Math.PI / 180;
+  const lat = (right.latitude - left.latitude) * rad;
+  const lng = (right.longitude - left.longitude) * rad;
+  const a = Math.sin(lat / 2) ** 2 +
+    Math.cos(left.latitude * rad) * Math.cos(right.latitude * rad) * Math.sin(lng / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(Math.min(1, a)));
 }
 
-async function syncHomeLocation() {
-  const userLocation = await fetchUserLocation();
-  const serverLocation = isFiniteLatLng(userLocation) ? userLocation : null;
-  const gps = !serverLocation && getRuntimeEnvironment() === "webview"
-    ? resolveGpsPosition()
-    : undefined;
-  if (gps && await gps) {
-    await syncResolvedLocationToServer(null);
-    return;
-  }
-
-  const member = await getMyPageInfo().catch(() => null);
-  const clubList = await clubListApi().catch(() => []);
-  const hasGps = await hydrateResolvedLocation(
-    resolveSchoolNameFromGroupName(member?.groupName, clubList),
-    serverLocation,
-    gps
-  );
-  if (hasGps) await syncResolvedLocationToServer(serverLocation);
+async function resolveHomeLocation() {
+  if (await resolveGpsPosition()) return;
+  const [member, clubs] = await Promise.all([
+    getMyPageInfo().catch(() => null),
+    clubListApi().catch(() => []),
+  ]);
+  await hydrateResolvedLocation(resolveSchoolNameFromGroupName(member?.groupName, clubs), false);
 }
 
+// 서버의 주변 조회는 참가자에게 노출될 수 있는 계정 좌표가 필요하다.
 export async function loadNearLightning(): Promise<NearLightningType[]> {
-  try {
-    await syncHomeLocation();
-
-    const { lightningMeetingList } = await fetchNearLightning();
-    return lightningMeetingList;
-  } catch (error) {
-    console.error("프록시 처리 중 에러:", error);
-    throw new Error(getThrownMessage(error));
-  }
+  const [lists] = await Promise.all([fetchLightningData(), resolveHomeLocation()]);
+  const { currentLocation } = locationStore.getState();
+  if (!currentLocation) return [];
+  const meetings = [...lists.normalLightningMeetings, ...lists.schoolLightningMeetings];
+  return Array.from(new Map(meetings.map((meeting) => [meeting.id, meeting])).values())
+    .filter(({ status }) => status === "READY" || status === "OPEN")
+    .map((lightningMeeting) => ({
+      lightningMeeting,
+      distanceInMeters: distanceInMeters(currentLocation, lightningMeeting),
+      organizerName: lightningMeeting.participantProfiles.find(({ userId }) => userId === lightningMeeting.organizerId)?.name ?? "",
+    }))
+    .sort((a, b) => a.distanceInMeters - b.distanceInMeters)
+    .slice(0, 3);
 }

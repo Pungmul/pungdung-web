@@ -8,6 +8,8 @@ import { AUTH_DOMAIN_MESSAGE, EMAIL_SIGN_UP_STEP_ORDER } from "../../constants";
 import { useEmailSignUpStepForm } from "../form";
 import { useSignUpStepCursor } from "../state";
 
+import { saveLocationConsent } from "@/features/location/consent/consent";
+
 export function useEmailSignUpFlow(initialInviteCode: string) {
   const router = useRouter();
   const form = useEmailSignUpStepForm(initialInviteCode);
@@ -29,6 +31,7 @@ export function useEmailSignUpFlow(initialInviteCode: string) {
     setCurrentStep("완료");
     try {
       await mutateAsync(payload);
+      saveLocationConsent(payload.email, !!payload.locationAgree);
     } catch {
       // 실패 화면은 isError
       lockedRef.current = false;

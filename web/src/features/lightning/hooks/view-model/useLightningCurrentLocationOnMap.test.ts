@@ -1,3 +1,4 @@
+import { refreshConsent, saveLocationConsent } from "@/features/location/consent/consent";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +19,8 @@ vi.mock("../../lib", () => ({ createGPSMarker: () => ({ marker }) }));
 
 describe("번개 지도 현재 위치 보정", () => {
   beforeEach(() => {
+    saveLocationConsent("member", true);
+    refreshConsent("member");
     locationStore.setState(locationStore.getInitialState());
     vi.stubGlobal("kakao", { maps: { LatLng: class {} } });
   });
@@ -96,10 +99,10 @@ describe("번개 지도 현재 위치 보정", () => {
     expect(alertStore.getState().data.message).toContain("잠시 후 다시 시도");
   });
 
-  it("일반 웹에서는 기존 지도 중심 이동만 수행한다", async () => {
+  it("일반 웹에서 이미 GPS를 표시할 때는 지도 중심만 이동한다", async () => {
     const pan = vi.fn();
     const requestGpsPosition = vi.fn();
-    locationStore.setState({ requestGpsPosition });
+    locationStore.setState({ requestGpsPosition, locationSource: "gps" });
     await moveToMyLocation(pan);
     expect(pan).toHaveBeenCalledOnce();
     expect(requestGpsPosition).not.toHaveBeenCalled();

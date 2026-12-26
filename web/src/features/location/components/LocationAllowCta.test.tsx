@@ -1,3 +1,4 @@
+import { refreshConsent, saveLocationConsent } from "@/features/location/consent/consent";
 import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +31,7 @@ function renderCta(onAllowed = vi.fn()) {
 }
 
 async function clickShare() {
-  fireEvent.click(await screen.findByRole("button", { name: "내 위치 공유" }));
+  fireEvent.click(await screen.findByRole("button", { name: "내 위치 사용" }));
 }
 
 async function confirmSettings() {
@@ -48,6 +49,8 @@ async function resume() {
 
 describe("앱 위치 권한 설정 복귀", () => {
   beforeEach(() => {
+    saveLocationConsent("member", true);
+    refreshConsent("member");
     vi.clearAllMocks();
     window.__pungdungActivation = 1;
     bridge.supportsAppSettings = true;
@@ -103,20 +106,20 @@ describe("앱 위치 권한 설정 복귀", () => {
     renderCta();
     await confirmSettings();
     await resume();
-    expect(screen.getByText("내 위치 공유")).toBeEnabled();
+    expect(screen.getByText("내 위치 사용")).toBeEnabled();
     expect(bridge.requestLocationPermission).not.toHaveBeenCalled();
     expect(bridge.getCurrentLocation).not.toHaveBeenCalled();
   });
 
   it("재요청 불가일 때 공유 버튼을 눌러야 확인창이 열리고 취소하면 설정으로 이동하지 않는다", async () => {
     renderCta();
-    expect(await screen.findByText("내 위치 공유")).toBeEnabled();
+    expect(await screen.findByText("내 위치 사용")).toBeEnabled();
     expect(screen.queryByRole("dialog")).toBeNull();
     await clickShare();
     expect(screen.getByRole("dialog")).toHaveTextContent("위치 권한이 필요해요");
     fireEvent.click(screen.getByText("취소"));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByText("내 위치 공유")).toBeEnabled();
+    expect(screen.getByText("내 위치 사용")).toBeEnabled();
     expect(settings).not.toHaveBeenCalled();
     expect(bridge.requestLocationPermission).not.toHaveBeenCalled();
     bridge.getLocationPermission.mockResolvedValue(allowed);
@@ -144,7 +147,7 @@ describe("앱 위치 권한 설정 복귀", () => {
     bridge.getCurrentLocation.mockResolvedValueOnce({ ok: false, reason: "timeout" });
     await resume();
     expect(await screen.findByRole("alert")).toHaveTextContent("요청 시간");
-    fireEvent.click(screen.getByText("내 위치 공유"));
+    fireEvent.click(screen.getByText("내 위치 사용"));
     await waitFor(() => expect(onAllowed).toHaveBeenCalledOnce());
     expect(bridge.requestLocationPermission).not.toHaveBeenCalled();
     expect(bridge.getCurrentLocation).toHaveBeenCalledTimes(2);
