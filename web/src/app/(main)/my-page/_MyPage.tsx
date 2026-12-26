@@ -23,6 +23,7 @@ import {
 import { SkeletonView, Space } from "@/shared";
 import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
+import { LocationConsentSetting } from "@/features/location/consent/LocationConsent";
 import { myPageQueries } from "@/features/my-page/queries";
 
 export function MyPageClient() {
@@ -97,6 +98,9 @@ function MyPageLayout({
 
           <li>
             <MyPageAccountSection email={userInfo?.email} />
+          </li>
+          <li>
+            <LocationConsentSetting />
           </li>
           {showChangePasswordMenu ? (
             <li>

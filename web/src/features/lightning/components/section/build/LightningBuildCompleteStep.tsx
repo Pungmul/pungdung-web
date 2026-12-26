@@ -46,8 +46,8 @@ export function LightningBuildCompleteStep() {
 
     try {
       await createLightning(form.getValues());
-    } catch {
-      // react-query 실패는 isError·error로 표시
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") setBuildStep("Summary");
     }
   }, [createLightning, form, setBuildStep]);
 

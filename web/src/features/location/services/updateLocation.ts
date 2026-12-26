@@ -1,23 +1,30 @@
-import { isFiniteLatLng } from "../lib";
+import { accountHash } from "@/core/api/account-context";
+
 import { locationStore } from "../store";
 
-import { persistCurrentLocationToServer } from "./persist-current-location";
-import { fetchUserLocation } from "../api/client";
-import type { LocationType } from "../types";
+import { updateUserLocation } from "../api/client";
+import { hasLocationConsent, requestLocationConsent, useLocationConsent } from "../consent/consent";
 
-export const updateLocation = async (): Promise<LocationType> => {
-  const serverLocation = await fetchUserLocation();
-  let position: LocationType;
+export async function updateLocation(signal: AbortSignal): Promise<string | null> {
+  const { username } = useLocationConsent.getState();
+  if (!username) return null;
+  const activation = window.__pungdungActivation;
+  const isActive = () =>
+    !signal.aborted &&
+    activation === window.__pungdungActivation &&
+    username === useLocationConsent.getState().username;
+  if (activation === 0 || !isActive()) return null;
+  if (!(await requestLocationConsent("use", signal)) || !isActive()) return null;
+  if (!(await requestLocationConsent("sharing", signal)) || !isActive()) return null;
+
   try {
-    position = await locationStore.getState().requestGpsPosition();
+    const position = await locationStore.getState().requestGpsPosition();
+    if (!isActive() || !hasLocationConsent()) return null;
+    const expectedAccount = accountHash(username);
+    await updateUserLocation(position, signal, expectedAccount);
+    return isActive() && hasLocationConsent() ? expectedAccount : null;
   } catch (error) {
-    const { currentLocation, locationSource } = locationStore.getState();
-    if (currentLocation && locationSource !== "gps") return currentLocation;
+    if (!isActive()) return null;
     throw error;
   }
-  const result = await persistCurrentLocationToServer(
-    isFiniteLatLng(serverLocation) ? serverLocation : null
-  );
-  if (result === "failed") throw new Error("위치 정보를 저장할 수 없습니다.");
-  return position;
-};
+}

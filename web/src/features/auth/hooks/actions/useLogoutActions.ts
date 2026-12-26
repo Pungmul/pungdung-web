@@ -9,6 +9,8 @@ import { SHARED_WORKER_GENERATION_KEY } from "@pungdung/worker-socket-bridge";
 
 import { useLoginStore } from "../../store";
 
+import { locationConsentPrefix } from "@/features/location/consent/consent";
+
 export const LOGOUT_EVENT_KEY = "pungdung:session-logout";
 const LOGOUT_REQUEST_TIMEOUT_MS = 3_000;
 
@@ -28,11 +30,10 @@ export function useLogoutActions(beforeLogout?: () => Promise<void>, afterLogout
       await queryClient.cancelQueries();
       queryClient.clear();
       useLoginStore.getState().setLogout();
-      const workerGeneration = localStorage.getItem(SHARED_WORKER_GENERATION_KEY);
-      const previousLogoutEvent = localStorage.getItem(LOGOUT_EVENT_KEY);
-      localStorage.clear();
-      if (workerGeneration) localStorage.setItem(SHARED_WORKER_GENERATION_KEY, workerGeneration);
-      if (previousLogoutEvent) localStorage.setItem(LOGOUT_EVENT_KEY, previousLogoutEvent);
+      for (const key of Object.keys(localStorage)) {
+        if (key === SHARED_WORKER_GENERATION_KEY || key === LOGOUT_EVENT_KEY || key.startsWith(locationConsentPrefix)) continue;
+        localStorage.removeItem(key);
+      }
       sessionStorage.clear();
       localCleanupSucceeded = true;
     } catch (error) {

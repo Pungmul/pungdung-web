@@ -2,14 +2,17 @@ import { getGeolocationUserMessage, locationStore } from "@/features/location";
 
 import { Alert } from "@/shared/store/alertStore";
 
+import { requestLocationConsent } from "@/features/location/consent/consent";
+
 export async function moveToMyLocation(panToCurrent: () => void) {
+  if (!(await requestLocationConsent())) return;
   const activation = window.__pungdungActivation;
-  if (activation === undefined) return panToCurrent();
-  if (!activation) return;
+  if (activation === undefined && locationStore.getState().locationSource === "gps") return panToCurrent();
+  if (activation === 0) return;
 
   const { locationSource, requestGpsPosition } = locationStore.getState();
   try {
-    await requestGpsPosition(false);
+    await requestGpsPosition(locationSource !== "gps");
   } catch (error) {
     if (activation !== window.__pungdungActivation) return;
     Alert.alert({
