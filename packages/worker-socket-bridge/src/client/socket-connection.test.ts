@@ -53,7 +53,7 @@ describe("SocketConnectionLifecycle", () => {
     };
     let connectFailuresRemaining = 3;
     const invokeCommand = vi.fn<LifecycleDeps["invokeCommand"]>(
-      async (command: "CONNECT" | "SUBSCRIBE", _payload: SocketConfig | { topic: string }) => {
+      async (command: "CONNECT" | "RECONNECT", _payload: SocketConfig) => {
         if (command === "CONNECT" && connectFailuresRemaining > 0) {
           connectFailuresRemaining -= 1;
           throw new Error("connect failed");

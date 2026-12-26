@@ -33,8 +33,8 @@ export class SocketConnectionLifecycle {
         onRuntimeChange?: (mode: SocketRuntime["mode"]) => void;
       };
       invokeCommand: (
-        command: "CONNECT" | "RECONNECT" | "SUBSCRIBE",
-        payload: SocketConfig | { topic: string }
+        command: "CONNECT" | "RECONNECT",
+        payload: SocketConfig
       ) => Promise<unknown>;
       postDisconnect: (forceLogout?: boolean) => Promise<void>;
       rejectAllPendingRpc: (error: Error | unknown) => void;
@@ -105,38 +105,6 @@ export class SocketConnectionLifecycle {
     });
   }
 
-  private async resyncActiveSubscriptions(
-    generation: number,
-    failOnError = false
-  ): Promise<void> {
-    const topics = this.deps.subscriptions.getActiveTopics();
-
-    await Promise.all(
-      topics.map(async (topic) => {
-        this.deps.subscriptions.markTopicPending(topic);
-
-        try {
-          await this.deps.invokeCommand("SUBSCRIBE", { topic });
-          if (generation === this.runtimeGeneration) {
-            this.deps.subscriptions.flushMessageBuffer(topic);
-          }
-        } catch (resyncError) {
-          if (failOnError) {
-            throw resyncError;
-          }
-          console.error(
-            `Socket subscription resync failed for ${topic}`,
-            resyncError
-          );
-        }
-      })
-    );
-
-    if (generation === this.runtimeGeneration) {
-      this.deps.onStateChanged();
-    }
-  }
-
   private async connectAndResyncIfNeeded(config: SocketConfig, generation: number): Promise<void> {
     await this.deps.invokeCommand("CONNECT", config);
 
@@ -149,7 +117,11 @@ export class SocketConnectionLifecycle {
     }
 
     this.shouldResyncSubscriptionsOnConnect = false;
-    await this.resyncActiveSubscriptions(generation);
+    const topics = this.deps.subscriptions.getActiveTopics();
+    if (topics.length) {
+      this.deps.subscriptions.invalidateReadyTopics();
+      await this.deps.subscriptions.resyncTopics(topics);
+    }
     if (generation !== this.runtimeGeneration) {
       throw new Error("Socket runtime replaced");
     }
@@ -281,10 +253,9 @@ export class SocketConnectionLifecycle {
     return this.connect(connectConfig, { skipConnectedProbe: true });
   }
 
-  async replaceAndConfirmSubscriptions(
+  async replaceConnection(
     config: SocketConfig,
-    isCurrent: () => boolean = () => true,
-    onResubscribe?: () => void
+    isCurrent: () => boolean = () => true
   ): Promise<void> {
     this.lastConnectConfig = config;
     if (!this.runtime) {
@@ -296,12 +267,6 @@ export class SocketConnectionLifecycle {
     if (!isCurrent() || generation !== this.runtimeGeneration) {
       throw new Error("Socket runtime replaced");
     }
-    onResubscribe?.();
-    await this.resyncActiveSubscriptions(generation, true);
-    if (!isCurrent() || generation !== this.runtimeGeneration) {
-      throw new Error("Socket runtime replaced");
-    }
-    this.deps.onStateChanged();
   }
 
   async forceReconnect(config: SocketConfig): Promise<void> {

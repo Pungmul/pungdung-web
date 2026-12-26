@@ -10,7 +10,7 @@ import {
   activateStompTransport,
   type StompTransportRefs,
 } from "../stomp/stomp-transport";
-import { subscribeTopicWithReceipt } from "../stomp/subscribe-topic-with-receipt";
+import { releaseExpiredSubscription, subscribeTopicWithReceipt } from "../stomp/subscribe-topic-with-receipt";
 
 import type {
   ConnectionPhase,
@@ -331,10 +331,20 @@ export function createSharedStompHub(terminateWorker: () => void = () => {}): Sh
       return;
     }
 
-    if (topicState?.status === "pending") {
-      enqueueTopicSubscribeAck(topic, clientId, commandId);
-      clientDispatch.subscriptionState(clientId, topic, "pending", commandId);
-      return;
+    const previous = topicSubscriptions.get(topic);
+    if (previous) {
+      try {
+        if (!releaseExpiredSubscription(previous)) {
+          enqueueTopicSubscribeAck(topic, clientId, commandId);
+          clientDispatch.subscriptionState(clientId, topic, "pending", commandId);
+          return;
+        }
+        topicSubscriptions.delete(topic);
+        rejectTopicSubscribeAcks(topic, "Subscription receipt timed out");
+      } catch (error) {
+        clientDispatch.commandError(clientId, commandId, error);
+        return;
+      }
     }
 
     topicSubscriptionStates.set(topic, { status: "pending" });

@@ -8,7 +8,7 @@ import type { SocketConnectionLifecycle } from "./socket-connection";
 describe("socket receipt timeout", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("어떤 토픽이든 구독 확인이 3초 동안 오지 않으면 새 연결로 복구한다", async () => {
+  it("구독 확인이 3초 동안 오지 않으면 해당 토픽만 재시도한다", async () => {
     vi.useFakeTimers();
     const socket = new SocketManager({ idleDisconnectMs: 0 });
     const subscriptions: SocketSubscriptions = Reflect.get(socket, "subscriptions");
@@ -17,10 +17,14 @@ describe("socket receipt timeout", () => {
     subscriptions.addListener("/sub/any-topic", () => {});
     subscriptions.markTopicPending("/sub/any-topic");
     status.update({ phase: "connected", isConnected: true });
+    const retry = vi.spyOn(socket, "resyncTopics").mockResolvedValue(undefined);
     await vi.advanceTimersByTimeAsync(2_999);
     expect(recover).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(recover).toHaveBeenCalledExactlyOnceWith(undefined, 1);
+    expect(socket.getTopicStatus("/sub/any-topic")).toBe("error");
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(retry).toHaveBeenCalledExactlyOnceWith(["/sub/any-topic"]);
+    expect(recover).not.toHaveBeenCalled();
   });
 
   it("RECEIPT를 받은 구독은 제한 시간이 지나도 재연결하지 않는다", async () => {

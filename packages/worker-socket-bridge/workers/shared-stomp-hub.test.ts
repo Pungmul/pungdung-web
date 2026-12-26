@@ -126,6 +126,46 @@ describe("shared stomp hub receipts", () => {
     );
   });
 
+  it("두 탭의 동시 재시도는 만료된 구독만 한 번 교체하고 탭마다 한 번 전달한다", () => {
+    vi.useFakeTimers();
+    try {
+      const hub = createSharedStompHub();
+      const tabs = [createPort(), createPort()];
+      const ids = tabs.map(({ port }) => hub.connectClient(port));
+      hub.handleMessage({ type: "CONNECT", data: { url: "https://socket.example/ws" } }, ids[0]!);
+      const client = mockState.clientInstances[0]!;
+      client.connected = true;
+      (client.options.onConnect as () => void)();
+      const receipts: Array<() => void> = [];
+      const callbacks: Array<(message: { body: string }) => void> = [];
+      const unsubscribe = vi.fn();
+      client.watchForReceipt.mockImplementation((_id: string, confirm: () => void) => receipts.push(confirm));
+      client.subscribe.mockImplementation((_topic: string, receive: (message: { body: string }) => void) => {
+        callbacks.push(receive);
+        return { unsubscribe };
+      });
+      const subscribe = (attempt: number) => ids.forEach(id => hub.handleMessage({
+        type: "SUBSCRIBE", data: { topic: "/topic/a" }, commandId: `${id}-${attempt}`,
+      }, id));
+      subscribe(1);
+      vi.advanceTimersByTime(3_001);
+      subscribe(2);
+      expect(unsubscribe).toHaveBeenCalledOnce();
+      expect(client.subscribe).toHaveBeenCalledTimes(2);
+      expect(unsubscribe.mock.invocationCallOrder[0]).toBeLessThan(client.subscribe.mock.invocationCallOrder[1]!);
+      receipts[0]!();
+      expect(tabs.some(tab => tab.messages.some(m => m.type === "SUBSCRIBED"))).toBe(false);
+      receipts[1]!();
+      callbacks.forEach(receive => receive({ body: "{}" }));
+      for (const tab of tabs) {
+        expect(tab.messages.filter(m => m.type === "MESSAGE")).toHaveLength(1);
+        expect(tab.messages.filter(m => m.type === "SUBSCRIBED")).toHaveLength(1);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("로그아웃은 다른 탭이 연결되어 있어도 공유 소켓을 종료한다", async () => {
     const hub = createSharedStompHub();
     const first = createPort();

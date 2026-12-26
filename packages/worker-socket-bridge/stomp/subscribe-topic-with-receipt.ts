@@ -1,6 +1,19 @@
 import { v4 as uuidv4 } from "uuid";
 import type { messageCallbackType, StompSubscription } from "@stomp/stompjs";
 
+import { SUBSCRIPTION_RECEIPT_TIMEOUT_MS } from "./constants";
+
+const receiptDeadlines = new WeakMap<StompSubscription, number>();
+
+// 같은 워커를 쓰는 여러 탭이 재시도해도 새 구독의 확인 대기 시간은 보장한다.
+export function releaseExpiredSubscription(subscription: StompSubscription): boolean {
+  const deadline = receiptDeadlines.get(subscription);
+  if (deadline === undefined || Date.now() < deadline) return false;
+  subscription.unsubscribe();
+  receiptDeadlines.delete(subscription);
+  return true;
+}
+
 type ReceiptStompClient = {
   watchForReceipt: (receiptId: string, callback: () => void) => void;
   subscribe: (
@@ -35,6 +48,7 @@ export function subscribeTopicWithReceipt(options: {
       return;
     }
     confirmed = true;
+    receiptDeadlines.delete(subscription);
     options.onConfirmed();
   };
 
@@ -53,6 +67,7 @@ export function subscribeTopicWithReceipt(options: {
     },
     { receipt: receiptId }
   );
+  receiptDeadlines.set(subscription, Date.now() + SUBSCRIPTION_RECEIPT_TIMEOUT_MS);
   options.track(subscription);
   tryConfirm();
   return subscription;

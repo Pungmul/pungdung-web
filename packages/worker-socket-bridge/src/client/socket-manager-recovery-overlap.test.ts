@@ -158,7 +158,7 @@ it("새 런타임의 낮은 연결 세대는 수용하고 이전 런타임의 �
   await socket.disconnect();
 });
 
-it.each(["reconnect", "subscribe"])("복구 시간 초과 단계와 시도 횟수를 기록한다 (%s)", async (stage: string) => {
+it.each(["reconnect", "subscribe"])("연결 시간 초과와 개별 구독 시간 초과를 구분한다 (%s)", async (stage: string) => {
   vi.useFakeTimers();
   let emit: ((response: ResponseEnvelope) => void) | undefined;
   let recovering = false;
@@ -196,12 +196,20 @@ it.each(["reconnect", "subscribe"])("복구 시간 초과 단계와 시도 횟�
     const config = { url: "https://example.test/ws" };
     await socket.connect(config);
     await socket.subscribe("/sub/chat/message/1", () => {});
-    const failed = expect(socket.recoverConnection(config)).rejects.toThrow("timed out");
-    await vi.advanceTimersByTimeAsync(6_000);
-    await failed;
-    expect(socket.getSnapshot().connection.recoveryFailure).toEqual({
-      stage, cause: "timeout", attempts: 2,
-    });
+    const recovery = socket.recoverConnection(config);
+    if (stage === "subscribe") {
+      await vi.advanceTimersByTimeAsync(3_001);
+      await recovery;
+      expect(socket.getConnectionStatus()).toBe(true);
+      expect(socket.getTopicStatus("/sub/chat/message/1")).toBe("error");
+    } else {
+      const failed = expect(recovery).rejects.toThrow("timed out");
+      await vi.advanceTimersByTimeAsync(6_000);
+      await failed;
+      expect(socket.getSnapshot().connection.recoveryFailure).toEqual({
+        stage, cause: "timeout", attempts: 2,
+      });
+    }
     await socket.disconnect();
   } finally {
     vi.useRealTimers();

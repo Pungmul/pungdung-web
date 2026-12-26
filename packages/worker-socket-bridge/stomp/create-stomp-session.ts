@@ -23,7 +23,7 @@ import {
   activateStompTransport,
   type StompTransportRefs,
 } from "./stomp-transport";
-import { subscribeTopicWithReceipt } from "./subscribe-topic-with-receipt";
+import { releaseExpiredSubscription, subscribeTopicWithReceipt } from "./subscribe-topic-with-receipt";
 
 export type StompSession = {
   handleCommand(envelope: CommandEnvelope): void;
@@ -267,6 +267,19 @@ export function createStompSession(
     ) {
       dispatch.subscribed(topic, commandId);
       return;
+    }
+
+    const previous = subscriptions.get(topic);
+    if (previous) {
+      try {
+        if (releaseExpiredSubscription(previous)) {
+          subscriptions.delete(topic);
+          failTopicAcks(topic, "Subscription receipt timed out");
+        }
+      } catch (error) {
+        dispatch.commandError(commandId, error);
+        return;
+      }
     }
 
     const waiters = pendingTopicAcks.get(topic) ?? [];
