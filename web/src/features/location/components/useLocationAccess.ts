@@ -8,7 +8,7 @@ import { getRuntimeEnvironment } from "@/shared/lib/view/isWebViewUserAgent";
 import { Alert } from "@/shared/store";
 
 import { getBrowserLocationPermission, getLocationPermissionGuide } from "./browserLocationPermission";
-import { requestLocationConsent, useLocationConsent } from "../consent/consent";
+import { hasLocationConsent, refreshConsent, requestLocationConsent, saveLocationPaused, useLocationConsent } from "../consent/consent";
 import { locationBridge } from "../lib/location-provider";
 import { getGeolocationUserMessage } from "../services/get-geolocation-user-message";
 import { locationStore } from "../store/locationStore";
@@ -126,6 +126,7 @@ export function useLocationAccess(
   async function allow() {
     const signal = getPageSignal();
     if (busy || !signal || signal.aborted) return;
+    const consent = useLocationConsent.getState();
     setNotice(null);
     if (setting && (!(await requestLocationConsent("use", signal)) || signal.aborted)) return;
 
@@ -150,7 +151,18 @@ export function useLocationAccess(
         return;
       }
     }
-    if (!setting && (!(await requestLocationConsent("reconfirm", signal)) || signal.aborted)) return;
+    if (!setting) {
+      if (consent !== useLocationConsent.getState() || consent.prompt) return;
+      if (consent.username && consent.paused && hasLocationConsent()) {
+        if (!saveLocationPaused(consent.username, false)) {
+          setNotice("위치 설정을 저장하지 못했어요. 브라우저 저장 설정을 확인해 주세요.");
+          return;
+        }
+        refreshConsent(consent.username);
+      } else if (!(await requestLocationConsent("reconfirm", signal)) || signal.aborted) {
+        return;
+      }
+    }
     if (setting && access === "granted") return;
     if (access === "settings") {
       Alert.confirm({

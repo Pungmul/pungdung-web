@@ -7,7 +7,7 @@ import { alertStore } from "@/shared/store";
 
 import { LocationAllowCta } from "./LocationAllowCta";
 import { LocationConsentHost } from "../consent/LocationConsent";
-import { saveLocationConsent } from "../consent/consent";
+import { canUseLocation, hasLocationConsent, saveLocationConsent, saveLocationPaused } from "../consent/consent";
 
 let path = "/home";
 vi.mock("next/navigation", () => ({ usePathname: () => path }));
@@ -146,4 +146,56 @@ it("같은 레이아웃에서 경로가 바뀌면 내 위치 사용 재확인창
   rerender();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(gps).not.toHaveBeenCalled();
+});
+
+it("위치 사용만 중지했으면 약관 재확인 없이 내 위치 사용으로 재개한다", async () => {
+  permission.state = "granted";
+  saveLocationPaused("member", true);
+  gps.mockImplementationOnce(resolve => resolve({ coords: { latitude: 37, longitude: 127 } }));
+  renderCta("Android");
+  expect(canUseLocation()).toBe(false);
+  expect(gps).not.toHaveBeenCalled();
+  await act(useMyLocation);
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(canUseLocation()).toBe(true);
+  expect(gps).toHaveBeenCalledOnce();
+  expect(screen.queryByText("내 위치 사용")).toBeNull();
+});
+
+it("중지 후 동의를 철회했으면 약관 확인 전에는 재개하지 않는다", async () => {
+  permission.state = "granted";
+  saveLocationPaused("member", true);
+  saveLocationConsent("member", false);
+  renderCta("Android");
+  await useMyLocation();
+  expect(await screen.findByRole("checkbox")).toBeVisible();
+  expect(hasLocationConsent()).toBe(false);
+  expect(gps).not.toHaveBeenCalled();
+});
+
+it("위치 권한이 차단돼 있으면 중지를 해제하지 않고 기기 설정을 안내한다", async () => {
+  saveLocationPaused("member", true);
+  renderCta("iPhone");
+  await useMyLocation();
+  expect(await screen.findByRole("dialog")).toHaveTextContent("위치 서비스");
+  expect(hasLocationConsent()).toBe(true);
+  expect(canUseLocation()).toBe(false);
+  expect(gps).not.toHaveBeenCalled();
+});
+
+it("중지 해제를 저장하지 못하면 안내하고 GPS를 요청하지 않는다", async () => {
+  permission.state = "granted";
+  saveLocationPaused("member", true);
+  renderCta("Android");
+  const remove = vi.spyOn(Storage.prototype, "removeItem").mockImplementationOnce(() => {
+    throw new Error("storage unavailable");
+  });
+  try {
+    await useMyLocation();
+    expect(await screen.findByRole("alert")).toHaveTextContent("위치 설정을 저장하지 못했어요");
+    expect(canUseLocation()).toBe(false);
+    expect(gps).not.toHaveBeenCalled();
+  } finally {
+    remove.mockRestore();
+  }
 });

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LocationConsentHost } from "../consent/LocationConsent";
-import { hasLocationConsent, refreshConsent, saveLocationConsent } from "@/features/location/consent/consent";
+import { canUseLocation, hasLocationConsent, refreshConsent, saveLocationConsent, saveLocationPaused } from "@/features/location/consent/consent";
 import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -78,7 +78,20 @@ describe("앱 위치 권한 설정 복귀", () => {
     delete window.__pungdungActivation;
   });
 
-  it("기존 동의가 있어도 내 위치 사용을 누를 때마다 약관을 보여주고 취소하면 위치를 요청하지 않는다", async () => {
+  it("중지 상태에서 앱 위치 권한이 있으면 약관을 다시 묻지 않고 위치를 갱신한다", async () => {
+    saveLocationPaused("member", true);
+    bridge.getLocationPermission.mockResolvedValue(allowed);
+    bridge.requestLocationPermission.mockResolvedValue(allowed);
+    const onAllowed = vi.fn();
+    renderCta(onAllowed);
+    fireEvent.click(await screen.findByRole("button", { name: "내 위치 사용" }));
+    await waitFor(() => expect(onAllowed).toHaveBeenCalledOnce());
+    expect(canUseLocation()).toBe(true);
+    expect(bridge.getCurrentLocation).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("중지하지 않은 상태에서는 내 위치 사용을 누를 때마다 약관을 보여주고 취소하면 위치를 요청하지 않는다", async () => {
     renderCta();
     for (let i = 0; i < 2; i++) {
       fireEvent.click(await screen.findByRole("button", { name: "내 위치 사용" }));
