@@ -1,13 +1,14 @@
-import { refreshConsent, saveLocationConsent } from "@/features/location/consent/consent";
 import { QueryClientProvider } from "@tanstack/react-query";
 
 import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeQueryClient } from "@/core/config/queryClient";
 
 import { locationStore } from "@/features/location";
+import { refreshConsent, saveLocationConsent, saveLocationPaused } from "@/features/location/consent/consent";
+import { LocationConsentHost } from "@/features/location/consent/LocationConsent";
 
 import { useSyncUserLocation } from "./useSyncUserLocation";
 
@@ -35,9 +36,34 @@ describe("번개 탭 첫 진입 위치 복원", () => {
 
   afterEach(() => {
     cleanup();
+    localStorage.clear();
+    refreshConsent();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     delete window.__pungdungActivation;
+  });
+
+  it("다른 탭에서 위치 사용을 중지한 뒤 동의를 철회해도 GPS 재조회 없이 서울역 기준을 복원한다", async () => {
+    const client = makeQueryClient();
+    renderHook(useSyncUserLocation, {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>
+          <LocationConsentHost username="member" />
+          {children}
+        </QueryClientProvider>
+      ),
+    });
+    await waitFor(() => expect(locationStore.getState().locationSource).toBe("gps"));
+
+    saveLocationPaused("member", true);
+    act(() => { window.dispatchEvent(new StorageEvent("storage")); });
+    await waitFor(() => expect(locationStore.getState().locationSource).toBe("seoul_station"));
+
+    saveLocationConsent("member", false);
+    act(() => { window.dispatchEvent(new StorageEvent("storage")); });
+    await waitFor(() => expect(locationStore.getState().locationSource).toBe("seoul_station"));
+    expect(bridge.getCurrentLocation).toHaveBeenCalledOnce();
+    expect(bridge.requestLocationPermission).not.toHaveBeenCalled();
   });
 
   it.each([

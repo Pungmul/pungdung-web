@@ -17,7 +17,8 @@ export const useSyncUserLocation = () => {
   const clubs = useQuery(clubQueries.list());
   const ready = member.isFetched && clubs.isFetched;
   const school = resolveSchoolNameFromGroupName(member.data?.groupName, clubs.data ?? []);
-  const enabled = useLocationConsent((state) => state.agreed && !state.paused);
+  const agreed = useLocationConsent((state) => state.agreed);
+  const paused = useLocationConsent((state) => state.paused);
 
   useEffect(() => {
     if (!ready) return;
@@ -27,5 +28,5 @@ export const useSyncUserLocation = () => {
     sync();
     window.addEventListener(APP_ACTIVE_EVENT, sync);
     return () => window.removeEventListener(APP_ACTIVE_EVENT, sync);
-  }, [ready, school, enabled]);
+  }, [ready, school, agreed, paused]);
 };
