@@ -25,6 +25,7 @@ import type { PostListPage } from "../types";
 /** 게시판 상세·글 목록·검색·핫 등 자주 바뀌는 데이터 */
 const BOARD_STALE_TIME = 1000 * 5; // ~5s
 const BOARD_GC_TIME = 1000 * 15; // 15 seconds (길게 캐시하지 않음)
+const BOARD_POST_LIST_GC_TIME = 1000 * 60 * 5;
 /** 단일 게시판 메타(`boardInfo`) */
 const BOARD_INFO_STALE_TIME = 1000 * 60 * 10; // 10 minutes
 const BOARD_INFO_GC_TIME = 1000 * 60 * 15; // 15 minutes
@@ -77,7 +78,7 @@ export const boardQueries = {
       ...postRecovery,
       refetchOnWindowFocus: shouldRefetchPostsAutomatically,
       staleTime: BOARD_STALE_TIME,
-      gcTime: BOARD_GC_TIME,
+      gcTime: BOARD_POST_LIST_GC_TIME,
     }),
   searchPostLists: () => [...boardQueries.all(), "search-post-list"] as const,
   searchPostList: (
