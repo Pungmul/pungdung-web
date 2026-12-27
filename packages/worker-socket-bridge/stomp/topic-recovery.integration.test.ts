@@ -11,6 +11,7 @@ const broker = vi.hoisted(() => ({
   send: (_topic: string) => {},
   dropReceipt: "",
   reject: "",
+  rejectUnsubscribe: false,
 }));
 
 // 실제 STOMP 클라이언트가 전송한 프레임으로 활성 구독 ID를 추적한다.
@@ -52,6 +53,7 @@ vi.mock("sockjs-client", () => ({
         else queueMicrotask(confirm);
       } else if (command === "UNSUBSCRIBE") {
         broker.commands.push("unsubscribe " + broker.active.get(headers.id));
+        if (broker.rejectUnsubscribe) throw new Error("Unsubscribe failed");
         broker.active.delete(headers.id);
       } else if (command === "DISCONNECT") {
         queueMicrotask(() => this.emit("RECEIPT\nreceipt-id:" + headers.receipt));
@@ -73,6 +75,7 @@ describe("토픽 단위 자동 복구", () => {
     broker.commands.length = 0;
     broker.receipts.length = 0;
     broker.reject = broker.dropReceipt = "";
+    broker.rejectUnsubscribe = false;
     socket = new SocketManager({ fallbackChain: ["main-thread"], idleDisconnectMs: 0 });
     await socket.connect({ url: "https://example.test/ws" });
   });
@@ -100,6 +103,29 @@ describe("토픽 단위 자동 복구", () => {
     expect(socket.getTopicStatus(chat)).toBe("subscribed");
     broker.send(chat);
     expect(onChat).toHaveBeenCalledOnce();
+  });
+
+  it("해제 전송 실패 후 늦은 확인을 무시하고 다음 재시도에서 한 번만 수신한다", async () => {
+    const receive = vi.fn();
+    broker.dropReceipt = chat;
+    broker.rejectUnsubscribe = true;
+    const first = socket.subscribe(chat, receive);
+    await vi.advanceTimersByTimeAsync(6_001);
+    await first;
+
+    expect(broker.commands).toEqual(["CONNECT", "subscribe " + chat, "unsubscribe " + chat]);
+    broker.receipts[0]!();
+    broker.send(chat);
+    expect(receive).not.toHaveBeenCalled();
+    expect(socket.getTopicStatus(chat)).toBe("error");
+
+    broker.rejectUnsubscribe = false;
+    broker.dropReceipt = "";
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(socket.getTopicStatus(chat)).toBe("subscribed");
+    expect(Array.from(broker.active.values())).toEqual([chat]);
+    broker.send(chat);
+    expect(receive).toHaveBeenCalledOnce();
   });
 
   it("수동 재시도가 겹쳐도 하나만 만들고 이전 RECEIPT로 준비 완료 처리하지 않는다", async () => {
