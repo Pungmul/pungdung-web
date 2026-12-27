@@ -9,6 +9,7 @@ import {
 import type { ConnectionPhase, SocketConfig } from "../src/protocol";
 
 export type StompTransportRefs = {
+  pendingReceipts: Map<string, () => void>;
   stompClient: Client | null;
   transportSocket: WebSocket | null;
 };
@@ -52,6 +53,8 @@ export function activateStompTransport(
   } = options;
 
   disposeStompTransportRefs(refs);
+  const receipts = new Map<string, () => void>();
+  refs.pendingReceipts = receipts;
 
   liveness.setHeartbeatStaleThresholdMs(
     resolveHeartbeatStaleThresholdMs(config.stomp)
@@ -65,6 +68,10 @@ export function activateStompTransport(
       return socket;
     },
     connectHeaders: config.headers ?? {},
+    onUnhandledReceipt: (frame) => {
+      const id = frame.headers["receipt-id"];
+      if (id) receipts.get(id)?.();
+    },
     onConnect: () => {
       liveness.touchServerActivity();
       setPhase("connected");
@@ -79,6 +86,7 @@ export function activateStompTransport(
       notifyConnectionState("failed", false, HEARTBEAT_LOST_REASON);
     },
     onWebSocketClose: () => {
+      receipts.clear();
       const phase = getPhase();
       if (phase === "disconnected" || phase === "failed") {
         return;

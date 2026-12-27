@@ -1,17 +1,5 @@
 import { type StompSubscription } from "@stomp/stompjs";
 
-import { buildStompConnectionProbe } from "../stomp/connection-probe";
-import { SOCKET_CLOSE_PENDING_REASON, SOCKET_NOT_CONNECTED_REASON } from "../stomp/constants";
-import { formatWorkerError, safeParseMessageBody } from "../stomp/message-envelope-utils";
-import { createStompLivenessTracker } from "../stomp/stomp-liveness";
-import { createHubClientResponseDispatch } from "../stomp/stomp-response-dispatch";
-import { buildDisconnected, buildMessage, buildPong } from "../stomp/stomp-response-emitters";
-import {
-  activateStompTransport,
-  type StompTransportRefs,
-} from "../stomp/stomp-transport";
-import { subscribeTopicWithReceipt } from "../stomp/subscribe-topic-with-receipt";
-
 import type {
   ConnectionPhase,
   QueuedPublish,
@@ -23,6 +11,17 @@ import type {
   WorkerMessage,
   WorkerOutboundMessage,
 } from "./shared/worker-message-types";
+import { buildStompConnectionProbe } from "../stomp/connection-probe";
+import { SOCKET_CLOSE_PENDING_REASON, SOCKET_NOT_CONNECTED_REASON } from "../stomp/constants";
+import { formatWorkerError, safeParseMessageBody } from "../stomp/message-envelope-utils";
+import { createStompLivenessTracker } from "../stomp/stomp-liveness";
+import { createHubClientResponseDispatch } from "../stomp/stomp-response-dispatch";
+import { buildDisconnected, buildMessage, buildPong } from "../stomp/stomp-response-emitters";
+import {
+  activateStompTransport,
+  type StompTransportRefs,
+} from "../stomp/stomp-transport";
+import { releaseExpiredSubscription, subscribeTopicWithReceipt } from "../stomp/subscribe-topic-with-receipt";
 
 type ClientId = number;
 
@@ -38,6 +37,7 @@ export function createSharedStompHub(terminateWorker: () => void = () => {}): Sh
   let replaceVersion = 0;
   let loggedOut = false;
   const transportRefs: StompTransportRefs = {
+    pendingReceipts: new Map(),
     stompClient: null,
     transportSocket: null,
   };
@@ -149,6 +149,7 @@ export function createSharedStompHub(terminateWorker: () => void = () => {}): Sh
 
     subscribeTopicWithReceipt({
       client: stompClient,
+      receipts: transportRefs.pendingReceipts,
       topic,
       onMessage: (message) => {
         liveness.touchServerActivity();
@@ -179,6 +180,7 @@ export function createSharedStompHub(terminateWorker: () => void = () => {}): Sh
       return;
     }
 
+    transportRefs.pendingReceipts.clear();
     topicSubscriptions.clear();
 
     for (const topic of topicSubscribers.keys()) {
@@ -272,6 +274,7 @@ export function createSharedStompHub(terminateWorker: () => void = () => {}): Sh
       },
       onWebSocketReconnecting: () => {
         if (!isCurrentTransport()) return;
+        transportRefs.pendingReceipts.clear();
         topicSubscriptions.clear();
         topicSubscribers.forEach((_subscribers, topic) => {
           const state = topicSubscriptionStates.get(topic);
@@ -331,10 +334,20 @@ export function createSharedStompHub(terminateWorker: () => void = () => {}): Sh
       return;
     }
 
-    if (topicState?.status === "pending") {
-      enqueueTopicSubscribeAck(topic, clientId, commandId);
-      clientDispatch.subscriptionState(clientId, topic, "pending", commandId);
-      return;
+    const previous = topicSubscriptions.get(topic);
+    if (previous) {
+      try {
+        if (!releaseExpiredSubscription(previous)) {
+          enqueueTopicSubscribeAck(topic, clientId, commandId);
+          clientDispatch.subscriptionState(clientId, topic, "pending", commandId);
+          return;
+        }
+        topicSubscriptions.delete(topic);
+        rejectTopicSubscribeAcks(topic, "Subscription receipt timed out");
+      } catch (error) {
+        clientDispatch.commandError(clientId, commandId, error);
+        return;
+      }
     }
 
     topicSubscriptionStates.set(topic, { status: "pending" });
@@ -437,6 +450,7 @@ export function createSharedStompHub(terminateWorker: () => void = () => {}): Sh
     commandId: string | null
   ): Promise<void> {
     const version = ++replaceVersion;
+    transportRefs.pendingReceipts.clear();
     topicSubscriptions.clear();
     pendingTopicSubscribeAcks.forEach((waiters, topic) => {
       waiters.forEach((waiter) => {
@@ -501,6 +515,7 @@ export function createSharedStompHub(terminateWorker: () => void = () => {}): Sh
       transportRefs.transportSocket = null;
       liveness.resetServerActivity();
       topicSubscribers.clear();
+      transportRefs.pendingReceipts.clear();
       topicSubscriptions.clear();
       topicSubscriptionStates.clear();
       pendingTopicSubscribeAcks.clear();
@@ -619,6 +634,7 @@ export function createSharedStompHub(terminateWorker: () => void = () => {}): Sh
           connectionPhase = "disconnected";
           liveness.resetServerActivity();
           topicSubscribers.clear();
+          transportRefs.pendingReceipts.clear();
           topicSubscriptions.clear();
           topicSubscriptionStates.clear();
           pendingTopicSubscribeAcks.clear();

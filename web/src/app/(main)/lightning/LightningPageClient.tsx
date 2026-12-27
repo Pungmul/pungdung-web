@@ -46,8 +46,8 @@ export function LightningPageClient() {
 function LightningPageContent() {
   useSyncUserLocation();
   useLightningSocketReconnectRecovery();
-  useWholeLightningSocket();
-  useSchoolLightningSocket();
+  const wholeTopic = useWholeLightningSocket();
+  const schoolTopic = useSchoolLightningSocket();
 
   const { wholeLightningList, schoolLightningList } = useLightningLists();
   const { target, setTarget, lightningList } = useLightningListViewModel({
@@ -63,7 +63,7 @@ function LightningPageContent() {
   return (
     <AnimatePresence mode="sync" key="main-animate-presence">
       <main className="relative w-full h-full flex-grow flex flex-col justify-end md:flex-row-reverse overflow-hidden">
-        <LightningSocketReconnectIndicator />
+        <LightningSocketReconnectIndicator topics={schoolTopic ? [wholeTopic, schoolTopic] : [wholeTopic]} />
         <LightningMapSection
           lightningList={lightningList}
           bottomSheetRef={bottomSheetRef}

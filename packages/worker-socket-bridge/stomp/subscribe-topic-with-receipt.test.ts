@@ -7,9 +7,6 @@ function createClient(options?: { receiptDuringSubscribe?: boolean }) {
   const receipts = new Map<string, () => void>();
   const subscription = { id: "sub", unsubscribe: vi.fn() } as StompSubscription;
   const client = {
-    watchForReceipt: vi.fn((receiptId: string, callback: () => void) => {
-      receipts.set(receiptId, callback);
-    }),
     subscribe: vi.fn((_topic: string, _callback: unknown, headers: { receipt: string }) => {
       if (options?.receiptDuringSubscribe) {
         receipts.get(headers.receipt)?.();
@@ -29,6 +26,7 @@ describe("subscribeTopicWithReceipt", () => {
 
     const created = subscribeTopicWithReceipt({
       client,
+      receipts,
       topic: "/topic/a",
       onMessage: vi.fn(),
       track: (value) => {
@@ -39,29 +37,29 @@ describe("subscribeTopicWithReceipt", () => {
       onConfirmed,
     });
 
-    expect(created).toBe(subscription);
-    expect(client.watchForReceipt).toHaveBeenCalledOnce();
-    const watchOrder = client.watchForReceipt.mock.invocationCallOrder[0];
-    const subscribeOrder = client.subscribe.mock.invocationCallOrder[0];
-    expect(watchOrder).toBeLessThan(subscribeOrder);
+    expect(created.id).toBe(subscription.id);
+    expect(receipts.size).toBe(1);
     expect(onConfirmed).not.toHaveBeenCalled();
 
     const receiptId = client.subscribe.mock.calls[0]?.[2].receipt;
     receipts.get(receiptId)?.();
+    expect(receipts.size).toBe(0);
     expect(onConfirmed).toHaveBeenCalledOnce();
 
     active.delete("/topic/a");
     receipts.get(receiptId)?.();
+    expect(receipts.size).toBe(0);
     expect(onConfirmed).toHaveBeenCalledOnce();
   });
 
   it("confirms a receipt that arrives before the subscription is tracked", () => {
-    const { client } = createClient({ receiptDuringSubscribe: true });
+    const { client, receipts } = createClient({ receiptDuringSubscribe: true });
     const active = new Map<string, StompSubscription>();
     const onConfirmed = vi.fn();
 
     subscribeTopicWithReceipt({
       client,
+      receipts,
       topic: "/topic/a",
       onMessage: vi.fn(),
       track: (value) => {
@@ -71,16 +69,33 @@ describe("subscribeTopicWithReceipt", () => {
       onConfirmed,
     });
 
+    expect(receipts.size).toBe(0);
     expect(onConfirmed).toHaveBeenCalledOnce();
   });
 
+  it("removes the pending receipt even when SUBSCRIBE throws", () => {
+    const { client, receipts } = createClient();
+    client.subscribe.mockImplementation(() => { throw new Error("offline"); });
+    expect(() => subscribeTopicWithReceipt({
+      client,
+      receipts,
+      topic: "/topic/a",
+      onMessage: vi.fn(),
+      track: vi.fn(),
+      isCurrent: () => true,
+      onConfirmed: vi.fn(),
+    })).toThrow("offline");
+    expect(receipts.size).toBe(0);
+  });
+
   it("drops messages for a subscription that is no longer current", () => {
-    const { client, subscription } = createClient();
+    const { client, receipts, subscription } = createClient();
     const onMessage = vi.fn();
     let current: StompSubscription | null = null;
 
-    subscribeTopicWithReceipt({
+    const created = subscribeTopicWithReceipt({
       client,
+      receipts,
       topic: "/topic/a",
       onMessage,
       track: (value) => {
@@ -91,9 +106,11 @@ describe("subscribeTopicWithReceipt", () => {
     });
 
     const messageCallback = client.subscribe.mock.calls[0]?.[1];
+    created.unsubscribe();
+    expect(receipts.size).toBe(0);
     current = null;
     messageCallback?.({ body: "late" });
     expect(onMessage).not.toHaveBeenCalled();
-    expect(subscription.unsubscribe).not.toHaveBeenCalled();
+    expect(subscription.unsubscribe).toHaveBeenCalledOnce();
   });
 });

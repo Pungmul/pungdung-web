@@ -4,3 +4,5 @@ export const CONNECTION_RECONNECTING_REASON = "connection-reconnecting";
 export const CONNECTION_FAILED_REASON = "connection-failed";
 
 export const SOCKET_CLOSE_PENDING_REASON = "socket-close-pending";
+
+export const SUBSCRIPTION_RECEIPT_TIMEOUT_MS = 3_000;

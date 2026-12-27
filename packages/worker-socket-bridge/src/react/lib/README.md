@@ -7,7 +7,7 @@ Foreground 복구·재연결 정책을 구현하는 **순수 조합 모듈**입�
 | 파일 | 책임 |
 |------|------|
 | `socket-reconnect-config.ts` | debounce·throttle·cooldown·inactivity 기본 상수 |
-| `foreground-visibility-tracker.ts` | `visibilitychange` / `pageshow` / `focus` — 포그라운드·백그라운드 duration 추적 |
+| `foreground-visibility-tracker.ts` | `hidden` 또는 `pagehide` 이후 화면이 표시되면 `visibilitychange`와 `pageshow`를 한 번만 처리 |
 | `socket-connection-watch.ts` | 주기적 inactivity·probe watch — `StateCheckTrigger` 발생 |
 | `socket-reconnect-session.ts` | recovery action cooldown·중복 실행 방지 세션 상태 |
 | `socket-recovery-policy.ts` | `ShouldRecreateRuntime` / `reconnectOnly` 등 복구 분기 규칙 |

@@ -26,8 +26,8 @@ function createStompFrame(command, headers, body = "") {
 }
 
 async function buildBrowserAssets() {
-  const workerBuild = await build({
-    entryPoints: [path.join(packageDirectory, "workers/socket-worker.ts")],
+  const buildWorker = (file) => build({
+    entryPoints: [path.join(packageDirectory, "workers", file)],
     bundle: true,
     format: "iife",
     platform: "browser",
@@ -35,6 +35,8 @@ async function buildBrowserAssets() {
     define: { global: "globalThis" },
     write: false,
   });
+  const workerBuild = await buildWorker("socket-worker.ts");
+  const dedicatedBuild = await buildWorker("dedicated-worker.ts");
   const clientBuild = await build({
     entryPoints: [path.join(e2eDirectory, "browser-entry.ts")],
     bundle: true,
@@ -46,16 +48,19 @@ async function buildBrowserAssets() {
   });
 
   return new Map([
+    ["/dedicated-worker.js", dedicatedBuild.outputFiles[0].text],
     ["/socket-worker.js", workerBuild.outputFiles[0].text],
     ["/socket-bridge-e2e.js", clientBuild.outputFiles[0].text],
   ]);
 }
 
-async function createStompFixture() {
+async function createStompFixture({ dropFirstReceipt = false } = {}) {
   const assets = await buildBrowserAssets();
   const subscribed = createDeferred();
   let socketConnection = null;
   let subscriptionId = null;
+  const active = new Set();
+  const frames = [];
 
   const server = createServer((request, response) => {
     const asset = assets.get(request.url ?? "");
@@ -78,6 +83,7 @@ async function createStompFixture() {
 
   sockjs.on("connection", (connection) => {
     socketConnection = connection;
+    frames.push("connect");
     connection.on("data", (rawFrame) => {
       function acknowledgeReceipt() {
         const receiptId = rawFrame.match(/\nreceipt:([^\n]+)/)?.[1];
@@ -94,8 +100,20 @@ async function createStompFixture() {
       if (rawFrame.startsWith("SUBSCRIBE\n") && rawFrame.includes(`destination:${topic}`)) {
         // MESSAGE를 어느 구독 콜백으로 보낼지 서버가 subscription id를 보관
         subscriptionId = rawFrame.match(/\nid:([^\n]+)/)?.[1] ?? null;
+        active.add(subscriptionId);
+        frames.push("subscribe:" + active.size);
+        if (dropFirstReceipt) {
+          dropFirstReceipt = false;
+          return;
+        }
         acknowledgeReceipt();
         subscribed.resolve();
+        return;
+      }
+
+      if (rawFrame.startsWith("UNSUBSCRIBE\n")) {
+        active.delete(rawFrame.match(/\nid:([^\n]+)/)?.[1]);
+        frames.push("unsubscribe:" + active.size);
         return;
       }
 
@@ -116,6 +134,7 @@ async function createStompFixture() {
   const origin = `http://127.0.0.1:${address.port}`;
   return {
     origin,
+    frames,
     socketUrl: `${origin}/socket`,
     publish(message) {
       if (!socketConnection) {
@@ -139,13 +158,17 @@ async function createStompFixture() {
       );
     },
     waitForSubscription: () => subscribed.promise,
-    close: () => closeServer(server),
+    close() {
+      socketConnection?.close();
+      return closeServer(server);
+    },
   };
 }
 
 function closeServer(server) {
   return new Promise((resolve, reject) => {
     server.close((error) => (error ? reject(error) : resolve()));
+    server.closeAllConnections();
   });
 }
 
@@ -178,3 +201,36 @@ test.describe("SharedWorker 소켓 브릿지", () => {
     await page.evaluate(() => window.socketBridgeE2e.disconnect());
   });
 });
+
+for (const mode of ["shared", "dedicated"]) {
+  test(`${mode} 워커에서 첫 RECEIPT가 누락되면 이전 구독을 해제하고 한 번만 수신한다`, async ({ context, page }) => {
+    const server = await createStompFixture({ dropFirstReceipt: true });
+    const pages = mode === "shared" ? [page, await context.newPage()] : [page];
+    try {
+      await Promise.all(pages.map(async (tab) => {
+        await tab.goto(server.origin);
+        const runtime = await tab.evaluate(([url, runtimeMode]) =>
+          window.socketBridgeE2e.connectAndSubscribe(url, runtimeMode), [server.socketUrl, mode]);
+        expect(runtime).toBe(mode);
+      }));
+      await expect.poll(() => server.frames, { timeout: 10_000 }).toEqual([
+        "connect", "subscribe:1", "unsubscribe:0", "subscribe:1",
+      ]);
+      server.publish({ id: "after-retry" });
+      for (const tab of pages) {
+        await expect.poll(() => tab.evaluate(() => window.socketBridgeE2e.getReceivedMessages()))
+          .toEqual([{ id: "after-retry" }]);
+      }
+    } finally {
+      await test.step("워커 연결과 로컬 서버 종료", async () => {
+        try {
+          for (const tab of pages) {
+            if (!tab.isClosed()) await tab.evaluate(() => window.socketBridgeE2e?.disconnect());
+          }
+        } finally {
+          await server.close();
+        }
+      });
+    }
+  });
+}

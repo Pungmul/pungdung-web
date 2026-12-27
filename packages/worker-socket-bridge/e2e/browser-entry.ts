@@ -4,7 +4,7 @@ import { SocketManager } from "../src/client/socket-manager";
 declare global {
   interface Window {
     socketBridgeE2e: {
-      connectAndSubscribe(socketUrl: string): Promise<"shared" | "dedicated" | "main-thread" | null>;
+      connectAndSubscribe(socketUrl: string, mode?: "shared" | "dedicated"): Promise<"shared" | "dedicated" | "main-thread" | null>;
       getReceivedMessages(): unknown[];
       disconnect(): Promise<void>;
     };
@@ -15,8 +15,9 @@ let manager: SocketManager | null = null;
 const receivedMessages: unknown[] = [];
 
 window.socketBridgeE2e = {
-  async connectAndSubscribe(socketUrl) {
+  async connectAndSubscribe(socketUrl, mode = "shared") {
     manager = new SocketManager({
+      fallbackChain: [mode],
       commandTimeoutMs: 3_000,
       idleDisconnectMs: 0,
     });

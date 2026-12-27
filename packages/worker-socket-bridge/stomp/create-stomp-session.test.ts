@@ -8,11 +8,15 @@ const mockState = vi.hoisted(() => ({
     activate: ReturnType<typeof vi.fn>;
     deactivate: ReturnType<typeof vi.fn>;
     subscribe: ReturnType<typeof vi.fn>;
-    watchForReceipt: ReturnType<typeof vi.fn>;
     publish: ReturnType<typeof vi.fn>;
     options: Record<string, unknown>;
   }>,
 }));
+
+function confirmReceipt(client: { options: Record<string, unknown> }, id: string) {
+  const emit = client.options.onUnhandledReceipt as (frame: { headers: Record<string, string> }) => void;
+  emit({ headers: { "receipt-id": id } });
+}
 
 vi.mock("sockjs-client", () => {
   function MockSockJS(url: string, _ignored?: unknown, options?: unknown) {
@@ -34,7 +38,6 @@ vi.mock("@stomp/stompjs", () => {
     });
     deactivate = vi.fn();
     subscribe = vi.fn(() => ({ unsubscribe: vi.fn() }));
-    watchForReceipt = vi.fn();
     publish = vi.fn();
 
     constructor(options: Record<string, unknown>) {
@@ -261,15 +264,11 @@ describe("create-stomp-session", () => {
     });
     const client = mockState.clientInstances[0];
     client.connected = true;
-    const receipts = new Map<string, () => void>();
-    client.watchForReceipt.mockImplementation((receiptId: string, callback: () => void) => {
-      receipts.set(receiptId, callback);
-    });
-    return { emit, session, client, receipts };
+    return { emit, session, client };
   }
 
   it("marks a topic subscribed only after the current connection receipt", () => {
-    const { emit, session, client, receipts } = connectAndCaptureReceipts();
+    const { emit, session, client } = connectAndCaptureReceipts();
 
     session.handleCommand({
       type: "SUBSCRIBE",
@@ -286,7 +285,7 @@ describe("create-stomp-session", () => {
     expect(emit.mock.calls.some((call) => call[0]?.type === "SUBSCRIBED")).toBe(false);
 
     const receiptId = client.subscribe.mock.calls[0]?.[2].receipt as string;
-    receipts.get(receiptId)?.();
+    confirmReceipt(client, receiptId);
 
     expect(emit).toHaveBeenCalledWith(
       expect.objectContaining({ type: "SUBSCRIBED", commandId: "cmd-a" })
@@ -297,7 +296,7 @@ describe("create-stomp-session", () => {
   });
 
   it("ignores a receipt from a replaced subscription", () => {
-    const { emit, session, client, receipts } = connectAndCaptureReceipts();
+    const { emit, session, client } = connectAndCaptureReceipts();
     session.handleCommand({
       type: "SUBSCRIBE",
       commandId: "cmd-a",
@@ -308,17 +307,17 @@ describe("create-stomp-session", () => {
     onConnect();
     const secondReceipt = client.subscribe.mock.calls[1]?.[2].receipt as string;
 
-    receipts.get(firstReceipt)?.();
+    confirmReceipt(client, firstReceipt);
     expect(emit.mock.calls.some((call) => call[0]?.type === "SUBSCRIBED")).toBe(false);
 
-    receipts.get(secondReceipt)?.();
+    confirmReceipt(client, secondReceipt);
     expect(emit).toHaveBeenCalledWith(
       expect.objectContaining({ type: "SUBSCRIBED", commandId: "cmd-a" })
     );
   });
 
   it("does not confirm a topic after unsubscribe", () => {
-    const { emit, session, client, receipts } = connectAndCaptureReceipts();
+    const { emit, session, client } = connectAndCaptureReceipts();
     session.handleCommand({
       type: "SUBSCRIBE",
       commandId: "cmd-a",
@@ -329,7 +328,7 @@ describe("create-stomp-session", () => {
       data: { topic: "/topic/a" },
     });
     const receiptId = client.subscribe.mock.calls[0]?.[2].receipt as string;
-    receipts.get(receiptId)?.();
+    confirmReceipt(client, receiptId);
 
     expect(emit.mock.calls.some((call) => call[0]?.type === "SUBSCRIBED")).toBe(false);
     expect(emit).toHaveBeenCalledWith(

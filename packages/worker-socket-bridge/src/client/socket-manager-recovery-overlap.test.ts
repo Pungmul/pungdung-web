@@ -57,7 +57,7 @@ describe("소켓 복구 중 강제 복구", () => {
   });
 });
 
-it("disconnect during recovery cancels retries and leaves the socket disconnected", async () => {
+async function connectWithoutReconnectResponse() {
   const commands: string[] = [];
   let emit: ((response: ResponseEnvelope) => void) | undefined;
   const socket = new SocketManager({
@@ -82,11 +82,37 @@ it("disconnect during recovery cancels retries and leaves the socket disconnecte
   });
   const config = { url: "https://example.test/ws" };
   await socket.connect(config);
+  return { socket, commands, config };
+}
+
+it("disconnect during recovery cancels retries and leaves the socket disconnected", async () => {
+  const { socket, commands, config } = await connectWithoutReconnectResponse();
   const recovery = socket.recoverConnection(config).then(() => "success", () => "cancelled");
   await socket.disconnect();
   expect(await recovery).toBe("cancelled");
   expect(socket.getConnectionStatus()).toBe(false);
   expect(commands.filter((command) => command === "RECONNECT")).toHaveLength(1);
+});
+
+it("ignores a worker probe that finishes after disconnect", async () => {
+  const { socket } = await connectWithoutReconnectResponse();
+  let finish!: (alive: boolean) => void;
+  vi.spyOn(socket, "probeWorkerAlive").mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const probe = socket.ensureWorkerAlive();
+  await socket.disconnect();
+  finish(false);
+  await probe;
+  expect(socket.getRuntimeMode()).toBeNull();
+});
+
+it("does not report a cancelled manual retry as a failure after disconnect", async () => {
+  const { socket } = await connectWithoutReconnectResponse();
+  const report = vi.spyOn(socket, "markRecoveryFailed");
+  const retry = socket.retryConnection().catch(() => undefined);
+  await socket.disconnect();
+  await retry;
+  expect(report).not.toHaveBeenCalled();
+  expect(socket.getSnapshot().connection.phase).toBe("disconnected");
 });
 
 it("failed disconnect still disposes the runtime and clears connection state", async () => {
@@ -156,4 +182,62 @@ it("새 런타임의 낮은 연결 세대는 수용하고 이전 런타임의 �
   expect(socket.getConnectionStatus()).toBe(true);
   expect(onMessage).not.toHaveBeenCalled();
   await socket.disconnect();
+});
+
+it.each(["reconnect", "subscribe"])("연결 시간 초과와 개별 구독 시간 초과를 구분한다 (%s)", async (stage: string) => {
+  vi.useFakeTimers();
+  let emit: ((response: ResponseEnvelope) => void) | undefined;
+  let recovering = false;
+  const socket = new SocketManager({
+    fallbackChain: ["main-thread"], idleDisconnectMs: 0,
+    wrapRuntime(runtime) {
+      runtime.dispose();
+      return {
+        mode: "main-thread",
+        dispatch({ commandId, type, data }) {
+          if (commandId) {
+            if (type === "PING") {
+              queueMicrotask(() => emit?.({
+                type: "PONG", commandId,
+                data: { isConnected: true, isStompConnected: true, isWebSocketOpen: true, webSocketReadyState: 1 },
+              }));
+            }
+            if (type === "RECONNECT") recovering = true;
+            if (type === "CONNECT" || (type === "RECONNECT" && stage === "subscribe")) {
+              queueMicrotask(() => emit?.({ type: "CONNECTED", commandId }));
+            } else if (type === "SUBSCRIBE" && !recovering) {
+              queueMicrotask(() => emit?.({ type: "SUBSCRIBED", commandId, data }));
+            } else if (type === "DISCONNECT") {
+              queueMicrotask(() => emit?.({ type: "DISCONNECTED", commandId }));
+            }
+          }
+          return { cancelled: [] };
+        },
+        setMessageHandler(handler) { emit = handler; },
+        dispose() {},
+      };
+    },
+  });
+  try {
+    const config = { url: "https://example.test/ws" };
+    await socket.connect(config);
+    await socket.subscribe("/sub/chat/message/1", () => {});
+    const recovery = socket.recoverConnection(config);
+    if (stage === "subscribe") {
+      await vi.advanceTimersByTimeAsync(3_001);
+      await recovery;
+      expect(socket.getConnectionStatus()).toBe(true);
+      expect(socket.getTopicStatus("/sub/chat/message/1")).toBe("error");
+    } else {
+      const failed = expect(recovery).rejects.toThrow("timed out");
+      await vi.advanceTimersByTimeAsync(6_000);
+      await failed;
+      expect(socket.getSnapshot().connection.recoveryFailure).toEqual({
+        stage, cause: "timeout", attempts: 2,
+      });
+    }
+    await socket.disconnect();
+  } finally {
+    vi.useRealTimers();
+  }
 });

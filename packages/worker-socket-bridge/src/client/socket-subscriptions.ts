@@ -5,6 +5,7 @@ import { TopicBuffer } from "./topic-buffer";
 
 export class SocketSubscriptions {
   private readonly listenersByTopic = new Map<string, Array<(data: unknown) => void>>();
+  private readonly requests = new Map<string, Promise<void>>();
   private readonly subscribedTopics = new Set<string>();
   private readonly pendingTopics = new Set<string>();
   private readonly topicErrors = new Map<string, string>();
@@ -80,16 +81,11 @@ export class SocketSubscriptions {
     const isFirstOnTopic = this.addListener(topic, callback);
 
     if (isFirstOnTopic) {
-      const resumedWorkerSubscription =
-        this.deps.topicBuffer.cancel(topic) || this.subscribedTopics.has(topic);
-
-      if (resumedWorkerSubscription) {
+      this.deps.topicBuffer.cancel(topic);
+      if (this.subscribedTopics.has(topic)) {
         this.flushMessageBuffer(topic);
         return this.createSocketListener(topic, callback);
       }
-
-      this.markTopicPending(topic);
-      this.deps.onStateChanged();
 
       try {
         await this.deps.ensureConnected();
@@ -98,18 +94,12 @@ export class SocketSubscriptions {
         throw connectError;
       }
 
-      if (this.deps.hasRuntime()) {
-        try {
-          await this.deps.invokeSubscribe(topic);
-          this.flushMessageBuffer(topic);
-        } catch (subscribeError) {
-          this.removeListener(topic, callback);
-          throw subscribeError;
-        }
-      } else {
+      if (!this.deps.hasRuntime()) {
         this.removeListener(topic, callback);
         throw new Error("Socket runtime is not initialized");
       }
+      // 구독 요청 실패 후에도 리스너를 유지해야 해당 토픽만 다시 요청할 수 있다.
+      await this.requestTopic(topic);
     }
 
     return this.createSocketListener(topic, callback);
@@ -224,38 +214,39 @@ export class SocketSubscriptions {
     return readiness;
   }
 
-  async resyncTopics(topics: readonly string[]): Promise<void> {
-    const activeTopics = topics.filter(
-      (topic) => this.getTopicListenerCount(topic) > 0
-    );
+  private requestTopic(topic: string): Promise<void> {
+    const existing = this.requests.get(topic);
+    if (existing) return existing;
 
-    if (activeTopics.length === 0 || !this.deps.hasRuntime()) {
-      return;
-    }
-
-    await Promise.all(
-      activeTopics.map(async (topic) => {
-        this.topicErrors.delete(topic);
-        this.markTopicPending(topic);
-
-        try {
-          await this.deps.invokeSubscribe(topic);
-          this.flushMessageBuffer(topic);
-        } catch (resyncError) {
-          this.markTopicError(
-            topic,
-            resyncError instanceof Error
-              ? resyncError.message
-              : String(resyncError)
-          );
-        }
-      })
-    );
-
+    this.markTopicPending(topic);
+    const request = this.deps.invokeSubscribe(topic).then(() => {
+      if (this.requests.get(topic) === request) this.flushMessageBuffer(topic);
+    }).catch((error: unknown) => {
+      if (this.requests.get(topic) !== request || this.getTopicStatus(topic) !== "pending") return;
+      this.markTopicError(topic, error instanceof Error ? error.message : String(error));
+    }).then(() => {
+      if (this.requests.get(topic) !== request) return;
+      this.requests.delete(topic);
+      this.deps.onStateChanged();
+    });
+    this.requests.set(topic, request);
     this.deps.onStateChanged();
+    return request;
+  }
+
+  async resyncTopics(topics: readonly string[]): Promise<void> {
+    if (!this.deps.hasRuntime()) return;
+    await Promise.all(topics
+      .filter((topic) => this.getTopicListenerCount(topic) > 0 && !this.isTopicSubscribed(topic))
+      .map((topic) => this.requestTopic(topic)));
+  }
+
+  cancelRequests(): void {
+    this.requests.clear();
   }
 
   clearAll(): void {
+    this.cancelRequests();
     this.listenersByTopic.clear();
     this.subscribedTopics.clear();
     this.pendingTopics.clear();
@@ -276,6 +267,9 @@ export class SocketSubscriptions {
       }
 
       this.subscribedTopics.delete(topic);
+      this.pendingTopics.delete(topic);
+      this.topicErrors.delete(topic);
+      this.requests.delete(topic);
       this.deps.topicBuffer.discard(topic);
       this.deps.onStateChanged();
       this.postUnsubscribe(topic);

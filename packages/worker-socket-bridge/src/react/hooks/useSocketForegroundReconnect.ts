@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import type { CreateSocketConnectConfig } from "./useInitSocketConnect";
 import type { SocketConfig } from "../../protocol";
@@ -32,6 +32,7 @@ export function useSocketForegroundReconnect(
   options: UseSocketForegroundReconnectOptions = {}
 ) {
   const socket = useSocketManager();
+  const enabled = Boolean(accessToken || options.resolveConnectConfig);
   const stateCheckThrottleMs =
     options.stateCheckThrottleMs ?? DEFAULT_STATE_CHECK_THROTTLE_MS;
   const recoveryActionCooldownMs =
@@ -52,8 +53,14 @@ export function useSocketForegroundReconnect(
     return createConnectConfig(accessToken);
   }, [accessToken, createConnectConfig, resolveConnectConfig]);
 
+  // 토큰이 갱신돼도 진행 중인 복귀 검사를 유지하고 복구 시 최신 설정을 쓴다.
+  const resolveConfigRef = useRef(resolveConfig);
   useEffect(() => {
-    if (!accessToken && !resolveConnectConfig) {
+    resolveConfigRef.current = resolveConfig;
+  }, [resolveConfig]);
+
+  useEffect(() => {
+    if (!enabled) {
       return;
     }
 
@@ -65,7 +72,7 @@ export function useSocketForegroundReconnect(
         checkOptions.trigger === "foreground"
           ? socket.checkConnectionState(undefined, [100, 200, 300])
           : socket.checkConnectionState(),
-      resolveConfig,
+      () => resolveConfigRef.current(),
       recoveryActionCooldownMs,
       stateCheckThrottleMs,
       () => socket.markRecoveryFailed()
@@ -76,17 +83,9 @@ export function useSocketForegroundReconnect(
       session.runStateCheck
     );
 
-    const visibilityTracker = createForegroundVisibilityTracker(
+    const tracker = createForegroundVisibilityTracker(
       DEFAULT_FOREGROUND_DEBOUNCE_MS,
-      (trigger) => {
-        if (trigger === "visibilitychange" && document.hidden) {
-          return;
-        }
-        session.runStateCheck({
-          trigger: "foreground",
-          force: true,
-        });
-      }
+      () => session.runStateCheck({ trigger: "foreground", force: true })
     );
 
     const handleOnline = () => {
@@ -109,18 +108,16 @@ export function useSocketForegroundReconnect(
     return () => {
       session.dispose();
       transportFailureHandler.dispose();
-      visibilityTracker.dispose();
+      tracker.dispose();
       socket.setTransportFailureHandler(null);
       window.removeEventListener("online", handleOnline);
       disposeWatch();
     };
   }, [
-    accessToken,
+    enabled,
     connectionWatchIntervalMs,
     messageInactivityProbeMs,
     recoveryActionCooldownMs,
-    resolveConfig,
-    resolveConnectConfig,
     socket,
     stateCheckThrottleMs,
   ]);

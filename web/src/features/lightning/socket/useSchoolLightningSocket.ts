@@ -37,4 +37,5 @@ export const useSchoolLightningSocket = () => {
     onMessage: onSnapshotMessage,
     enabled: !!schoolTopic,
   });
+  return schoolTopic;
 };

@@ -13,6 +13,8 @@ import {
 } from "@/features/chat";
 import { User, UserProfileCardModalHost } from "@/features/user";
 
+import { SocketSubscriptionNotice } from "@/shared/components/SocketSubscriptionNotice";
+
 import type { ReadSignFn } from "@/features/chat/socket/read-sign.types";
 import type { ReadSignTimelineMessagesRef } from "@/features/chat/socket/useRoomReadSocket";
 
@@ -79,6 +81,10 @@ export function ChatRoomMainScreen({
             memberCount={memberCount}
             onBack={onBack}
             onOpenDrawer={() => setDrawerOpen(true)}
+          />
+          <SocketSubscriptionNotice
+            label="채팅방"
+            topics={[`/sub/chat/message/${roomId}`, `/sub/chat/read/${roomId}`, `/sub/chat/alarm/${roomId}`]}
           />
           {lightningMeetingId != null ? (
             <ChatLightningInfoPanel meetingId={lightningMeetingId} />

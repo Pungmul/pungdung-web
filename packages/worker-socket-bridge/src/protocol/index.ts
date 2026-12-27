@@ -26,6 +26,11 @@ export interface SocketListener {
 }
 
 export type SocketConnectionStatus = {
+  recoveryFailure?: {
+    stage: "reconnect" | "subscribe";
+    cause: "timeout" | "rejected";
+    attempts: number;
+  };
   phase: ConnectionPhase;
   isConnected: boolean;
   error?: string;

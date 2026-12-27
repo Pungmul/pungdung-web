@@ -22,8 +22,13 @@ import { useApplyResetRoomUnreadCount } from "../hooks/actions/chat-room-list/us
 import type { ChatRoomListItem } from "../types/chat-room.types";
 
 
+export function useRoomListTopic() {
+  const { data } = useQuery(myPageQueries.info());
+  return data?.username ? `/sub/chat/notification/${data.username}` : undefined;
+}
+
 export function useRoomListSocket() {
-  const { data: userData } = useQuery(myPageQueries.info());
+  const topic = useRoomListTopic();
   const queryClient = useQueryClient();
   const { applyResetRoomUnreadCount } = useApplyResetRoomUnreadCount();
 
@@ -70,8 +75,8 @@ export function useRoomListSocket() {
   );
 
   useSocketSubscription({
-    topic: `/sub/chat/notification/${userData?.username}`,
+    topic,
     onMessage: receiveMessage,
-    enabled: !!userData?.username,
+    enabled: !!topic,
   });
 }

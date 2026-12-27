@@ -4,61 +4,68 @@ export function createForegroundVisibilityTracker(
   debounceMs: number,
   onForegroundCheck: (trigger: StateCheckTrigger) => void
 ) {
-  let pendingTrigger: StateCheckTrigger | null = null;
-  let flushScheduled = false;
+  let checked = false;
+  let pending: { trigger: StateCheckTrigger } | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const flushForegroundCheck = () => {
-    flushScheduled = false;
-    const trigger = pendingTrigger;
-    pendingTrigger = null;
-    if (!trigger) {
-      return;
-    }
-
-    onForegroundCheck(trigger);
+  const handleBackground = () => {
+    checked = false;
+    pending = null;
+    clearTimeout(timer);
+    timer = undefined;
   };
 
   const scheduleCheck = (trigger: StateCheckTrigger) => {
-    pendingTrigger = trigger;
-
-    if (flushScheduled) {
+    if (checked || document.hidden) {
+      return;
+    }
+    if (pending) {
+      pending.trigger = trigger;
       return;
     }
 
-    flushScheduled = true;
+    const request = { trigger };
+    pending = request;
+    const flush = () => {
+      if (pending !== request) {
+        return;
+      }
+      pending = null;
+      timer = undefined;
+      if (document.hidden) {
+        return;
+      }
+      checked = true;
+      onForegroundCheck(request.trigger);
+    };
 
     if (debounceMs <= 0) {
-      queueMicrotask(flushForegroundCheck);
-      return;
+      queueMicrotask(flush);
+    } else {
+      timer = setTimeout(flush, debounceMs);
     }
-
-    setTimeout(flushForegroundCheck, debounceMs);
   };
 
   const handleVisibilityChange = () => {
     if (document.hidden) {
+      handleBackground();
       return;
     }
-
     scheduleCheck("visibilitychange");
   };
 
-  const handlePageShow = () => {
-    scheduleCheck("pageshow");
-  };
+  const handlePageShow = () => scheduleCheck("pageshow");
 
   document.addEventListener("visibilitychange", handleVisibilityChange);
+  window.addEventListener("pagehide", handleBackground);
   window.addEventListener("pageshow", handlePageShow);
 
   const dispose = () => {
-    flushScheduled = false;
-    pendingTrigger = null;
+    handleBackground();
     document.removeEventListener("visibilitychange", handleVisibilityChange);
+    window.removeEventListener("pagehide", handleBackground);
     window.removeEventListener("pageshow", handlePageShow);
   };
 
-  return {
-    scheduleCheck,
-    dispose,
-  };
+  return { scheduleCheck, dispose };
 }

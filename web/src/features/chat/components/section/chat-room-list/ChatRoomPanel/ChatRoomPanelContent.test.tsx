@@ -1,12 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ChatRoomListItem } from "../../../../types";
-
 import ChatRoomPanelContent from "./ChatRoomPanelContent";
+import type { ChatRoomListItem } from "../../../../types";
 
 const chatRoomListIndexedDBMock = vi.hoisted(() => ({
   useChatRoomListIndexedDB: vi.fn(),
+}));
+
+vi.mock("../../../../socket/useRoomListSocket", () => ({
+  useRoomListTopic: () => "/sub/chat/notification/me",
 }));
 
 vi.mock("../../../../hooks/state", () => ({
