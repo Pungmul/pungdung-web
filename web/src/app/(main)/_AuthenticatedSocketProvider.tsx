@@ -86,9 +86,11 @@ function AuthenticatedSocketLifecycle({
   }, [socket]);
 
   useInitSocketConnect(sessionEnded ? null : accessToken, createAuthenticatedSocketConfig);
-  useSocketForegroundReconnect(sessionEnded ? null : accessToken, createAuthenticatedSocketConfig, {
-    resolveConnectConfig,
-  });
+  useSocketForegroundReconnect(
+    sessionEnded ? null : accessToken,
+    createAuthenticatedSocketConfig,
+    sessionEnded ? undefined : { resolveConnectConfig }
+  );
   useSocketReconnectTokenRefresh();
   useReportSocketBrokerError();
   useReportSocketRecoveryFailure();
