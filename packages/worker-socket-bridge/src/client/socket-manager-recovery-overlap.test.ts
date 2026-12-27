@@ -57,7 +57,7 @@ describe("소켓 복구 중 강제 복구", () => {
   });
 });
 
-it("disconnect during recovery cancels retries and leaves the socket disconnected", async () => {
+async function connectWithoutReconnectResponse() {
   const commands: string[] = [];
   let emit: ((response: ResponseEnvelope) => void) | undefined;
   const socket = new SocketManager({
@@ -82,11 +82,37 @@ it("disconnect during recovery cancels retries and leaves the socket disconnecte
   });
   const config = { url: "https://example.test/ws" };
   await socket.connect(config);
+  return { socket, commands, config };
+}
+
+it("disconnect during recovery cancels retries and leaves the socket disconnected", async () => {
+  const { socket, commands, config } = await connectWithoutReconnectResponse();
   const recovery = socket.recoverConnection(config).then(() => "success", () => "cancelled");
   await socket.disconnect();
   expect(await recovery).toBe("cancelled");
   expect(socket.getConnectionStatus()).toBe(false);
   expect(commands.filter((command) => command === "RECONNECT")).toHaveLength(1);
+});
+
+it("ignores a worker probe that finishes after disconnect", async () => {
+  const { socket } = await connectWithoutReconnectResponse();
+  let finish!: (alive: boolean) => void;
+  vi.spyOn(socket, "probeWorkerAlive").mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const probe = socket.ensureWorkerAlive();
+  await socket.disconnect();
+  finish(false);
+  await probe;
+  expect(socket.getRuntimeMode()).toBeNull();
+});
+
+it("does not report a cancelled manual retry as a failure after disconnect", async () => {
+  const { socket } = await connectWithoutReconnectResponse();
+  const report = vi.spyOn(socket, "markRecoveryFailed");
+  const retry = socket.retryConnection().catch(() => undefined);
+  await socket.disconnect();
+  await retry;
+  expect(report).not.toHaveBeenCalled();
+  expect(socket.getSnapshot().connection.phase).toBe("disconnected");
 });
 
 it("failed disconnect still disposes the runtime and clears connection state", async () => {

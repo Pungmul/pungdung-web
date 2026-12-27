@@ -31,6 +31,22 @@ describe("worker recovery timeout", () => {
     expect(failure).toHaveBeenCalledTimes(1);
   });
 
+  it("does not reconnect if the session ends during the worker probe", async () => {
+    let finish!: () => void;
+    const probe = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    const reconnect = vi.fn();
+    const run = createSocketRecoveryRunner(
+      vi.fn(), probe, reconnect, async () => ({ url: "https://example.com" }), 0, () => 0, vi.fn()
+    );
+    const task = run({ trigger: "foreground" }, { ...deadWorker, workerAlive: true });
+    await Promise.resolve();
+    expect(probe).toHaveBeenCalledOnce();
+    run.dispose();
+    finish();
+    await task;
+    expect(reconnect).not.toHaveBeenCalled();
+  });
+
   it("does not report failure after disposal", async () => {
     vi.useFakeTimers();
     let finish!: () => void;

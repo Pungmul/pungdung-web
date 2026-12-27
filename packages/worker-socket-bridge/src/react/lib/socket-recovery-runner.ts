@@ -95,6 +95,7 @@ export function createSocketRecoveryRunner(
       }
     } else {
       await ensureWorkerAlive();
+      if (currentSequence !== sequence) return;
       await forceReconnect(config);
     }
 

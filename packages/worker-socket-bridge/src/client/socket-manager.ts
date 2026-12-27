@@ -1,6 +1,4 @@
-import { SUBSCRIPTION_RECEIPT_TIMEOUT_MS } from "../../stomp/constants";
 import { ConnectionStatusStore } from "./connection-status-store";
-import { runSubscriptionRecovery, withTimeout } from "./subscription-recovery";
 import { SocketConnectionLifecycle } from "./socket-connection";
 import {
   type SocketConnectionStateCheck,
@@ -12,7 +10,9 @@ import {
   type TopicReadinessEntry,
 } from "./socket-snapshot";
 import { SocketSubscriptions } from "./socket-subscriptions";
+import { runSubscriptionRecovery, withTimeout } from "./subscription-recovery";
 import { TopicBuffer } from "./topic-buffer";
+import { SUBSCRIPTION_RECEIPT_TIMEOUT_MS } from "../../stomp/constants";
 import type {
   SocketConfig,
   SocketConnectionStatus,
@@ -207,7 +207,9 @@ export class SocketManager {
   }
 
   async ensureWorkerAlive(timeoutMs?: number): Promise<void> {
-    if (await this.probeWorkerAlive(timeoutMs)) {
+    const version = this.recoveryVersion;
+    const alive = await this.probeWorkerAlive(timeoutMs);
+    if (alive || version !== this.recoveryVersion) {
       return;
     }
     this.connection.recreateRuntime();
@@ -344,6 +346,7 @@ export class SocketManager {
   }
 
   async disconnect(forceLogout = false, fallbackConfig?: SocketConfig): Promise<void> {
+    this.recoveryVersion += 1;
     this.recoveryToken += 1;
     this.recoveryController?.abort();
     this.recoveryController = null;
