@@ -15,9 +15,13 @@ import { locationStore } from "../store/locationStore";
 
 type Access = "unknown" | "granted" | "browser" | "blocked" | "request" | "settings" | "manual" | "disabled" | "retry";
 
-export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
+export function useLocationAccess(
+  onAllowed?: () => void | Promise<void>,
+  source: "button" | "setting" = "button"
+) {
+  const setting = source === "setting";
   const getPageSignal = usePageSignal();
-  const agreed = useLocationConsent((state) => state.agreed);
+  const enabled = useLocationConsent((state) => state.agreed && !state.paused);
   const [access, setAccess] = useState<Access>("unknown");
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,7 +37,13 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
   useEffect(() => {
     let current = 0;
     let status: PermissionStatus | undefined;
-    const updateBrowser = () => setAccess(status?.state === "denied" ? "blocked" : "browser");
+    const updateBrowser = () => {
+      if (setting && status?.state === "prompt") {
+        setAccess("request");
+        return;
+      }
+      setAccess(status?.state === "denied" ? "blocked" : "browser");
+    };
 
     async function refresh(event?: Event) {
       const id = ++current;
@@ -85,18 +95,23 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
       }
     }
 
+    const refreshBrowser = () => {
+      if (getRuntimeEnvironment() !== "webview") void refresh();
+    };
+    if (setting) window.addEventListener("focus", refreshBrowser);
     void refresh();
     window.addEventListener(APP_ACTIVE_EVENT, refresh);
     return () => {
       current++;
+      window.removeEventListener("focus", refreshBrowser);
       window.removeEventListener(APP_ACTIVE_EVENT, refresh);
       status?.removeEventListener("change", updateBrowser);
     };
-  }, [revision]);
+  }, [revision, setting]);
 
   async function openSettings() {
     setBusy(true);
-    returning.current = true;
+    returning.current = !setting;
     try {
       const result = await openNativeAppSettings();
       if (result !== "done") {
@@ -112,6 +127,8 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
     const signal = getPageSignal();
     if (busy || !signal || signal.aborted) return;
     setNotice(null);
+    if (setting && (!(await requestLocationConsent("use", signal)) || signal.aborted)) return;
+
     if (getRuntimeEnvironment() !== "webview") {
       const permission = await getBrowserLocationPermission();
       if (signal.aborted) return;
@@ -122,12 +139,19 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
         Alert.alert({
           title: "위치 접근 권한이 필요해요",
           message: getLocationPermissionGuide(),
-          subMessage: "설정을 변경한 뒤 ‘내 위치 사용’을 다시 눌러 주세요.",
+          subMessage: setting
+            ? "권한을 변경한 뒤 위치 권한 설정 화면으로 돌아와 주세요."
+            : "설정을 변경한 뒤 ‘내 위치 사용’을 다시 눌러 주세요.",
         });
         return;
       }
+      if (setting && (permission?.state === "granted" || (!permission && !navigator.geolocation))) {
+        setAccess("browser");
+        return;
+      }
     }
-    if (!(await requestLocationConsent("reconfirm", signal)) || signal.aborted) return;
+    if (!setting && (!(await requestLocationConsent("reconfirm", signal)) || signal.aborted)) return;
+    if (setting && access === "granted") return;
     if (access === "settings") {
       Alert.confirm({
         title: "위치 권한이 필요해요",
@@ -139,11 +163,23 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
       return;
     }
     if (access === "disabled" || access === "manual") {
-      setNotice(access === "disabled" ? "기기의 위치 서비스를 켜 주세요." : "기기 설정에서 풍덩의 위치 권한을 허용해 주세요.");
+      const message = access === "disabled" ? "기기의 위치 서비스를 켜 주세요." : "기기 설정에서 풍덩의 위치 권한을 허용해 주세요.";
+      if (setting) Alert.alert({ title: "위치 접근 권한이 필요해요", message });
+      else setNotice(message);
       return;
     }
     setBusy(true);
     try {
+      if (setting && getRuntimeEnvironment() === "webview") {
+        const bridge = await locationBridge();
+        const activation = window.__pungdungActivation;
+        if (signal.aborted) return;
+        if (bridge && activation) {
+          await bridge.requestLocationPermission(activation);
+          if (!signal.aborted) setRevision((value) => value + 1);
+          return;
+        }
+      }
       await locationStore.getState().requestGpsPosition(access !== "retry");
       if (signal.aborted) return;
       await onAllowed?.();
@@ -168,5 +204,5 @@ export function useLocationAccess(onAllowed?: () => void | Promise<void>) {
     }
   }
 
-  return { access, agreed, busy, notice, allow };
+  return { access, enabled, busy, notice, allow };
 }

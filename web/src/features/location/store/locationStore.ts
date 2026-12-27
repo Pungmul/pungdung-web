@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 import { hasGrantedGeolocationPermission } from "../lib";
 
-import { hasLocationConsent } from "../consent/consent";
+import { canUseLocation } from "../consent/consent";
 import { readPosition, watchLocation } from "../lib/location-provider";
 import type { LocationSource, LocationType } from "../types";
 
@@ -88,7 +88,7 @@ export const locationStore = create<LocationState>((set, get) => ({
   },
 
   requestGpsPosition: (requestPermission = true) => {
-    if (!hasLocationConsent()) return Promise.reject(new Error("위치기반서비스 동의가 필요해요."));
+    if (!canUseLocation()) return Promise.reject(new Error("위치기반서비스 동의가 필요해요."));
     const activation = window.__pungdungActivation;
     if (gpsRequest && gpsRequest.activation === activation && (!requestPermission || gpsRequest.requestPermission)) {
       return gpsRequest.promise;
@@ -96,7 +96,7 @@ export const locationStore = create<LocationState>((set, get) => ({
 
     const promise = readPosition(requestPermission)
       .then((newLocation) => {
-        if (!hasLocationConsent() || gpsRequest?.promise !== promise) throw new Error("위치 요청이 만료됐어요.");
+        if (!canUseLocation() || gpsRequest?.promise !== promise) throw new Error("위치 요청이 만료됐어요.");
         gpsActivation = window.__pungdungActivation;
         gpsResolvedAt = Date.now();
         get().setResolvedLocation(newLocation, "gps", null);
@@ -117,7 +117,7 @@ export const locationStore = create<LocationState>((set, get) => ({
   },
 
   getCurrentPosition: async () => {
-    if (!hasLocationConsent()) return null;
+    if (!canUseLocation()) return null;
     const { currentLocation, locationSource } = get();
     if (currentLocation && locationSource === "gps") {
       return currentLocation;
@@ -131,7 +131,7 @@ export const locationStore = create<LocationState>((set, get) => ({
   },
 
   startWatching: () => {
-    if (!hasLocationConsent()) return;
+    if (!canUseLocation()) return;
     stopWatch ??= watchLocation(
       (value) => get().setResolvedLocation(value, "gps", null),
       (error) => get().setError(error),

@@ -15,10 +15,10 @@ export function LocationAllowCta({ onAllowed }: LocationAllowCtaProps) {
   const locationSource = locationStore((state) => state.locationSource);
   const [tooltipPinned, setTooltipPinned] = useState(false);
   const [tooltipHovered, setTooltipHovered] = useState(false);
-  const { access, agreed, busy, notice, allow } = useLocationAccess(onAllowed);
+  const { access, enabled, busy, notice, allow } = useLocationAccess(onAllowed);
   const tooltipOpen = tooltipPinned || tooltipHovered;
 
-  if (agreed && (access === "unknown" || access === "granted" || (access === "browser" && locationSource === "gps"))) {
+  if (enabled && (access === "unknown" || access === "granted" || (access === "browser" && locationSource === "gps"))) {
     return null;
   }
   return (
