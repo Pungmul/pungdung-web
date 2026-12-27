@@ -19,6 +19,8 @@ import {
 
 import { ScrollToTopButton } from "@/shared/components";
 
+import { BoardListLayout } from "./_BoardListLayout";
+
 import { loadBoardMetadata } from "@/features/board/server";
 
 export async function generateMetadata({
@@ -61,14 +63,14 @@ export default async function BoardPageLayout({
       <div className="relative flex flex-grow flex-col w-full">
         <div className="flex h-full w-full flex-row justify-center">
           <BoardListNav isGuest={isGuest} />
-          <div className="z-10 w-full md:max-w-[768px]">
+          <BoardListLayout boardId={boardIdParam}>
             {Number.isFinite(numericBoardId) && (
               <Suspense fallback={null}>
                 <BoardTabsSection boardId={numericBoardId} accessToken={accessToken} />
               </Suspense>
             )}
             {children}
-          </div>
+          </BoardListLayout>
         </div>
       </div>
     </div>
