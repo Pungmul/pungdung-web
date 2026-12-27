@@ -1,12 +1,12 @@
 import { hasGrantedGeolocationPermission } from "../lib";
 
 import { resolveFallbackLocation } from "./resolve-fallback-location";
-import { hasLocationConsent } from "../consent/consent";
+import { canUseLocation } from "../consent/consent";
 import { locationBridge } from "../lib/location-provider";
 import { hasRecentGpsPosition, locationStore } from "../store/locationStore";
 
 export async function resolveGpsPosition() {
-  if (!hasLocationConsent() || window.__pungdungActivation === 0) return false;
+  if (!canUseLocation() || window.__pungdungActivation === 0) return false;
   if (hasRecentGpsPosition()) return true;
   const activation = window.__pungdungActivation;
   const initial = locationStore.getState().currentLocation;

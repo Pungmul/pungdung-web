@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -8,20 +8,20 @@ import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 
 import { Button } from "@/shared/components/buttons";
 import { Checkbox } from "@/shared/components/form/Checkbox";
-import { Toggle } from "@/shared/components/form/Toggle";
 import Modal from "@/shared/components/ui/Modal";
 
-import { locationTermsUrl, refreshConsent, requestLocationConsent, saveLocationConsent, saveLocationSharingConsent, useLocationConsent } from "./consent";
+import { locationTermsUrl, refreshConsent, saveLocationConsent, saveLocationPaused, saveLocationSharingConsent, useLocationConsent } from "./consent";
 import { locationStore } from "../store/locationStore";
 
 import { nearLightningQueryKey } from "@/features/home/constant/near-lightning-query-key";
 
-function TermsLink() {
-  return <a className="text-sm text-grey-600 underline underline-offset-4" href={locationTermsUrl} target="_blank" rel="noreferrer">위치기반서비스 이용약관 보기</a>;
+export function TermsLink() {
+  return <a className="text-sm underline underline-offset-4" href={locationTermsUrl} target="_blank" rel="noreferrer">위치기반서비스 이용약관 보기</a>;
 }
 
 export function LocationConsentHost({ username }: { username: string | undefined }) {
   const client = useQueryClient();
+  const paused = useLocationConsent((state) => state.paused);
   const prompt = useLocationConsent((state) => state.prompt);
   const [error, setError] = useState(false);
   const [checked, setChecked] = useState(false);
@@ -29,7 +29,7 @@ export function LocationConsentHost({ username }: { username: string | undefined
   useLayoutEffect(() => {
     const refresh = () => refreshConsent(username);
     const unsubscribe = useLocationConsent.subscribe((next, prev) => {
-      if (next.agreed === prev.agreed && next.username === prev.username) return;
+      if (next.agreed === prev.agreed && next.paused === prev.paused && next.username === prev.username) return;
       locationStore.getState().resetLocation();
       void client.resetQueries({ queryKey: nearLightningQueryKey });
     });
@@ -57,7 +57,7 @@ export function LocationConsentHost({ username }: { username: string | undefined
     if (accepted) {
       const saved = username && (prompt.sharing
         ? saveLocationSharingConsent(username)
-        : saveLocationConsent(username, true));
+        : saveLocationConsent(username, true) && (!paused || saveLocationPaused(username, false)));
       if (!saved) {
         setError(true);
         return;
@@ -77,8 +77,8 @@ export function LocationConsentHost({ username }: { username: string | undefined
       className="text-grey-800"
     >
       {prompt.sharing ? (
-        <div className="px-4">
-          <p className="mb-4 text-sm leading-6 text-grey-600">
+        <div className="px-4 text-grey-600">
+          <p className="mb-4 text-sm leading-6">
             이번에 현재 좌표를 풍덩 서버에 보내면 5분간 보관돼요. 그동안 내가 참여한 번개 중 성사된 모든 모임의 참가자가 서로의 위치를 확인하기 위해 내 아이디(이메일), 좌표와 기록 시각을 조회할 수 있어요. 생성이나 참여에 실패해도 전송한 위치는 최대 5분간 남아요.
           </p>
           <TermsLink />
@@ -92,6 +92,7 @@ export function LocationConsentHost({ username }: { username: string | undefined
               className="block h-[min(225px,38dvh)] w-full rounded-lg border-0 bg-[#f7f7f8]"
             />
           </div>
+          {paused && <p className="px-4 pt-3 text-sm">확인하면 이 기기에서 위치정보 사용을 다시 켜요.</p>}
           <Checkbox
             label="위치기반서비스 이용약관에 동의합니다."
             value={checked}
@@ -113,35 +114,5 @@ export function LocationConsentHost({ username }: { username: string | undefined
         </Button>
       </div>
     </Modal>
-  );
-}
-
-export function LocationConsentSetting() {
-  const toggleId = useId();
-  const { agreed, username } = useLocationConsent();
-  const [error, setError] = useState(false);
-  function toggle() {
-    setError(false);
-    if (!agreed) {
-      void requestLocationConsent();
-      return;
-    }
-    if (!username || !saveLocationConsent(username, false)) {
-      setError(true);
-      return;
-    }
-    refreshConsent(username);
-  }
-
-  return (
-    <section className="space-y-2 px-2 py-4">
-      <div className="flex items-center font-semibold text-grey-700">
-        <label htmlFor={toggleId} className="flex-1 cursor-pointer py-2">위치기반서비스 이용 동의</label>
-        <Toggle id={toggleId} label="위치기반서비스 이용 동의" checked={agreed} toggle={toggle} />
-      </div>
-      <p className="text-xs leading-5 text-grey-500">이 기기의 현재 계정에만 적용돼요. 철회해도 이미 전송한 위치는 전송 시점부터 최대 5분간 남아요.</p>
-      <TermsLink />
-      {error && <p role="alert">철회하지 못했어요. 브라우저 저장 설정을 확인해 주세요.</p>}
-    </section>
   );
 }

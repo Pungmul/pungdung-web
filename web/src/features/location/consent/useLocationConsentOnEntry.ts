@@ -17,7 +17,8 @@ export function useLocationConsentOnEntry() {
     let ownedPrompt: ReturnType<typeof useLocationConsent.getState>["prompt"] = null;
 
     async function enter() {
-      if (hasLocationConsent() || useLocationConsent.getState().prompt) return;
+      const { paused, prompt } = useLocationConsent.getState();
+      if (paused || hasLocationConsent() || prompt) return;
       const decision = requestLocationConsent();
       ownedPrompt = useLocationConsent.getState().prompt;
       if (!(await decision) || disposed || window.__pungdungActivation === 0) return;

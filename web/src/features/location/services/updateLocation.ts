@@ -3,7 +3,7 @@ import { accountHash } from "@/core/api/account-context";
 import { locationStore } from "../store";
 
 import { updateUserLocation } from "../api/client";
-import { hasLocationConsent, requestLocationConsent, useLocationConsent } from "../consent/consent";
+import { canUseLocation, requestLocationConsent, useLocationConsent } from "../consent/consent";
 
 export async function updateLocation(signal: AbortSignal): Promise<string | null> {
   const { username } = useLocationConsent.getState();
@@ -19,10 +19,10 @@ export async function updateLocation(signal: AbortSignal): Promise<string | null
 
   try {
     const position = await locationStore.getState().requestGpsPosition();
-    if (!isActive() || !hasLocationConsent()) return null;
+    if (!isActive() || !canUseLocation()) return null;
     const expectedAccount = accountHash(username);
     await updateUserLocation(position, signal, expectedAccount);
-    return isActive() && hasLocationConsent() ? expectedAccount : null;
+    return isActive() && canUseLocation() ? expectedAccount : null;
   } catch (error) {
     if (!isActive()) return null;
     throw error;

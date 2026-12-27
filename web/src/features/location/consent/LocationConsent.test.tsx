@@ -4,8 +4,9 @@ import { APP_ACTIVE_EVENT } from "@pungdung/bridge-contract";
 import { useLocationConsentOnEntry } from "./useLocationConsentOnEntry";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { LocationConsentHost, LocationConsentSetting } from "./LocationConsent";
-import { hasLocationConsent, refreshConsent } from "./consent";
+import { LocationConsentHost } from "./LocationConsent";
+import { LocationConsentSetting } from "./LocationConsentSetting";
+import { hasLocationConsent, refreshConsent, saveLocationConsent, saveLocationPaused } from "./consent";
 import { locationStore } from "../store/locationStore";
 import { updateLocation } from "../services/updateLocation";
 
@@ -46,7 +47,7 @@ it("취소, 계정 전환, 철회 시 위치 사용을 막고 기존 좌표를 �
   act(() => refreshConsent("alice"));
   expect(hasLocationConsent()).toBe(true);
   locationStore.getState().setResolvedLocation({ latitude: 37, longitude: 127 }, "gps", null);
-  fireEvent.click(toggle);
+  fireEvent.click(screen.getByText("위치기반서비스 이용 동의 철회"));
   expect(locationStore.getState().currentLocation).toBeNull();
   expect(hasLocationConsent()).toBe(false);
 });
@@ -69,7 +70,7 @@ it("이용 동의 후에도 제공 동의는 전송마다 받고 거절하면 GP
   expect(upload).toHaveBeenCalledExactlyOnceWith({ latitude: 37, longitude: 127 }, expect.any(AbortSignal), accountHash("alice"));
 });
 
-it("첫 요청에서 이용과 제공을 차례로 확인하고 GPS 응답 전에 철회하면 전송하지 않는다", async () => {
+it.each(["사용 중지", "동의 철회"])("GPS 응답 전에 %s 시 전송하지 않는다", async (action) => {
   const position = { latitude: 37, longitude: 127 };
   let finish!: (value: typeof position) => void;
   const gps = vi.fn(() => new Promise<typeof position>((resolve) => { finish = resolve; }));
@@ -82,7 +83,7 @@ it("첫 요청에서 이용과 제공을 차례로 확인하고 GPS 응답 전�
   expect(gps).not.toHaveBeenCalled();
   await act(async () => { fireEvent.click(share); });
   expect(gps).toHaveBeenCalledOnce();
-  fireEvent.click(screen.getByRole("switch"));
+  fireEvent.click(action === "사용 중지" ? screen.getByRole("switch") : screen.getByText("위치기반서비스 이용 동의 철회"));
   finish(position);
   expect(await result).toBeNull();
   expect(upload).not.toHaveBeenCalled();
@@ -129,7 +130,7 @@ it("사전 로딩과 취소 후 복귀 시에는 열지 않고 화면을 벗어�
 });
 
 it("약관을 체크한 뒤 시스템 취소로 닫으면 다시 열 때 확인이 비활성화된다", () => {
-  const label = screen.getByText("위치기반서비스 이용 동의");
+  const label = screen.getByText("위치정보 사용");
   fireEvent.click(label);
   fireEvent.click(screen.getByRole("checkbox", { name: "위치기반서비스 이용약관에 동의합니다." }));
   expect(screen.getByRole("button", { name: "확인" })).toBeEnabled();
@@ -138,4 +139,17 @@ it("약관을 체크한 뒤 시스템 취소로 닫으면 다시 열 때 확인�
   expect(hasLocationConsent()).toBe(false);
   fireEvent.click(label);
   expect(screen.getByRole("button", { name: "확인" })).toBeDisabled();
+});
+
+it("OFF 상태로 번개에 진입해도 위치를 복원하거나 약관을 자동으로 열지 않는다", async () => {
+  saveLocationConsent("alice", true);
+  act(() => refreshConsent("alice"));
+  locationStore.getState().setResolvedLocation({ latitude: 37, longitude: 127 }, "gps", null);
+  saveLocationPaused("alice", true);
+  act(() => refreshConsent("alice"));
+  renderHook(useLocationConsentOnEntry);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(hasLocationConsent()).toBe(true);
+  expect(locationStore.getState().currentLocation).toBeNull();
+  expect(await locationStore.getState().getCurrentPosition()).toBeNull();
 });

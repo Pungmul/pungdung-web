@@ -50,8 +50,30 @@ export function saveLocationConsent(username: string, agreed: boolean) {
   }
 }
 
+function pauseKey(username: string) {
+  return `${locationConsentPrefix}paused:${accountHash(username)}`;
+}
+
+function isPaused(username: string) {
+  try {
+    return localStorage.getItem(pauseKey(username)) === "1";
+  } catch {
+    return true;
+  }
+}
+
+export function saveLocationPaused(username: string, paused: boolean) {
+  try {
+    if (paused) localStorage.setItem(pauseKey(username), "1");
+    else localStorage.removeItem(pauseKey(username));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function saveLocationSharingConsent(username: string) {
-  if (!readConsent(username)) return false;
+  if (!readConsent(username) || isPaused(username)) return false;
   try {
     // 건별 제공 동의는 이용 동의 상태와 분리하여 재사용하지 않는다.
     localStorage.setItem(`${key(username)}:sharing:${crypto.randomUUID()}`, new Date().toISOString());
@@ -77,15 +99,17 @@ type Prompt = {
 export const useLocationConsent = create<{
   username: string | undefined;
   agreed: boolean;
+  paused: boolean;
   prompt: Prompt | null;
-}>(() => ({ username: undefined, agreed: false, prompt: null }));
+}>(() => ({ username: undefined, agreed: false, paused: false, prompt: null }));
 
 export function refreshConsent(username?: string) {
   const state = useLocationConsent.getState();
   const agreed = readConsent(username);
-  if (state.username === username && state.agreed === agreed && (username || !state.prompt)) return;
+  const paused = !!username && isPaused(username);
+  if (state.username === username && state.agreed === agreed && state.paused === paused && (username || !state.prompt)) return;
   state.prompt?.resolve(false);
-  useLocationConsent.setState({ username, agreed, prompt: null });
+  useLocationConsent.setState({ username, agreed, paused, prompt: null });
 }
 
 export function hasLocationConsent() {
@@ -93,12 +117,18 @@ export function hasLocationConsent() {
   return agreed && readConsent(username);
 }
 
+export function canUseLocation() {
+  const { username, paused } = useLocationConsent.getState();
+  return !!username && !paused && hasLocationConsent() && !isPaused(username);
+}
+
 export async function requestLocationConsent(
   mode: "use" | "reconfirm" | "sharing" = "use",
   signal?: AbortSignal
 ) {
   if (signal?.aborted) return false;
-  if (mode === "use" && hasLocationConsent()) return true;
+  if (mode === "use" && canUseLocation()) return true;
+  if (mode === "sharing" && !canUseLocation()) return false;
   if (useLocationConsent.getState().prompt) return false;
   return new Promise<boolean>((resolve) => {
     const prompt: Prompt = {

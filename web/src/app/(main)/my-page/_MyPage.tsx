@@ -23,7 +23,6 @@ import {
 import { SkeletonView, Space } from "@/shared";
 import { WebViewLink } from "@/shared/components/ResponsiveLink";
 
-import { LocationConsentSetting } from "@/features/location/consent/LocationConsent";
 import { myPageQueries } from "@/features/my-page/queries";
 
 export function MyPageClient() {
@@ -99,9 +98,6 @@ function MyPageLayout({
           <li>
             <MyPageAccountSection email={userInfo?.email} />
           </li>
-          <li>
-            <LocationConsentSetting />
-          </li>
           {showChangePasswordMenu ? (
             <li>
               <WebViewLink
@@ -146,6 +142,14 @@ function MyPageLayout({
               className="block text-[16px] text-grey-600 font-semibold p-[8px] hover-active:text-grey-800"
             >
               알림 설정
+            </WebViewLink>
+          </li>
+          <li>
+            <WebViewLink
+              href="/my-page/gps-setting"
+              className="block text-[16px] text-grey-600 font-semibold p-[8px] hover-active:text-grey-800"
+            >
+              위치 권한 설정
             </WebViewLink>
           </li>
         </ul>
